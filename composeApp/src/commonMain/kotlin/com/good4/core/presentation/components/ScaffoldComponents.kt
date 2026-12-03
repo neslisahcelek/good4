@@ -143,8 +143,8 @@ fun Good4NavigationBar(
     Column(modifier = modifier) {
         HorizontalDivider(
             modifier = Modifier.fillMaxWidth(),
-            thickness = 1.dp,
-            color = BorderMuted.copy(alpha = 0.35f)
+            thickness = 0.5.dp,
+            color = BorderMuted
         )
 
         NavigationBar(

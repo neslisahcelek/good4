@@ -78,7 +78,7 @@ internal fun SocialSegmented(labels: List<String>, selected: Int, onSelect: (Int
                     onClick = { onSelect(index) },
                     modifier = Modifier.weight(1f).height(42.dp), shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) SurfaceDefault else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)) else null
+                    border = if (isSelected) BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)) else null
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(label, fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,

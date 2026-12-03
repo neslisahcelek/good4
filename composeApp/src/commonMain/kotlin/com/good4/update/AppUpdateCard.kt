@@ -67,7 +67,7 @@ private fun AppUpdateCard(state: AppUpdateState, onUpdate: () -> Unit, onLater: 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, BorderMuted),
+        border = BorderStroke(0.5.dp, BorderMuted),
         colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -174,7 +174,7 @@ private fun AppUpdateLater(state: AppUpdateState, onLater: () -> Unit, modifier:
         onClick = onLater,
         enabled = !state.busy,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, BorderMuted),
+        border = BorderStroke(0.5.dp, BorderMuted),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
         modifier = modifier.heightIn(min = StandardButtonHeight)

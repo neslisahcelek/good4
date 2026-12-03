@@ -17,26 +17,28 @@ data class Good4Colors(
     val appBackground: Color
 )
 
+// The whole app shares the event pages' tokens (see GateColors below): a warm paper page with white
+// cards in light, a near-black page with graphite cards in dark, hairline borders and no shadows.
 internal val LightGood4Colors = Good4Colors(
     textPrimary = Color(0xFF1D1D1B),
     textSecondary = Color(0xFF6E6E6B),
     borderMuted = Color(0x4D9D9A90),
     pistachioGreen = Color(0xFFE6F4C2),
     surfaceDefault = Color(0xFFFFFFFF),
-    surfaceMuted = Color(0xFFF2F1ED),
+    surfaceMuted = Color(0xFFF1F0EC),
     surfaceCanvasWarm = Color(0xFFFAF9F5),
-    appBackground = Color.White
+    appBackground = Color(0xFFFAF9F5)
 )
 
 internal val DarkGood4Colors = Good4Colors(
-    textPrimary = Color(0xFFF6F4EF),
-    textSecondary = Color(0xFFB8B5AE),
-    borderMuted = Color(0x667D7972),
+    textPrimary = Color(0xFFF7F6F2),
+    textSecondary = Color(0xFFA09F9B),
+    borderMuted = Color(0x66797976),
     pistachioGreen = Color(0xFF26371D),
-    surfaceDefault = Color(0xFF252120),
-    surfaceMuted = Color(0xFF302B29),
-    surfaceCanvasWarm = Color(0xFF171514),
-    appBackground = Color(0xFF171514)
+    surfaceDefault = Color(0xFF1C1D1C),
+    surfaceMuted = Color(0xFF262726),
+    surfaceCanvasWarm = Color(0xFF0D0E0D),
+    appBackground = Color(0xFF0D0E0D)
 )
 
 internal val LocalGood4Colors = staticCompositionLocalOf { LightGood4Colors }

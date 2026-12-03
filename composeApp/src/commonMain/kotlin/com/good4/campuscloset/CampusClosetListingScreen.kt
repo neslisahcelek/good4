@@ -276,7 +276,7 @@ private fun InfoChip(icon: ImageVector?, label: String, accent: Color? = null) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
@@ -306,8 +306,8 @@ private fun SectionCard(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) { content() }
 }
 
@@ -503,8 +503,8 @@ private fun OfferSheet(price: Int, onOffer: (Int) -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 color = SurfaceDefault,
-                border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-                shadowElevation = 1.dp
+                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+                shadowElevation = 0.dp
             ) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.campus_closet_indirim, percent), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary, modifier = Modifier.weight(1f))

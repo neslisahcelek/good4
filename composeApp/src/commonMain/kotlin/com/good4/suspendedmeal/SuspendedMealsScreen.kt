@@ -145,7 +145,7 @@ fun SuspendedMealsScreen(
 
 @Composable
 private fun MealCard(meal: SuspendedMeal, requesting: Boolean, enabled: Boolean, onRequestCode: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = SurfaceDefault, shadowElevation = 1.dp) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = SurfaceDefault, shadowElevation = 0.dp) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = RoundedCornerShape(12.dp), color = PistachioGreen) {
@@ -197,7 +197,7 @@ private fun CodeCard(code: ActiveMealCode, meal: SuspendedMeal?, onDone: () -> U
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = SurfaceDefault, shadowElevation = 2.dp) {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = SurfaceDefault, shadowElevation = 0.dp) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 meal?.let {
                     Text(it.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = TextPrimary, textAlign = TextAlign.Center)

@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
+import com.good4.core.presentation.BorderMuted
 import androidx.compose.ui.unit.sp
 import com.good4.core.presentation.SurfaceDefault
 import com.good4.core.presentation.TextPrimary
@@ -50,8 +52,9 @@ fun StatCard(
     Card(
         modifier = cardModifier,
         colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(12.dp)
+        border = BorderStroke(0.5.dp, BorderMuted),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -62,8 +65,8 @@ fun StatCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(color.copy(alpha = 0.2f)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

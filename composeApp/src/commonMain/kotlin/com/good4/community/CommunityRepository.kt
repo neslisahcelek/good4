@@ -364,7 +364,7 @@ class CommunityRepository(
         return candidates.asSequence()
             .filter { featured ->
                 val data = featured.entry.data
-                if (data.kind != "event" || data.status != "published" || data.imageUrl.isBlank()) return@filter false
+                if (data.kind != "event" || data.status != "published") return@filter false
                 // Multi-day events stay featured until their last day.
                 val lastDate = runCatching { LocalDate.parse(data.lastDate()) }.getOrNull() ?: return@filter false
                 lastDate >= todayDate

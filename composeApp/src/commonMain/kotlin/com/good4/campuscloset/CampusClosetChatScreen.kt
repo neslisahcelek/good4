@@ -189,7 +189,7 @@ internal fun CampusClosetChatContent(
                 CampusClosetLimits.OFFER_PERCENTS.forEach { percent ->
                     Surface(
                         onClick = { offering = false; onOffer(percent) }, shape = RoundedCornerShape(16.dp), color = SurfaceDefault,
-                        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(Res.string.campus_closet_indirim, percent), color = TextPrimary, modifier = Modifier.weight(1f))
@@ -204,7 +204,7 @@ internal fun CampusClosetChatContent(
 
 @Composable
 private fun ChatListingSummary(conversation: MarketConversation?, onOpen: () -> Unit) {
-    Surface(color = SurfaceDefault, shadowElevation = 1.dp) {
+    Surface(color = SurfaceDefault, shadowElevation = 0.dp) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(shape = RoundedCornerShape(12.dp)) { ListingPhoto(conversation?.listingThumbUrl, Modifier.size(52.dp), iconSize = 24) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -225,7 +225,7 @@ private fun MessageBubble(message: MarketMessage, canRespond: Boolean, busy: Boo
     val isOffer = message.type == "offer"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
         Surface(
-            shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp,
+            shape = RoundedCornerShape(18.dp), shadowElevation = 0.dp,
             color = when {
                 isOffer -> ClosetOfferAccent.copy(alpha = 0.12f).compositeOver(SurfaceDefault)
                 message.mine -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f).compositeOver(SurfaceDefault)

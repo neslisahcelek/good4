@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.good4.core.presentation.SurfaceMuted
+import com.good4.core.presentation.BorderMuted
 import androidx.compose.ui.unit.sp
 import com.good4.core.presentation.ErrorSnackbar
 import com.good4.core.presentation.PistachioGreen
@@ -121,8 +123,9 @@ fun ProfileInfoCard(
         colors = CardDefaults.cardColors(
             containerColor = SurfaceDefault
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(12.dp)
+        border = BorderStroke(0.5.dp, BorderMuted),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(18.dp)
     ) {
         Row(
             modifier = Modifier
@@ -133,8 +136,8 @@ fun ProfileInfoCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PistachioGreen.copy(alpha = 0.2f)),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceMuted),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -189,8 +192,8 @@ fun ProfileSectionCard(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
         border = BorderStroke(
-            width = 1.dp,
-            color = TextSecondary.copy(alpha = 0.2f)
+            width = 0.5.dp,
+            color = BorderMuted
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(20.dp)

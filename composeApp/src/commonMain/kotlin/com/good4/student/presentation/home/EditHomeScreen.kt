@@ -285,7 +285,7 @@ private fun ShortcutEditorRow(
             },
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
         shadowElevation = if (active) 8.dp else 1.dp
     ) {
         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),

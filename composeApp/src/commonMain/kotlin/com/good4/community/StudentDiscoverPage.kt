@@ -92,6 +92,11 @@ internal fun StudentDiscoverPage(
     onToggleFollow: (Community) -> Unit,
     onRetryEvents: () -> Unit,
     onApply: () -> Unit,
+    communitiesError: String? = null,
+    onRetryCommunities: () -> Unit = {},
+    couponsError: String? = null,
+    blockedCount: Int = 0,
+    onUnblockAll: () -> Unit = {},
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     val listState = rememberLazyListState()
@@ -134,6 +139,7 @@ internal fun StudentDiscoverPage(
 
                 if (couponsTab) {
                     when {
+                        couponsError != null && shownCoupons.isEmpty() -> item(key = "coupons-error") { ErrorLine(couponsError, onRetryCommunities) }
                         shownCoupons.isEmpty() -> item(key = "coupons-empty") {
                             QuietNote(stringResource(if (searching) Res.string.discover_no_results else Res.string.community_coupon_empty))
                         }
@@ -143,7 +149,12 @@ internal fun StudentDiscoverPage(
                     }
                 } else {
                 // Communities first, on one shelf: the page is theirs, so they shouldn't wait at the bottom.
+                // A failed load or follow shows above the shelf, so it is never lost behind the cards.
+                if (communitiesError != null) item(key = "communities-error") {
+                    Box(Modifier.padding(top = 12.dp)) { ErrorLine(communitiesError, onRetryCommunities) }
+                }
                 when {
+                    communitiesError != null && shownCommunities.isEmpty() -> Unit
                     communitiesLoading && shownCommunities.isEmpty() -> item(key = "communities-loading") { LoadingLine() }
                     shownCommunities.isEmpty() -> if (!searching) item(key = "communities-empty") {
                         QuietNote(stringResource(Res.string.community_henuz_bir_toplulugu_takip_etmiyorsun))
@@ -194,6 +205,9 @@ internal fun StudentDiscoverPage(
 
                 if (showApply && !searching && !couponsTab) item(key = "apply") {
                     CommunityApplyCard(pending = false, onApply = onApply, modifier = Modifier.padding(top = 28.dp))
+                }
+                if (blockedCount > 0 && !searching) item(key = "unblock") {
+                    ShowMoreLine(stringResource(Res.string.community_unblock_count, blockedCount), onUnblockAll)
                 }
             }
             DiscoverTopBar(stringResource(Res.string.discover_communities), barScrim, onBack)
@@ -394,7 +408,7 @@ private fun EdgeToEdgeRow(modifier: Modifier, gap: androidx.compose.ui.unit.Dp =
 }
 
 @Composable
-private fun ShowMoreLine(text: String, onClick: () -> Unit) {
+internal fun ShowMoreLine(text: String, onClick: () -> Unit) {
     Text(
         text, color = GatePalette.textPrimary, style = GateType.label, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp).clip(CircleShape).background(GatePalette.glass)
@@ -464,7 +478,10 @@ internal fun ErrorLine(text: String, onRetry: () -> Unit) {
 
 /** Back and the page name on one line; a backdrop fades in once the list scrolls under it. */
 @Composable
-internal fun DiscoverTopBar(title: String, scrim: Float, onBack: () -> Unit, titleAlpha: Float = 1f) {
+internal fun DiscoverTopBar(
+    title: String, scrim: Float, onBack: () -> Unit, titleAlpha: Float = 1f,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().alpha(scrim).background(GatePalette.background)) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(GatePalette.stroke))
@@ -475,7 +492,8 @@ internal fun DiscoverTopBar(title: String, scrim: Float, onBack: () -> Unit, tit
         ) {
             GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.event_gate_back), onBack, size = 40.dp)
             Spacer(Modifier.width(14.dp))
-            Text(title, color = GatePalette.textPrimary, style = GateType.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(titleAlpha))
+            Text(title, color = GatePalette.textPrimary, style = GateType.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).alpha(titleAlpha))
+            actions()
         }
     }
 }

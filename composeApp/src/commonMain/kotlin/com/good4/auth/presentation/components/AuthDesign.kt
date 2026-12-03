@@ -153,8 +153,8 @@ internal fun AuthCard(
         modifier = modifier.fillMaxWidth(),
         shape = AuthCardShape,
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.5f)),
-        shadowElevation = 2.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.5f)),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(20.dp), content = content)
     }
@@ -203,7 +203,7 @@ internal fun AuthSecondaryButton(
         modifier = modifier.fillMaxWidth().height(AuthButtonHeight),
         enabled = enabled && !loading,
         shape = AuthFieldShape,
-        border = BorderStroke(1.dp, BorderMuted),
+        border = BorderStroke(0.5.dp, BorderMuted),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = SurfaceDefault,
             contentColor = TextPrimary,

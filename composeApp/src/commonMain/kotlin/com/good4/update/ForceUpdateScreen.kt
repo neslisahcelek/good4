@@ -88,8 +88,8 @@ fun ForceUpdateScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 color = SurfaceDefault,
-                border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                shadowElevation = 2.dp
+                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+                shadowElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier

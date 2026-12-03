@@ -108,7 +108,7 @@ fun ProductAddressBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 color = SurfaceMuted,
-                border = BorderStroke(1.dp, BorderMuted)
+                border = BorderStroke(0.5.dp, BorderMuted)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),

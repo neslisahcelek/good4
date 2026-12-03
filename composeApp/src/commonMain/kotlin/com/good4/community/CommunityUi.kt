@@ -53,6 +53,7 @@ import com.good4.campuscloset.TiltedIcon
 import com.good4.core.presentation.CommunityAccent
 import com.good4.core.presentation.DraftAccent
 import com.good4.core.presentation.BorderMuted
+import com.good4.core.presentation.AppBackground
 import com.good4.core.presentation.ErrorRed
 import com.good4.core.presentation.PistachioGreen
 import com.good4.core.presentation.SurfaceDefault
@@ -77,8 +78,9 @@ internal fun EventStatusChip(data: CommunityEntryDto, now: kotlinx.datetime.Loca
 
 @Composable
 internal fun StatusChip(label: String, color: Color) {
-    Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.14f), border = BorderStroke(1.dp, color.copy(alpha = 0.5f))) {
-        Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    // A soft pill, as on the event pages: tinted, borderless.
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.14f)) {
+        Text(label, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -99,7 +101,8 @@ internal fun EventDateTile(data: CommunityEntryDto, modifier: Modifier) {
 
 @Composable
 internal fun StickyActionBar(content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = SurfaceDefault, shadowElevation = 4.dp) {
+    // A hairline instead of a shadow separates the actions from the scrolling page.
+    Surface(color = AppBackground, border = BorderStroke(0.5.dp, BorderMuted)) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -115,8 +118,8 @@ internal fun RoundIconAction(icon: ImageVector, description: String, onClick: ()
         modifier = Modifier.padding(end = 8.dp),
         shape = RoundedCornerShape(50),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         IconButton(onClick = onClick) { Icon(icon, contentDescription = description, tint = TextPrimary) }
     }
@@ -145,7 +148,7 @@ internal fun SmallToggle(label: String, selected: Boolean, enabled: Boolean = tr
 
 @Composable
 internal fun NoticeCard(text: String, color: Color, actionLabel: String, onAction: () -> Unit) {
-    Surface(shape = RoundedCornerShape(14.dp), color = color.copy(alpha = 0.08f), border = BorderStroke(1.dp, color.copy(alpha = 0.3f))) {
+    Surface(shape = RoundedCornerShape(16.dp), color = color.copy(alpha = 0.08f), border = BorderStroke(0.5.dp, color.copy(alpha = 0.3f))) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, color = color, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
             TextButton(onClick = onAction) { Text(actionLabel, color = color, fontSize = 13.sp) }
@@ -212,8 +215,8 @@ internal fun StatTile(label: String, value: String, icon: ImageVector, accent: C
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TiltedIcon(icon, accent, size = 26, iconSize = 15)
@@ -239,7 +242,7 @@ internal fun FilterTile(
             if (selected) 1.5.dp else 1.dp,
             if (selected) MaterialTheme.colorScheme.primary else BorderMuted.copy(alpha = 0.55f)
         ),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
         Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             TiltedIcon(icon, accent, size = 28, iconSize = 16)

@@ -40,7 +40,7 @@ fun CouponTicketCard(
         ),
         shape = RoundedCornerShape(16.dp),
         color = SurfaceDefault,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f))
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f))
     ) {
         Row(
             if (prominentMetadata) Modifier.fillMaxWidth().height(IntrinsicSize.Min)

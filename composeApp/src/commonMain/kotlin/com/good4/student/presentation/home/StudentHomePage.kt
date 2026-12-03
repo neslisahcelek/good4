@@ -37,6 +37,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Storefront
 import com.good4.community.DarkPageSystemBars
 import com.good4.community.GateType
 import com.good4.community.ProvideGateType
@@ -63,7 +67,7 @@ data class HomeMealUi(
 data class HomeWeatherUi(val temperature: String, val label: String)
 
 /** The suspended-meal reservation still waiting to be used; the caller keeps the countdown text fresh. */
-data class HomeReservationUi(val productName: String, val code: String, val remainingText: String)
+data class HomeReservationUi(val productName: String, val code: String, val remainingText: String, val place: String = "")
 
 data class HomeShortcutUi(val shortcut: HomeShortcut, val badge: Int = 0)
 
@@ -91,16 +95,19 @@ internal fun StudentHomePage(
     onProfile: (() -> Unit)?,
     onMeal: (DailyMeal) -> Unit,
     onBanner: (HomeBanner) -> Unit,
+    /** The "Reklam" tag: who placed the ad and how to report it. */
+    onBannerInfo: (HomeBanner) -> Unit = {},
     onShortcut: (HomeShortcut) -> Unit,
     onEditShortcuts: () -> Unit,
     onReservation: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     ProvideGateType {
         Column(Modifier.fillMaxSize().background(GatePalette.background)) {
             // The greeting stays outside the list, as today, so iOS bounce never drags it under the status bar.
             GreetingBar(welcomeName, hasUnseenNotifications, onNotifications, onProfile)
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
                 updateBanner?.let { content -> item(key = "app_update") { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { content() } } }
                 item(key = "campus_summary") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -109,7 +116,7 @@ internal fun StudentHomePage(
                     }
                 }
                 permissionSuggestion?.let { content -> item(key = "permission_suggestion") { content() } }
-                if (banners.isNotEmpty()) item(key = "banners") { AdStrip(banners, onBanner) }
+                if (banners.isNotEmpty()) item(key = "banners") { AdStrip(banners, onBanner, onBannerInfo) }
                 item(key = "shortcuts") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         shortcuts.forEach { tile -> ShortcutCard(tile, communityManager) { onShortcut(tile.shortcut) } }
@@ -258,11 +265,11 @@ private fun MealStack(meals: List<HomeMealUi>, initialMeal: DailyMeal, onMeal: (
 
 /** The ad strip, as today: three-quarter-width cards with the next one peeking, turning every five seconds. */
 @Composable
-private fun AdStrip(banners: List<HomeBanner>, onBanner: (HomeBanner) -> Unit) {
+private fun AdStrip(banners: List<HomeBanner>, onBanner: (HomeBanner) -> Unit, onInfo: (HomeBanner) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         if (banners.size == 1) {
             // A lone banner keeps the strip's card size so the page looks the same with one ad or four.
-            AdCard(banners.single(), Modifier.padding(start = 12.dp).width(maxWidth * 0.75f - 12.dp)) { onBanner(banners.single()) }
+            AdCard(banners.single(), Modifier.padding(start = 12.dp).width(maxWidth * 0.75f - 12.dp), { onInfo(banners.single()) }) { onBanner(banners.single()) }
             return@BoxWithConstraints
         }
         val pager = rememberPagerState { banners.size }
@@ -273,21 +280,44 @@ private fun AdStrip(banners: List<HomeBanner>, onBanner: (HomeBanner) -> Unit) {
             pager.animateScrollToPage((pager.settledPage + 1) % banners.size)
         }
         HorizontalPager(pager, contentPadding = PaddingValues(start = 12.dp, end = maxWidth * 0.25f), pageSpacing = 10.dp) { page ->
-            AdCard(banners[page], Modifier) { onBanner(banners[page]) }
+            AdCard(banners[page], Modifier, { onInfo(banners[page]) }) { onBanner(banners[page]) }
         }
     }
 }
 
 @Composable
-private fun AdCard(banner: HomeBanner, modifier: Modifier, onClick: () -> Unit) {
+private fun AdCard(banner: HomeBanner, modifier: Modifier, onInfo: () -> Unit, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
-    Box(modifier.fillMaxWidth().aspectRatio(2.5f).clip(shape).border(0.5.dp, GatePalette.stroke, shape).clickable(onClick = onClick)) {
-        AsyncImage(banner.imageUrl, banner.advertiserName, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().background(GatePalette.glassStrong))
-        Text(
-            stringResource(Res.string.home_ad_label), color = Color.White, style = GateType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp),
-            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
-                .padding(horizontal = 7.dp, vertical = 2.dp),
+    // An uploaded image is always shown; the "Reklam alanı" card only fills in without one and opens nothing.
+    val placeholder = banner.imageUrl.isBlank()
+    Box(
+        modifier.fillMaxWidth().aspectRatio(2.5f).clip(shape).background(GatePalette.dock).border(0.5.dp, GatePalette.stroke, shape)
+            .then(if (!placeholder && banner.targetUrl.isNotBlank()) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        if (placeholder) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Outlined.Storefront, null, tint = GatePalette.success, modifier = Modifier.size(28.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(stringResource(Res.string.home_ad_placeholder_title), color = GatePalette.textPrimary, style = GateType.label.copy(fontSize = 15.sp))
+                    Text(stringResource(Res.string.home_ad_placeholder_body), color = GatePalette.textSecondary, style = GateType.caption.copy(fontSize = 12.sp))
+                }
+            }
+            return@Box
+        }
+        AsyncImage(
+            banner.imageUrl, banner.advertiserName.ifBlank { stringResource(Res.string.home_ad_sponsored) },
+            contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().background(GatePalette.glassStrong),
         )
+        val infoLabel = stringResource(Res.string.home_ad_info_label)
+        Row(
+            Modifier.align(Alignment.TopStart).padding(6.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
+                .clickable(onClickLabel = infoLabel, onClick = onInfo).padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(stringResource(Res.string.home_ad_label), color = Color.White, style = GateType.caption.copy(fontSize = 10.sp, lineHeight = 12.sp))
+            Icon(Icons.Outlined.Info, null, tint = Color.White, modifier = Modifier.size(11.dp))
+        }
     }
 }
 
@@ -364,7 +394,7 @@ private fun ReservationCard(reservation: HomeReservationUi, modifier: Modifier, 
                 reservation.productName, color = Color.White, style = GateType.headline.copy(fontSize = 16.sp, lineHeight = 20.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
             )
-            Text(reservation.remainingText, color = Color.White.copy(alpha = 0.65f), style = GateType.meta.copy(fontSize = 13.sp), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+            Text(listOf(reservation.place, reservation.remainingText).filter { it.isNotBlank() }.joinToString(" · "), color = Color.White.copy(alpha = 0.65f), style = GateType.meta.copy(fontSize = 13.sp), maxLines = 1, modifier = Modifier.padding(top = 2.dp))
         }
         Text(
             reservation.code, color = Color(0xFF151615), style = GateType.figure(18.sp),

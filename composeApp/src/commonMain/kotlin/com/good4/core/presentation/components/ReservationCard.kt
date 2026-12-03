@@ -79,9 +79,9 @@ fun ReservationCard(
         colors = CardDefaults.cardColors(
             containerColor = SurfaceDefault
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, BorderMuted)
+        border = BorderStroke(0.5.dp, BorderMuted)
     ) {
         Column(
             modifier = Modifier.padding(16.dp)

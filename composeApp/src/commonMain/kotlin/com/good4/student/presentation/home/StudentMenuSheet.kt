@@ -421,8 +421,8 @@ private fun StudentMenuCard(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Box(
             modifier = Modifier
@@ -493,8 +493,8 @@ private fun PhoneContactCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.18f))
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.18f))
     ) {
         Row(
             modifier = Modifier.padding(18.dp),

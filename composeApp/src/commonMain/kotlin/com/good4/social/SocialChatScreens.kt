@@ -253,9 +253,9 @@ private fun Bubble(message: SocialMessage) {
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
         Surface(
-            shape = RoundedCornerShape(18.dp), shadowElevation = 1.dp,
+            shape = RoundedCornerShape(18.dp), shadowElevation = 0.dp,
             color = if (message.mine) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f).compositeOver(SurfaceDefault) else SurfaceDefault,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
+            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

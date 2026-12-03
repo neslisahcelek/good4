@@ -247,8 +247,8 @@ private fun HeaderActions(
         modifier = Modifier.padding(end = 8.dp),
         shape = RoundedCornerShape(50),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Row {
             IconButton(onClick = onOpenFavorites) {
@@ -410,8 +410,8 @@ private fun VerifyCard(codeSentTo: String?, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -475,7 +475,7 @@ private fun CategoryRow(selected: String?, onSelect: (String?) -> Unit) {
                     if (isSelected) 1.5.dp else 1.dp,
                     if (isSelected) MaterialTheme.colorScheme.primary else BorderMuted.copy(alpha = 0.55f)
                 ),
-                shadowElevation = 1.dp
+                shadowElevation = 0.dp
             ) {
                 Column(
                     Modifier.width(64.dp).padding(vertical = 8.dp),
@@ -503,8 +503,8 @@ private fun EmptyCloset(searching: Boolean, filtered: Boolean, canSell: Boolean,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             TiltedIcon(Icons.Outlined.Checkroom, ClosetClothingAccent, size = 56, iconSize = 28)

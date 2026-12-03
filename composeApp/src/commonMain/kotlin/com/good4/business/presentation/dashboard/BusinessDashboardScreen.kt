@@ -233,7 +233,7 @@ private fun RecentCodeCard(
         colors = CardDefaults.cardColors(
             containerColor = SurfaceDefault
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = RoundedCornerShape(8.dp)
     ) {
         Row(

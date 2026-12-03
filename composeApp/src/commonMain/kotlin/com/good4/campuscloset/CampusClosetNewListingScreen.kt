@@ -262,7 +262,7 @@ private fun PhotoSlot(bytes: ByteArray?, index: Int, enabled: Boolean, modifier:
     Surface(
         onClick = onAdd, enabled = enabled && bytes == null,
         modifier = modifier.aspectRatio(1f), shape = RoundedCornerShape(14.dp),
-        color = SurfaceMuted, border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        color = SurfaceMuted, border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (bytes != null) {

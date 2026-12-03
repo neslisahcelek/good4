@@ -9,10 +9,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 
+// Ink is the action colour, as on the event pages: black pills in light, paper pills in dark.
+// Green stays for success and brand moments through PrimaryGreen and the accents.
 private val Good4LightColorScheme = lightColorScheme(
-    primary = PrimaryGreen,
-    onPrimary = Color.White,
+    primary = LightGood4Colors.textPrimary,
+    onPrimary = LightGood4Colors.appBackground,
     primaryContainer = LightGood4Colors.pistachioGreen,
     onPrimaryContainer = LightGood4Colors.textPrimary,
     secondary = Color(0xFFE6F4C2),
@@ -23,7 +28,7 @@ private val Good4LightColorScheme = lightColorScheme(
     onTertiary = Color(0xFF1D1D1B),
     tertiaryContainer = Color(0xFFFFF4B0),
     onTertiaryContainer = Color(0xFF343000),
-    background = Color.White,
+    background = LightGood4Colors.appBackground,
     onBackground = Color(0xFF1D1D1B),
     surface = Color.White,
     onSurface = Color(0xFF1D1D1B),
@@ -51,8 +56,8 @@ private val Good4LightColorScheme = lightColorScheme(
 )
 
 private val Good4DarkColorScheme = darkColorScheme(
-    primary = PrimaryGreenDark,
-    onPrimary = Color(0xFF062C20),
+    primary = DarkGood4Colors.textPrimary,
+    onPrimary = DarkGood4Colors.appBackground,
     primaryContainer = Color(0xFF123D2E),
     onPrimaryContainer = Color(0xFFB7F1D7),
     secondary = Color(0xFFBFD79A),
@@ -63,17 +68,17 @@ private val Good4DarkColorScheme = darkColorScheme(
     onTertiary = Color(0xFF262200),
     tertiaryContainer = Color(0xFF4B4600),
     onTertiaryContainer = Color(0xFFFFF4B0),
-    background = Color(0xFF171514),
-    onBackground = Color(0xFFF6F4EF),
-    surface = Color(0xFF252120),
-    onSurface = Color(0xFFF6F4EF),
+    background = DarkGood4Colors.appBackground,
+    onBackground = DarkGood4Colors.textPrimary,
+    surface = DarkGood4Colors.surfaceDefault,
+    onSurface = DarkGood4Colors.textPrimary,
     surfaceContainerLowest = DarkGood4Colors.appBackground,
-    surfaceContainerLow = Color(0xFF211D1B),
+    surfaceContainerLow = Color(0xFF151615),
     surfaceContainer = DarkGood4Colors.surfaceDefault,
     surfaceContainerHigh = DarkGood4Colors.surfaceMuted,
-    surfaceContainerHighest = Color(0xFF3B3532),
+    surfaceContainerHighest = Color(0xFF2E2F2E),
     surfaceDim = DarkGood4Colors.surfaceDefault,
-    surfaceBright = Color(0xFF3B3532),
+    surfaceBright = Color(0xFF2E2F2E),
     surfaceVariant = DarkGood4Colors.surfaceMuted,
     onSurfaceVariant = DarkGood4Colors.textSecondary,
     surfaceTint = DarkGood4Colors.surfaceDefault,
@@ -84,14 +89,41 @@ private val Good4DarkColorScheme = darkColorScheme(
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD5),
-    outline = Color(0xFF8D8982),
+    outline = Color(0xFF7D7D79),
     outlineVariant = DarkGood4Colors.borderMuted,
     scrim = Color.Black
 )
 
-// ODTU's interface uses the native platform typeface. Keeping the default
-// Material typography gives Android Roboto and iOS San Francisco naturally.
-private val Good4Typography = Typography()
+/**
+ * Geist everywhere, as on the event pages. Sizes keep Material's scale so no screen changes layout;
+ * large styles are tracked in slightly, as Geist is drawn for.
+ */
+@Composable
+private fun good4Typography(): Typography {
+    val family = com.good4.community.geistFamily()
+    return remember(family) {
+        val base = Typography()
+        fun TextStyle.geist(tracking: Float? = null) =
+            copy(fontFamily = family, letterSpacing = tracking?.sp ?: letterSpacing)
+        Typography(
+            displayLarge = base.displayLarge.geist(-1.2f),
+            displayMedium = base.displayMedium.geist(-0.9f),
+            displaySmall = base.displaySmall.geist(-0.7f),
+            headlineLarge = base.headlineLarge.geist(-0.7f),
+            headlineMedium = base.headlineMedium.geist(-0.5f),
+            headlineSmall = base.headlineSmall.geist(-0.4f),
+            titleLarge = base.titleLarge.geist(-0.35f),
+            titleMedium = base.titleMedium.geist(-0.1f),
+            titleSmall = base.titleSmall.geist(),
+            bodyLarge = base.bodyLarge.geist(-0.1f),
+            bodyMedium = base.bodyMedium.geist(0f),
+            bodySmall = base.bodySmall.geist(),
+            labelLarge = base.labelLarge.geist(0f),
+            labelMedium = base.labelMedium.geist(),
+            labelSmall = base.labelSmall.geist(),
+        )
+    }
+}
 
 @Immutable
 data class ThemeController(
@@ -113,7 +145,7 @@ fun Good4Theme(
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) Good4DarkColorScheme else Good4LightColorScheme,
-            typography = Good4Typography,
+            typography = good4Typography(),
             content = content
         )
     }

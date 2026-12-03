@@ -140,7 +140,8 @@ fun CommunitiesScreen(
     val community = state.selected
     val managerView = state.canManage && !previewAsStudent
     val isV2 = AppEnvironment.firebaseBackend == FirebaseBackend.V2
-    val studentView = isV2 && !state.canManage && !previewAsStudent
+    // A deep link sets previewAsStudent for managers; a student is always on the student pages.
+    val studentView = isV2 && !state.canManage
     val activeQuizFlow = remember(community?.id, managerView, previewAsStudent) {
         if (community != null && (!managerView || previewAsStudent)) {
             quizRepository.observeActiveQuizSession(community.id)
@@ -151,9 +152,8 @@ fun CommunitiesScreen(
     val activeQuizSession by activeQuizFlow.collectAsStateWithLifecycle(null)
     var studentFilter by rememberSaveable(community?.id) { mutableStateOf(StudentEventFilter.UPCOMING) }
     var now by remember { mutableStateOf(eventNow()) }
-    val featuredEvents = if (studentView) {
-        filterFeaturedCommunityEvents(state.featuredEvents, "", state.followedOnly, state.followedCommunityIds)
-    } else state.filteredFeaturedEvents
+    // The poster carousel needs a poster; the student Discover page lists every published event.
+    val featuredEvents = state.filteredFeaturedEvents.filter { it.entry.data.imageUrl.isNotBlank() }
     var today by remember { mutableStateOf(currentCampusDate()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -207,11 +207,103 @@ fun CommunitiesScreen(
         viewModel.setStudentEventVisible(studentDetail?.id)
         onDispose { viewModel.setStudentEventVisible(null) }
     }
+    LaunchedEffect(studentView, community == null) {
+        // The Discover shelf marks followed communities, so the followed list loads with the page.
+        if (studentView && community == null) viewModel.refreshFollowing()
+    }
     if (studentDetail != null && community != null) {
         StudentEventScreen(
             community = community, entry = studentDetail, state = state, now = now, viewModel = viewModel,
             onBack = { detail = null },
             onReport = { viewModel.clearReportStatus(); reportTarget = studentDetail },
+        )
+    } else if (studentView && community == null) {
+        val followingPending = state.followedOnly &&
+            (state.followingLoading || !state.followingLoaded || state.followingError != null)
+        StudentDiscoverPage(
+            now = now,
+            query = query,
+            onQuery = { query = it },
+            followedOnly = state.followedOnly,
+            onFollowedOnly = viewModel::setFollowedOnly,
+            events = state.featuredEvents,
+            registeredEventIds = state.registeredEventIds,
+            eventsLoading = state.featuredEventsLoading || state.loading || (followingPending && state.followingError == null),
+            eventsError = state.followingError?.takeIf { state.followedOnly }
+                ?: state.featuredEventsError?.let { stringResource(Res.string.community_featured_events_load_error) },
+            coupons = state.featuredCoupons,
+            communities = state.communities,
+            followedCommunityIds = state.followedCommunityIds,
+            upcomingByCommunity = remember(state.featuredEvents) { state.featuredEvents.groupingBy { it.community.id }.eachCount() },
+            communitiesLoading = state.loading || (followingPending && state.followingError == null),
+            showApply = !state.loading,
+            onBack = onBack,
+            onOpenEvent = { featured ->
+                analytics.click(Interaction.EVENT_OPEN)
+                pendingFeaturedEvent = featured
+                viewModel.select(featured.community, featured.entry.id)
+            },
+            onOpenCoupon = { coupon ->
+                analytics.click(Interaction.COUPON_OPEN)
+                pendingFeaturedEvent = coupon
+                viewModel.select(coupon.community, coupon.entry.id)
+            },
+            onOpenCommunity = { target ->
+                analytics.click(Interaction.COMMUNITY_OPEN)
+                tab = 0
+                viewModel.select(target)
+            },
+            onToggleFollow = { target -> viewModel.toggleFollow(target) },
+            onRetryEvents = {
+                if (state.followedOnly && state.followingError != null) viewModel.refreshFollowing(force = true)
+                else viewModel.refreshFeaturedEvents(today, force = true)
+            },
+            onApply = { uriHandler.openUri(ReleaseFeatures.COMMUNITY_APPLY_URL) },
+            communitiesError = state.error ?: state.followingError?.takeIf { state.followedOnly },
+            onRetryCommunities = {
+                when {
+                    state.error != null -> viewModel.load()
+                    state.followedOnly && state.followingError != null -> viewModel.refreshFollowing(force = true)
+                    else -> viewModel.refreshCommunities()
+                }
+            },
+            couponsError = state.couponsError?.asString(),
+            blockedCount = state.blockedCommunityIds.size,
+            onUnblockAll = viewModel::unblockAllCommunities,
+        )
+    } else if (studentView && community != null) {
+        val upcoming = studentEventsFor(state.entries, StudentEventFilter.UPCOMING, state.registeredEventIds, now)
+        val past = studentEventsFor(state.entries, StudentEventFilter.PAST, state.registeredEventIds, now)
+        StudentCommunityPage(
+            now = now,
+            community = community,
+            followed = state.isFollowing,
+            followLoading = state.followLoading,
+            followerCount = state.followerCount,
+            upcoming = upcoming,
+            past = past,
+            coupons = state.entries.filter { it.data.kind == "coupon" && it.data.status == "published" },
+            registeredEventIds = state.registeredEventIds,
+            loading = state.loading,
+            error = state.error ?: state.selectedCouponsError?.asString(),
+            onBack = { if (managerEntryMode) onBack() else viewModel.back() },
+            onToggleFollow = { viewModel.toggleFollow() },
+            onOpenEvent = { entry -> analytics.click(Interaction.EVENT_OPEN); detail = entry },
+            onOpenCoupon = { entry -> analytics.click(Interaction.COUPON_OPEN); detail = entry },
+            onOpenInstagram = { handle -> InstagramHandle.normalize(handle)?.takeIf { it.isNotEmpty() }?.let { uriHandler.openUri(InstagramHandle.profileUrl(it)) } },
+            onRetry = { viewModel.select(community) },
+            liveQuiz = activeQuizSession?.let { session ->
+                {
+                    LiveQuizCard(
+                        quizTitle = session.title,
+                        communityName = community.data.name,
+                        onJoinClick = { onNavigateToQuizPlay(session.id) }
+                    )
+                }
+            },
+            canLoadMore = state.entriesCursor != null,
+            onLoadMore = viewModel::loadMoreEntries,
+            onBlock = { pendingBlock = community },
         )
     } else {
         Good4NestedScaffold(
@@ -274,146 +366,6 @@ fun CommunitiesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (community == null) {
-                    if (studentView) {
-                        item(key = "community-search") {
-                            CommunitySearchField(query = query, onQueryChange = { query = it })
-                        }
-                        item(key = "community-follow-tabs") {
-                            CommunityDiscoveryTabs(
-                                followedOnly = state.followedOnly,
-                                enabled = !state.loading,
-                                onSelect = viewModel::setFollowedOnly
-                            )
-                        }
-                        val followingPending = state.followedOnly &&
-                            (state.followingLoading || !state.followingLoaded || state.followingError != null)
-                        val filtered = state.communities.filter {
-                            (!state.followedOnly || it.id in state.followedCommunityIds) &&
-                                (it.data.name.contains(query, ignoreCase = true) ||
-                                    it.data.description.contains(query, ignoreCase = true))
-                        }
-                        if (query.isBlank() && !followingPending) {
-                            item(key = "student-featured-heading") {
-                                Text(stringResource(Res.string.community_yaklasan_etkinlikler), fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-                                    color = TextPrimary, modifier = Modifier.padding(top = 4.dp))
-                            }
-                            item(key = "student-featured-events") {
-                                when {
-                                    featuredEvents.isNotEmpty() -> StudentPosterRow(featuredEvents.take(10)) { featured ->
-                                        pendingFeaturedEvent = featured
-                                        viewModel.select(featured.community, featured.entry.id)
-                                    }
-                                    state.featuredEventsError != null -> NoticeCard(
-                                        stringResource(Res.string.community_featured_events_load_error), ErrorRed, actionLabel = stringResource(Res.string.campus_closet_retry),
-                                        onAction = { viewModel.refreshFeaturedEvents(today, force = true) })
-                                    state.featuredEventsLoading || state.loading ->
-                                        Text(stringResource(Res.string.community_etkinlikler_yukleniyor), fontSize = 13.sp, color = TextSecondary)
-                                    else -> EmptyCommunityContent(
-                                        title = stringResource(Res.string.community_yaklasan_etkinlik_yok),
-                                        subtitle = stringResource(Res.string.community_yeni_etkinlikler_yayinlandiginda_burada_gorunecek),
-                                    )
-                                }
-                            }
-                        }
-                        item(key = "student-coupons-heading") {
-                            Text(
-                                stringResource(Res.string.community_coupon_tab),
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
-                            )
-                        }
-                        item(key = "student-coupons") {
-                            val couponsError = state.couponsError
-                            when {
-                                couponsError != null -> NoticeCard(
-                                    couponsError.asString(),
-                                    ErrorRed,
-                                    actionLabel = stringResource(Res.string.campus_closet_retry),
-                                    onAction = viewModel::refreshCommunities
-                                )
-                                state.featuredCoupons.isNotEmpty() -> LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(state.featuredCoupons, key = { "coupon-${it.entry.id}" }) { coupon ->
-                                        StudentCouponCard(coupon.entry, today = now.date, communityName = coupon.community.data.name) {
-                                            analytics.click(Interaction.COUPON_OPEN)
-                                            pendingFeaturedEvent = coupon
-                                            viewModel.select(coupon.community, coupon.entry.id)
-                                        }
-                                    }
-                                }
-                                !state.loading -> EmptyCommunityContent(
-                                    stringResource(Res.string.community_coupon_empty),
-                                    stringResource(Res.string.community_coupon_empty_detail)
-                                )
-                            }
-                        }
-
-                        item(key = "community-list-heading") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (state.followedOnly) stringResource(Res.string.community_takip_ettigin_topluluklar) else stringResource(Res.string.community_topluluklari_kesfet),
-                                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (!state.loading && !followingPending) {
-                                    Text(stringResource(Res.string.community_count, filtered.size), fontSize = 12.sp, color = TextSecondary)
-                                }
-                            }
-                        }
-                        if (followingPending) {
-                            item(key = "community-follow-status") {
-                                if (state.followingError != null) {
-                                    NoticeCard(state.followingError.orEmpty(), ErrorRed, actionLabel = stringResource(Res.string.campus_closet_retry),
-                                        onAction = { viewModel.refreshFollowing(force = true) })
-                                } else {
-                                    Text(stringResource(Res.string.community_takip_ettigin_topluluklar_yukleniyor), color = TextSecondary, fontSize = 13.sp)
-                                }
-                            }
-                        } else {
-                            items(filtered, key = { "community-${it.id}" }) { item ->
-                                CommunityListCard(community = item, studentStyle = true, onClick = {
-                                    analytics.click(Interaction.COMMUNITY_OPEN)
-                                    tab = 0
-                                    viewModel.select(item)
-                                })
-                            }
-                            if (!state.loading && state.error == null && filtered.isEmpty()) {
-                                item(key = "community-list-empty") {
-                                    EmptyCommunityContent(
-                                        title = when {
-                                            query.isNotBlank() -> stringResource(Res.string.community_aramana_uygun_topluluk_bulunamadi)
-                                            state.followedOnly -> stringResource(Res.string.community_henuz_bir_toplulugu_takip_etmiyorsun)
-                                            else -> stringResource(Res.string.community_topluluklar_yakinda_burada)
-                                        },
-                                        subtitle = when {
-                                            query.isNotBlank() -> stringResource(Res.string.community_farkli_bir_kelimeyle_tekrar_deneyebilirsin)
-                                            state.followedOnly -> stringResource(Res.string.community_tumu_sekmesinden_topluluklari_kesfedip_takip_edebilirsin)
-                                            else -> stringResource(Res.string.community_yeni_topluluklar_eklendikce_burada_kesfedebilirsin)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        if (!followingPending && !state.loading) item(key = "community-apply") {
-                            CommunityApplyCard(
-                                pending = false,
-                                onApply = { uriHandler.openUri(ReleaseFeatures.COMMUNITY_APPLY_URL) },
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                        }
-                        if (state.blockedCommunityIds.isNotEmpty()) item(key = "community-unblock") {
-                            TextButton(onClick = viewModel::unblockAllCommunities, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(Res.string.community_unblock_count, state.blockedCommunityIds.size),
-                                    fontSize = 13.sp, color = TextSecondary)
-                            }
-                        }
-                    } else {
                         if (isV2) item(key = "community-event-filters") {
                             CommunityEventFilterRow(
                                 selectedId = state.selectedCategoryId,
@@ -524,7 +476,6 @@ fun CommunitiesScreen(
                                 )
                             }
                         }
-                    }
                 } else {
                     if (managerView) {
                         item {
@@ -814,63 +765,6 @@ fun CommunitiesScreen(
 }
 
 @Composable
-private fun CommunityDiscoveryTabs(followedOnly: Boolean, enabled: Boolean, onSelect: (Boolean) -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = SurfaceMuted) {
-        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(false to stringResource(Res.string.campus_closet_all), true to stringResource(Res.string.community_takip_ettiklerim)).forEach { (followed, label) ->
-                val selected = followedOnly == followed
-                Surface(
-                    onClick = { onSelect(followed) }, enabled = enabled,
-                    modifier = Modifier.weight(1f).height(42.dp), shape = RoundedCornerShape(12.dp),
-                    color = if (selected) SurfaceDefault else Color.Transparent,
-                    border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)) else null
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary else TextSecondary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Small 4:5 posters, about two and a half on screen, scrolled by hand. */
-@Composable
-private fun StudentPosterRow(events: List<CommunityFeaturedEvent>, onEventClick: (CommunityFeaturedEvent) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cardWidth = maxWidth * 0.40f
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(events, key = { it.entry.id }) { event ->
-                val data = event.entry.data
-                Column(
-                    modifier = Modifier.width(cardWidth).clip(RoundedCornerShape(14.dp)).clickable { onEventClick(event) },
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (data.imageUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = data.imageUrl, contentDescription = "${data.title} etkinlik afişi", contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(CoverImageSpec.ASPECT_RATIO)
-                                .clip(RoundedCornerShape(14.dp)).background(PistachioGreen)
-                        )
-                    } else {
-                        EventDateTile(data, Modifier.fillMaxWidth().aspectRatio(CoverImageSpec.ASPECT_RATIO))
-                    }
-                    Column(Modifier.padding(horizontal = 2.dp)) {
-                        Text(data.title, color = TextPrimary, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(formatEventShort(data), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Instagram-style 4:5 posters in a row, with the next one peeking in from the edge. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
 private fun FeaturedCommunityEventsCarousel(
     events: List<CommunityFeaturedEvent>,
     onEventClick: (CommunityFeaturedEvent) -> Unit
@@ -1006,7 +900,7 @@ private fun CommunityEventsBannerPlaceholder(
         modifier = Modifier.fillMaxWidth().aspectRatio(12f / 5f),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceMuted,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.45f))
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.45f))
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -1056,8 +950,8 @@ private fun FeaturedCommunityEventCard(event: CommunityFeaturedEvent, width: and
             modifier = Modifier.fillMaxWidth().aspectRatio(CoverImageSpec.ASPECT_RATIO),
             shape = RoundedCornerShape(18.dp),
             color = PistachioGreen,
-            shadowElevation = 1.dp,
-            border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.18f))
+            shadowElevation = 0.dp,
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.18f))
         ) {
             AsyncImage(
                 model = entry.imageUrl,
@@ -1112,8 +1006,8 @@ private fun CommunityListCard(community: Community, studentStyle: Boolean = fals
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = if (studentStyle) 0.55f else 0.18f))
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = if (studentStyle) 0.55f else 0.18f))
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -1170,8 +1064,8 @@ private fun CommunityDetailHeader(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1218,7 +1112,7 @@ private fun CommunityDetailHeader(
                         enabled = !followLoading,
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted),
+                        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)
                     ) {
                         Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1260,8 +1154,8 @@ private fun ManagerCommunityIdentity(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.22f)),
-        shadowElevation = 1.dp
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.22f)),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -1302,8 +1196,8 @@ private fun CommunityManagementActions(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.22f)),
-        shadowElevation = 1.dp
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.22f)),
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1475,8 +1369,8 @@ private fun CommunityEntryCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, BorderMuted.copy(alpha = 0.18f))
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.18f))
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             if (entry.data.imageUrl.isNotBlank()) {

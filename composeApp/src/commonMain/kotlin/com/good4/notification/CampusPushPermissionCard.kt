@@ -29,7 +29,7 @@ fun CampusPushPermissionCard() {
     if (device.permission == "granted" || device.permission == "unknown" || device.permission == "unavailable") return
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault, border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        color = SurfaceDefault, border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(stringResource(Res.string.campus_closet_yeni_mesaj_ve_teklifleri_kacirma), fontSize = 14.sp, color = TextPrimary)

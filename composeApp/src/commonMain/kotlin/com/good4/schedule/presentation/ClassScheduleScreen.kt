@@ -286,7 +286,7 @@ private fun ScheduleSectionPicker(
         modifier = Modifier.fillMaxWidth(),
         color = SurfaceDefault,
         shape = RoundedCornerShape(16.dp),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -326,7 +326,7 @@ private fun ScheduleWeekPicker(
         modifier = Modifier.fillMaxWidth(),
         color = SurfaceDefault,
         shape = RoundedCornerShape(18.dp),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             Row(
@@ -443,7 +443,7 @@ private fun ScheduleEntryCard(entry: ScheduleEntry) {
         modifier = Modifier.fillMaxWidth(),
         color = SurfaceDefault,
         shape = RoundedCornerShape(18.dp),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
         Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.width(92.dp)) {

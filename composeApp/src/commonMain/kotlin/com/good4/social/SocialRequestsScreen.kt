@@ -92,7 +92,7 @@ internal fun SocialRequestsContent(
                         item(key = "summary") {
                             val activity = list.activity
                             Surface(shape = RoundedCornerShape(14.dp), color = SurfaceDefault,
-                                border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
+                                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp)) {
                                     Text(activity.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                                     Text(stringResource(Res.string.social_joined_count, activity.acceptedCount, activity.capacity),
@@ -160,7 +160,7 @@ private fun RequestRow(request: SocialJoinRequest, busy: Boolean, anyBusy: Boole
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(onClick = { onRespond(false) }, enabled = !anyBusy, shape = CircleShape, color = SurfaceDefault,
-                    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))) {
+                    border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))) {
                     Icon(Icons.Outlined.Close, stringResource(Res.string.social_reddet), tint = TextSecondary, modifier = Modifier.padding(9.dp).size(18.dp))
                 }
                 Surface(onClick = { onRespond(true) }, enabled = !anyBusy, shape = CircleShape, color = MaterialTheme.colorScheme.primary) {

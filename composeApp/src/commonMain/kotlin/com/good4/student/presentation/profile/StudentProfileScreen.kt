@@ -114,8 +114,8 @@ fun StudentProfileScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-                border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -206,8 +206,8 @@ fun StudentProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-                    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -261,8 +261,8 @@ fun StudentProfileScreen(
                         .clickable { uriHandler.openUri(config.ReleaseFeatures.COMMUNITY_PANEL_URL) },
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-                    border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -313,8 +313,8 @@ fun StudentProfileScreen(
                     .clickable(onClick = onOpenAccountSettings),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-                border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -382,7 +382,7 @@ fun StudentProfileScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, BorderMuted),
+                border = BorderStroke(0.5.dp, BorderMuted),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary)
             ) {
                 Icon(
@@ -413,8 +413,8 @@ private fun ProfileLinkCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(

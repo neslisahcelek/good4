@@ -180,7 +180,7 @@ internal fun SocialContent(
                     if (me?.campusAccessAllowed == true && me.termsAccepted) {
                         Surface(
                             modifier = Modifier.padding(end = 8.dp), shape = RoundedCornerShape(50), color = SurfaceDefault,
-                            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 1.dp
+                            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 0.dp
                         ) {
                             IconButton(onClick = { showProfile = true }) {
                                 Icon(Icons.Outlined.AccountCircle, stringResource(Res.string.social_profile_open), tint = TextPrimary)
@@ -190,7 +190,7 @@ internal fun SocialContent(
                     if (me?.campusAccessAllowed == true) {
                         Surface(
                             modifier = Modifier.padding(end = 8.dp), shape = RoundedCornerShape(50), color = SurfaceDefault,
-                            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 1.dp
+                            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 0.dp
                         ) {
                             IconButton(onClick = onOpenInbox) {
                                 BadgedBox(badge = {

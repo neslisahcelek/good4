@@ -410,6 +410,10 @@
     <string name="home_meal_code_label">Askıda Yemek kodun</string>
     <string name="home_meal_more">+%1$d</string>
     <string name="home_ad_label">Reklam</string>
+    <string name="home_ad_info_label">Reklam hakkında ve reklamı bildir</string>
+    <string name="home_ad_sponsored">Sponsorlu içerik</string>
+    <string name="home_ad_placeholder_title">Reklam alanı</string>
+    <string name="home_ad_placeholder_body">Sponsorlu içerikler burada gösterilir.</string>
     <string name="home_edit_page">Sayfanı düzenle</string>
     <string name="home_reservation_label">Aktif rezervasyonun</string>
     <string name="home_notifications">Bildirimler</string>

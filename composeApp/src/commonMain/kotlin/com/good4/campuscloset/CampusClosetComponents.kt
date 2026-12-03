@@ -146,7 +146,7 @@ internal fun FavoriteButton(saved: Boolean, onToggle: () -> Unit, modifier: Modi
         modifier = modifier.size(34.dp),
         shape = CircleShape,
         color = SurfaceDefault.copy(alpha = 0.92f),
-        shadowElevation = 1.dp
+        shadowElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
@@ -170,8 +170,8 @@ internal fun ListingGridCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Column {
             Box {
@@ -185,7 +185,7 @@ internal fun ListingGridCard(
                     modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                     shape = RoundedCornerShape(10.dp),
                     color = if (free) MaterialTheme.colorScheme.primary else SurfaceDefault,
-                    shadowElevation = 1.dp
+                    shadowElevation = 0.dp
                 ) {
                     Text(
                         formatPrice(listing.price),

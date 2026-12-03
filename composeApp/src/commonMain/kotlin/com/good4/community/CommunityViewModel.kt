@@ -756,10 +756,15 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         mutable.update { state -> state.copy(selected = Community(community.id, updated), communities = state.communities.map { if (it.id == community.id) Community(it.id, updated) else it }) }
     }
 
-    fun toggleFollow() {
-        val community = mutable.value.selected ?: return
-        if (mutable.value.followLoading) return
-        val next = !mutable.value.isFollowing
+    /** Follows or unfollows [target] (the Discover shelf), or the open community when it is null. */
+    fun toggleFollow(target: Community? = null) {
+        val snapshot = mutable.value
+        val community = target ?: snapshot.selected ?: return
+        if (snapshot.followLoading) return
+        // Off the open page the current state comes from the followed list, so it must be loaded first.
+        if (snapshot.selected?.id != community.id && !snapshot.followingLoaded) return
+        val next = if (snapshot.selected?.id == community.id) !snapshot.isFollowing
+        else community.id !in snapshot.followedCommunityIds
         val tracking = analytics.click(if (next) Interaction.COMMUNITY_FOLLOW else Interaction.COMMUNITY_UNFOLLOW, AnalyticsTarget.COMMUNITIES)
         val uid = repository.currentUserId
         viewModelScope.launch {

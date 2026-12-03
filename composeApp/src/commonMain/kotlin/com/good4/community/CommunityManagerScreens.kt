@@ -501,8 +501,8 @@ private fun EventPreviewCard(draft: CommunityEntryDto, image: ByteArray?) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+        shadowElevation = 0.dp
     ) {
         Column {
             val cover: Any? = image ?: draft.imageUrl.takeIf { it.isNotBlank() }

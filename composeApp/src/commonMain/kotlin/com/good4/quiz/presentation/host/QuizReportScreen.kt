@@ -120,7 +120,7 @@ fun QuizReportScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
                                 color = SurfaceDefault,
-                                shadowElevation = 2.dp
+                                shadowElevation = 0.dp
                             ) {
                                 Column(
                                     modifier = Modifier.padding(16.dp),
@@ -174,7 +174,7 @@ fun QuizReportScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 color = SurfaceDefault,
-                                shadowElevation = 1.dp
+                                shadowElevation = 0.dp
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -247,7 +247,7 @@ fun QuizReportScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     color = SurfaceDefault,
-                                    shadowElevation = 1.dp
+                                    shadowElevation = 0.dp
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(14.dp),

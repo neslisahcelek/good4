@@ -264,7 +264,7 @@ private fun NotificationPreferencesContent(
                 onClick = onSettings,
                 modifier = Modifier.fillMaxWidth().height(StandardButtonHeight),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, BorderMuted),
+                border = BorderStroke(0.5.dp, BorderMuted),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary)
             ) {
                 Text(stringResource(Res.string.notification_system_settings))

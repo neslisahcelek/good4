@@ -155,7 +155,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (selected) MaterialTheme.colorScheme.primary else SurfaceDefault,
-        border = if (selected) null else BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))
+        border = if (selected) null else BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))
     ) {
         Text(
             label,
@@ -246,7 +246,7 @@ private fun LoadError(message: String, onRetry: () -> Unit) {
         Text(message, color = TextPrimary, fontSize = 15.sp, textAlign = TextAlign.Center)
         Surface(onClick = onRetry, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
             Text(
-                stringResource(Res.string.campus_events_retry), color = Color.White, fontSize = 14.sp,
+                stringResource(Res.string.campus_events_retry), color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
@@ -324,8 +324,8 @@ fun CampusEventDetailScreen(event: CampusEvent, onBack: () -> Unit) {
             modifier = Modifier.statusBarsPadding().padding(12.dp),
             shape = CircleShape,
             color = SurfaceDefault,
-            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-            shadowElevation = 1.dp
+            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
+            shadowElevation = 0.dp
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back), tint = TextPrimary, modifier = Modifier.padding(9.dp).size(20.dp))
         }

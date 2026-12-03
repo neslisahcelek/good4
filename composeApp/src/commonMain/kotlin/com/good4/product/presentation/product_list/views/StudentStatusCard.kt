@@ -51,8 +51,8 @@ fun StudentStatusCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = SurfaceDefault,
-            border = BorderStroke(1.dp, BorderMuted),
-            shadowElevation = 1.dp
+            border = BorderStroke(0.5.dp, BorderMuted),
+            shadowElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)

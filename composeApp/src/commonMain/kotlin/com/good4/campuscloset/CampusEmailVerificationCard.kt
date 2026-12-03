@@ -34,7 +34,7 @@ fun CampusEmailVerificationCard(
     val busy = state.isLoading || state.isSending || state.isConfirming
     Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))) {
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when {
                 state.verifiedEmail != null -> {

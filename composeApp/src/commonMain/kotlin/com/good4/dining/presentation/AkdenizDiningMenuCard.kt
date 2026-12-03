@@ -98,7 +98,7 @@ fun AkdenizDiningMenuCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
             color = SurfaceDefault,
-            shadowElevation = 2.dp
+            shadowElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
             when {

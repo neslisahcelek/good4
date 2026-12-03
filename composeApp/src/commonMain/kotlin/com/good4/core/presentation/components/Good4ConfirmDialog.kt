@@ -55,7 +55,7 @@ fun Good4ConfirmDialog(
         Card(
             modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-            border = BorderStroke(1.dp, BorderMuted),
+            border = BorderStroke(0.5.dp, BorderMuted),
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
             shape = RoundedCornerShape(8.dp)
         ) {
@@ -113,7 +113,7 @@ fun Good4ConfirmDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),
-                        border = BorderStroke(1.dp, BorderMuted),
+                        border = BorderStroke(0.5.dp, BorderMuted),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = TextPrimary
                         ),

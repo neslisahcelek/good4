@@ -12,6 +12,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +63,11 @@ internal fun StudentCommunityPage(
     onOpenCoupon: (CommunityEntry) -> Unit,
     onOpenInstagram: (String) -> Unit,
     onRetry: () -> Unit,
+    /** The live quiz the community is running now, shown under the header. */
+    liveQuiz: (@Composable () -> Unit)? = null,
+    canLoadMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
+    onBlock: (() -> Unit)? = null,
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     val listState = rememberLazyListState()
@@ -78,6 +88,7 @@ internal fun StudentCommunityPage(
                         Modifier.padding(horizontal = 20.dp),
                     )
                 }
+                liveQuiz?.let { quiz -> item(key = "live-quiz") { Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) { quiz() } } }
                 item(key = "tabs") {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterPill(stringResource(Res.string.community_yaklasan), tab == CommunityPageTab.Upcoming, count = upcoming.size.takeIf { it > 0 }) { tab = CommunityPageTab.Upcoming }
@@ -128,8 +139,25 @@ internal fun StudentCommunityPage(
                         }
                     }
                 }
+                if (canLoadMore && !loading) item(key = "load-more") {
+                    Box(Modifier.padding(horizontal = 20.dp)) { ShowMoreLine(stringResource(Res.string.community_load_more), onLoadMore) }
+                }
             }
-            DiscoverTopBar(community.data.name, barScrim, onBack, titleAlpha = barScrim)
+            DiscoverTopBar(community.data.name, barScrim, onBack, titleAlpha = barScrim) {
+                if (onBlock != null) {
+                    var menuOpen by remember(community.id) { mutableStateOf(false) }
+                    Box {
+                        GlassCircle(Icons.Outlined.MoreVert, stringResource(Res.string.community_diger_islemler), { menuOpen = true }, size = 40.dp)
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = GatePalette.dock) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.community_toplulugu_engelle), color = GatePalette.error, style = GateType.label) },
+                                leadingIcon = { Icon(Icons.Outlined.Block, null, tint = GatePalette.error) },
+                                onClick = { menuOpen = false; onBlock() },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

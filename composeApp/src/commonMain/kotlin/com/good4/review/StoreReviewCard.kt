@@ -54,7 +54,7 @@ fun StoreReviewCard(state: StoreReviewState, onReview: () -> Unit, modifier: Mod
         shape = RoundedCornerShape(24.dp),
         color = SurfaceDefault,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.12f)),
-        shadowElevation = 2.dp
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(20.dp),

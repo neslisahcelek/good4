@@ -241,7 +241,7 @@ internal fun SocialActivityContent(
 
 @Composable
 private fun RoundButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = SurfaceDefault, border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 1.dp) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(50), color = SurfaceDefault, border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 0.dp) {
         Icon(icon, description, tint = TextPrimary, modifier = Modifier.padding(9.dp).size(20.dp))
     }
 }

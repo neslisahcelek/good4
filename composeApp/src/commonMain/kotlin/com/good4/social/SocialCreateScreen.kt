@@ -404,7 +404,7 @@ private fun TimeNumberField(value: TextFieldValue, onValue: (TextFieldValue) -> 
 @Composable
 private fun DateTimeField(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label: $value" }, shape = RoundedCornerShape(12.dp), color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.65f))) {
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.65f))) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -428,7 +428,7 @@ private fun CapacityStepper(capacity: Int, onCapacity: (Int) -> Unit) {
 
 @Composable
 private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = SurfaceDefault, border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f))) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = SurfaceDefault, border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))) {
         Icon(icon, null, tint = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f), modifier = Modifier.padding(8.dp).size(18.dp))
     }
 }

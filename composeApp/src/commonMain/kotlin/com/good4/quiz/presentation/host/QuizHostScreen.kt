@@ -249,7 +249,7 @@ private fun HostLobbyContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 color = SurfaceDefault,
-                shadowElevation = 2.dp
+                shadowElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -326,7 +326,7 @@ private fun HostLobbyContent(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             color = SurfaceDefault,
-                            shadowElevation = 1.dp
+                            shadowElevation = 0.dp
                         ) {
                             Row(
                                 modifier = Modifier
@@ -466,7 +466,7 @@ private fun HostQuestionContent(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 color = SurfaceDefault,
-                shadowElevation = 2.dp
+                shadowElevation = 0.dp
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
@@ -563,7 +563,7 @@ private fun HostRevealContent(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     color = SurfaceDefault,
-                    shadowElevation = 2.dp
+                    shadowElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),

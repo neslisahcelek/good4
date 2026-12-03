@@ -179,7 +179,7 @@ private fun ListingAction(label: String, enabled: Boolean, destructive: Boolean 
     OutlinedButton(
         onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
+        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = if (destructive) ErrorRed else MaterialTheme.colorScheme.primary)
     ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
 }

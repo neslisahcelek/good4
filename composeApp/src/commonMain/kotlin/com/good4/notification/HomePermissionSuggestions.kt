@@ -75,8 +75,8 @@ private fun NotificationHomeCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted),
-        shadowElevation = 1.dp
+        border = BorderStroke(0.5.dp, BorderMuted),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

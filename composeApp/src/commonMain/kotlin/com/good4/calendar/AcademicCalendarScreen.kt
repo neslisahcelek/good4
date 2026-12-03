@@ -123,7 +123,7 @@ fun AcademicCalendarScreen(
             }
         }
         item {
-            Surface(modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(), color = SurfaceDefault, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, BorderMuted.copy(alpha = .45f)), shadowElevation = 2.dp) {
+            Surface(modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(), color = SurfaceDefault, shape = RoundedCornerShape(24.dp), border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = .45f)), shadowElevation = 0.dp) {
                 Column(modifier = Modifier.padding(vertical = 12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { val previous = first.plus(DatePeriod(months = -1)); month = previous.toString(); selectedDate = previous.toString() }) { Icon(Icons.Outlined.ChevronLeft, "Önceki ay") }
@@ -175,7 +175,7 @@ fun AcademicCalendarScreen(
 }
 
 @Composable private fun CalendarEventCard(item: AcademicCalendarEvent) {
-    Surface(color = SurfaceDefault, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, BorderMuted.copy(alpha = .45f)), shadowElevation = 1.dp) {
+    Surface(color = SurfaceDefault, shape = RoundedCornerShape(18.dp), border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = .45f)), shadowElevation = 0.dp) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(item.faculty, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(item.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
@@ -196,6 +196,6 @@ fun AcademicCalendarScreen(
     }
 }
 
-@Composable private fun EmptyCalendarMessage(text: String) { Surface(color = SurfaceDefault, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, BorderMuted.copy(alpha = .45f))) { Text(text, modifier = Modifier.fillMaxWidth().padding(22.dp), textAlign = TextAlign.Center, color = TextSecondary) } }
+@Composable private fun EmptyCalendarMessage(text: String) { Surface(color = SurfaceDefault, shape = RoundedCornerShape(18.dp), border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = .45f))) { Text(text, modifier = Modifier.fillMaxWidth().padding(22.dp), textAlign = TextAlign.Center, color = TextSecondary) } }
 private fun daysInMonth(year: Int, month: Int): Int = when (month) { 2 -> if (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)) 29 else 28; 4, 6, 9, 11 -> 30; else -> 31 }
 private fun formatDate(value: String): String = runCatching { val date = LocalDate.parse(value); "${date.dayOfMonth} ${monthNames[date.monthNumber - 1]} ${date.year}" }.getOrDefault(value)

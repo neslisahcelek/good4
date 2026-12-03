@@ -68,7 +68,7 @@ private fun DiscountsContent(state: DiscountState, onBack: () -> Unit, onRefresh
     val uriHandler = LocalUriHandler.current
     state.selected?.let { discount ->
         Dialog(onDismissRequest = { onSelect(null) }) {
-            Surface(shape = RoundedCornerShape(24.dp), color = SurfaceDefault, border = BorderStroke(1.dp, BorderMuted)) {
+            Surface(shape = RoundedCornerShape(24.dp), color = SurfaceDefault, border = BorderStroke(0.5.dp, BorderMuted)) {
                 Column(Modifier.fillMaxWidth().heightIn(max = 650.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(discount.data.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                     Text(discount.data.businessName, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
