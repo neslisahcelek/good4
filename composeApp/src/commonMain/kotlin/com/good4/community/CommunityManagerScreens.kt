@@ -61,21 +61,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
 
-private enum class ManagerFilter(val labelResource: StringResource, val icon: ImageVector) {
-    UPCOMING(Res.string.community_yaklasan, Icons.Outlined.Event),
-    DRAFT(Res.string.community_taslak, Icons.Outlined.EditNote),
-    PAST(Res.string.community_gecmis, Icons.Outlined.History);
-    val label: String @Composable get() = stringResource(labelResource)
-}
-
-
 private fun CommunityEntry.isEvent() = data.kind == "event"
-
-private fun CommunityEntry.matches(filter: ManagerFilter, now: kotlinx.datetime.LocalDateTime) = when (filter) {
-    ManagerFilter.UPCOMING -> data.status == "published" && !data.hasEnded(now)
-    ManagerFilter.DRAFT -> data.status == "draft"
-    ManagerFilter.PAST -> data.status == "cancelled" || (data.status == "published" && data.hasEnded(now))
-}
 
 /**
  * The community manager area: an overview, one page per event and a full-screen event form.
@@ -91,7 +77,7 @@ internal fun CommunityManagerFlow(
 ) {
     var openEventId by rememberSaveable(community.id) { mutableStateOf<String?>(null) }
     val editor = state.eventEditor
-    var filter by rememberSaveable(community.id) { mutableStateOf(ManagerFilter.UPCOMING) }
+    var tab by rememberSaveable(community.id) { mutableStateOf(EventsTab.UPCOMING) }
     var now by remember { mutableStateOf(eventNow()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -115,8 +101,17 @@ internal fun CommunityManagerFlow(
             onSubmit = { status ->
                 viewModel.submitEventEditor(status)
                 if (viewModel.state.value.eventEditor?.fieldErrors.isNullOrEmpty() && target.entryId == null)
-                    filter = if (status == "draft") ManagerFilter.DRAFT else ManagerFilter.UPCOMING
+                    tab = if (status == "draft") EventsTab.DRAFT else EventsTab.UPCOMING
             }
+        )
+        openEvent != null && openEvent.data.status != "draft" -> ManagerEventGate(
+            entry = openEvent,
+            community = community,
+            now = now,
+            state = state,
+            viewModel = viewModel,
+            onBack = { openEventId = null; viewModel.clearAdmissionMessage(); viewModel.clearGate() },
+            onPreviewStudent = onPreviewStudent,
         )
         openEvent != null -> ManagerEventPage(
             entry = openEvent,
@@ -130,250 +125,32 @@ internal fun CommunityManagerFlow(
             onError = viewModel::reportError,
             onDismissMessage = viewModel::clearAdmissionMessage
         )
-        else -> ManagerHome(
-            state = state,
-            community = community,
-            now = now,
-            filter = filter,
-            onFilter = { filter = it },
-            onExit = onExit,
-            onPreviewStudent = onPreviewStudent,
-            onOpenEvent = { viewModel.clearAdmissionMessage(); openEventId = it.id },
-            onCreateEvent = { viewModel.openEventEditor() },
-            onRetry = { viewModel.select(community) },
-            onLoadMore = viewModel::loadMoreEntries
-        )
-    }
-}
-
-// ---------------------------------------------------------------- Overview
-
-@Composable
-private fun ManagerHome(
-    state: CommunityState,
-    community: Community,
-    now: kotlinx.datetime.LocalDateTime,
-    filter: ManagerFilter,
-    onFilter: (ManagerFilter) -> Unit,
-    onExit: () -> Unit,
-    onPreviewStudent: () -> Unit,
-    onOpenEvent: (CommunityEntry) -> Unit,
-    onCreateEvent: () -> Unit,
-    onRetry: () -> Unit,
-    onLoadMore: () -> Unit
-) {
-    val events = state.entries.filter { it.isEvent() }
-    val counts = ManagerFilter.entries.associateWith { f -> events.count { it.matches(f, now) } }
-    val shown = events.filter { it.matches(filter, now) }.let { list ->
-        if (filter == ManagerFilter.PAST) list.sortedByDescending { it.data.date + it.data.time } else list
-    }
-    val nextEvent = events.filter { it.matches(ManagerFilter.UPCOMING, now) }.minByOrNull { it.data.date + it.data.time }
-    val currentMonth = now.date.toString().take(7)
-    val monthlyArrivals = events.filter { it.data.date.startsWith(currentMonth) }
-        .sumOf { state.attendanceByEntry[it.id]?.size ?: 0 }
-
-    Good4NestedScaffold(
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.community_toplulugum),
-                navigationIcon = { IconButton(onClick = onExit) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.campus_closet_back)) } },
-                actions = {
-                    RoundIconAction(Icons.Outlined.Visibility, stringResource(Res.string.community_ogrencilerin_gordugu_hali), onPreviewStudent)
-                }
-            )
-        },
-        bottomBar = {
-            StickyActionBar {
-                Button(
-                    onClick = onCreateEvent,
-                    modifier = Modifier.fillMaxWidth().height(StandardButtonHeight),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(Res.string.community_etkinlik_olustur), fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().background(AppBackground).padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item(key = "identity") { CommunityIdentityCard(community) }
-            item(key = "stats") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile(stringResource(Res.string.community_takipci), state.followerCount?.toString() ?: "–", Icons.Outlined.Groups, CommunityAccent, Modifier.weight(1f))
-                    StatTile(stringResource(Res.string.community_yaklasan), counts.getValue(ManagerFilter.UPCOMING).toString(), Icons.Outlined.Event, PrimaryGreen, Modifier.weight(1f))
-                    StatTile(stringResource(Res.string.community_bu_ay_gelen), monthlyArrivals.toString(), Icons.Outlined.HowToReg, CommunityAttendanceAccent, Modifier.weight(1f))
-                }
-            }
-            state.error?.let { error ->
-                item(key = "error") { NoticeCard(error, ErrorRed, actionLabel = stringResource(Res.string.campus_closet_retry), onAction = onRetry) }
-            }
-            if (nextEvent != null) {
-                item(key = "next") {
-                    NextEventCard(nextEvent, state.registrationsByEntry[nextEvent.id]?.size ?: 0, onOpen = { onOpenEvent(nextEvent) })
-                }
-            }
-            item(key = "events-heading") {
-                Text("Etkinlikler", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-            }
-            item(key = "filters") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ManagerFilter.entries.forEach { option ->
-                        FilterTile(
-                            option = option,
-                            count = counts.getValue(option),
-                            selected = option == filter,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onFilter(option) }
-                        )
-                    }
-                }
-            }
-            if (state.loading) {
-                item(key = "loading") {
-                    Good4LoadingState(modifier = Modifier.fillMaxWidth().padding(24.dp))
-                }
-            } else if (shown.isEmpty()) {
-                item(key = "empty") { EmptyEvents(filter, onCreateEvent) }
-            } else {
-                items(shown, key = { it.id }) { entry ->
-                    ManagerEventRow(entry, state.registrationsByEntry[entry.id]?.size, now, onClick = { onOpenEvent(entry) })
-                }
-            }
-            // Events arrive in pages; counts and filters cover only what has been loaded so far.
-            if (!state.loading && state.entriesCursor != null) item(key = "load-more") {
-                TextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.community_load_more)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CommunityIdentityCard(community: Community) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(community.data.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                if (community.data.university.isNotBlank()) {
-                    Text(community.data.university, fontSize = 13.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            if (community.data.logoUrl.isNotBlank()) {
-                AsyncImage(
-                    model = community.data.logoUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
-                )
-            } else {
-                TiltedIcon(Icons.Outlined.Groups, CommunityAccent, size = 40, iconSize = 22)
-            }
-        }
-    }
-}
-
-@Composable
-private fun NextEventCard(entry: CommunityEntry, registrations: Int, onOpen: () -> Unit) {
-    ClosetCard(modifier = Modifier.clickable(onClick = onOpen)) {
-        ClosetSectionHeading(stringResource(Res.string.community_siradaki_etkinlik), Icons.Outlined.EventAvailable)
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.data.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(formatEventSchedule(entry.data), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-            if (entry.data.location.isNotBlank()) Text(entry.data.location, fontSize = 13.sp, color = TextSecondary)
-        }
-        RegistrationProgress(registrations, entry.data.capacity)
-        Surface(onClick = onOpen, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(Res.string.community_girisleri_yonet), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterTile(option: ManagerFilter, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val accent = when (option) {
-        ManagerFilter.UPCOMING -> PrimaryGreen
-        ManagerFilter.DRAFT -> DraftAccent
-        ManagerFilter.PAST -> TextSecondary
-    }
-    FilterTile(option.label, count, option.icon, accent, selected, modifier, onClick)
-}
-
-@Composable
-private fun ManagerEventRow(entry: CommunityEntry, registrations: Int?, now: kotlinx.datetime.LocalDateTime, onClick: () -> Unit) {
-    ClosetCard(modifier = Modifier.clickable(onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            EventDateTile(entry.data, Modifier.width(60.dp).aspectRatio(CoverImageSpec.ASPECT_RATIO))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(entry.data.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(formatEventSchedule(entry.data), color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EventStatusChip(entry.data, now)
-                    if (registrations != null && entry.data.status != "draft") {
-                        Text(
-                            if (entry.data.capacity > 0) stringResource(Res.string.community_registration_capacity, registrations, entry.data.capacity) else stringResource(Res.string.community_registration_count, registrations),
-                            fontSize = 12.sp, color = TextSecondary
-                        )
-                    }
-                }
-            }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = TextSecondary)
-        }
-    }
-}
-
-@Composable
-private fun EmptyEvents(filter: ManagerFilter, onCreateEvent: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TiltedIcon(filter.icon, CommunityAccent, size = 56, iconSize = 28)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                when (filter) {
-                    ManagerFilter.UPCOMING -> stringResource(Res.string.community_yaklasan_etkinlik_yok)
-                    ManagerFilter.DRAFT -> stringResource(Res.string.community_taslak_yok)
-                    ManagerFilter.PAST -> stringResource(Res.string.community_gecmis_etkinlik_yok)
+        else -> {
+            val events = state.entries.filter { it.isEvent() }
+            val currentMonth = now.date.toString().take(7)
+            CommunityEventsPage(
+                community = community,
+                followerCount = state.followerCount,
+                monthlyArrivals = events.filter { it.data.date.startsWith(currentMonth) }.sumOf { state.attendanceByEntry[it.id]?.size ?: 0 },
+                now = now,
+                events = events,
+                counts = events.associate { it.id to EventCounts(state.registrationsByEntry[it.id]?.size ?: 0, state.attendanceByEntry[it.id]?.size ?: 0) },
+                tab = tab,
+                canLoadMore = state.entriesCursor != null,
+                onTab = { tab = it },
+                onBack = onExit,
+                onPreviewStudent = onPreviewStudent,
+                onOpenEvent = { entry ->
+                    viewModel.clearAdmissionMessage()
+                    // A draft has no guests yet, so it opens straight into the form.
+                    if (entry.data.status == "draft" && state.canEditEvents) viewModel.openEventEditor(entry) else openEventId = entry.id
                 },
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
+                onCreateEvent = if (state.canEditEvents) ({ viewModel.openEventEditor() }) else null,
+                onLoadMore = viewModel::loadMoreEntries,
+                loading = state.loading,
+                error = state.error,
+                onRetry = { viewModel.select(community) },
             )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when (filter) {
-                    ManagerFilter.UPCOMING -> stringResource(Res.string.community_bir_etkinlik_olustur_takipcilerin_ve_kampusteki_ogrenciler_toplul)
-                    ManagerFilter.DRAFT -> stringResource(Res.string.community_hazirlamaya_ara_verdigin_etkinlikleri_taslak_olarak_kaydedersen_b)
-                    ManagerFilter.PAST -> stringResource(Res.string.community_tamamlanan_ve_iptal_edilen_etkinlikler_burada_listelenir)
-                },
-                fontSize = 13.sp, lineHeight = 19.sp, color = TextSecondary, textAlign = TextAlign.Center
-            )
-            if (filter == ManagerFilter.UPCOMING) {
-                Spacer(Modifier.height(16.dp))
-                Surface(onClick = onCreateEvent, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        stringResource(Res.string.community_etkinlik_olustur),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp
-                    )
-                }
-            }
         }
     }
 }
@@ -381,7 +158,7 @@ private fun EmptyEvents(filter: ManagerFilter, onCreateEvent: () -> Unit) {
 // ---------------------------------------------------------------- Event page
 
 @Composable
-private fun ManagerEventPage(
+internal fun ManagerEventPage(
     entry: CommunityEntry,
     now: kotlinx.datetime.LocalDateTime,
     state: CommunityState,
@@ -608,7 +385,6 @@ private fun ManagerEventEditor(
     var pickerError by remember(target.entryId) { mutableStateOf<String?>(null) }
     var customEnd by remember(target.entryId) { mutableStateOf(startingDraft.matchingDuration() == EventDuration.CUSTOM) }
     var previewing by remember { mutableStateOf(false) }
-    var viewingCover by remember { mutableStateOf(false) }
     val coverPicker = rememberCoverImagePicker(
         onPicked = { onImageChange(it); pickerError = null },
         onError = { pickerError = it }
@@ -618,184 +394,73 @@ private fun ManagerEventEditor(
     var timeTarget by remember { mutableStateOf<ScheduleField?>(null) }
     val dirty = target.dirty
     val fieldErrors = target.fieldErrors.mapValues { (_, message) -> message.asString() }
-    val fieldOffsets = remember { mutableStateMapOf<EventField, Int>() }
-    val scrollState = rememberScrollState()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val keyboardVisible = imeBottom > 0
     // The form sits above the home tab bar, so only the part of the keyboard that rises past it is padded.
     var spaceBelow by remember { mutableIntStateOf(0) }
     val keyboardPadding = with(density) { (imeBottom - spaceBelow).coerceAtLeast(0).toDp() }
     val dismissKeyboard = { focusManager.clearFocus(); keyboard?.hide(); Unit }
     val close = { if (dirty && !saving) confirmDiscard = true else onClose() }
-    fun Modifier.field(field: EventField) = onGloballyPositioned { fieldOffsets[field] = it.positionInParent().y.toInt() }
     fun submit(status: String) {
         dismissKeyboard()
         onSubmit(status)
     }
     LaunchedEffect(fieldErrors) {
-        fieldErrors.keys.firstOrNull()?.let { first ->
-            if (first == EventField.END) customEnd = true
-            scrollState.animateScrollTo(((fieldOffsets[first] ?: 0) - with(density) { 24.dp.roundToPx() }).coerceAtLeast(0))
-        }
+        if (fieldErrors.keys.firstOrNull() == EventField.END) customEnd = true
     }
     CommunityBackHandler { if (!saving) close() }
+    var confirmPublish by remember { mutableStateOf(false) }
+    val message = when {
+        error != null -> error
+        pickerError != null -> pickerError
+        fieldErrors.size == 1 -> fieldErrors.entries.first().let { (field, text) -> stringResource(Res.string.community_field_error, field.label, text) }
+        fieldErrors.isNotEmpty() -> stringResource(Res.string.community_check_fields, fieldErrors.size)
+        else -> null
+    }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { coordinates ->
         val rootHeight = coordinates.findRootCoordinates().size.height
         spaceBelow = (rootHeight - (coordinates.positionInRoot().y + coordinates.size.height)).toInt().coerceAtLeast(0)
     }) {
-    Good4NestedScaffold(
-        modifier = Modifier.padding(bottom = keyboardPadding),
-        topBar = {
-            Good4TopBar(
-                title = if (isNew) stringResource(Res.string.community_yeni_etkinlik) else stringResource(Res.string.community_etkinligi_duzenle),
-                navigationIcon = { IconButton(onClick = close, enabled = !saving) { Icon(Icons.Outlined.Close, stringResource(Res.string.notification_close)) } },
-                actions = {
-                    if (keyboardVisible) TextButton(onClick = dismissKeyboard) { Text(stringResource(Res.string.campus_closet_bitti)) }
-                    else TextButton(onClick = { previewing = true }, enabled = !saving) {
-                        Icon(Icons.Outlined.Visibility, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.community_onizle))
-                    }
-                }
-            )
-        },
-        bottomBar = {
-            StickyActionBar {
-                val message = when {
-                    error != null -> error
-                    pickerError != null -> pickerError
-                    fieldErrors.size == 1 -> fieldErrors.entries.first().let { (field, text) -> stringResource(Res.string.community_field_error, field.label, text) }
-                    fieldErrors.isNotEmpty() -> stringResource(Res.string.community_check_fields, fieldErrors.size)
-                    else -> null
-                }
-                if (message != null) Text(message, color = ErrorRed, fontSize = 12.sp)
-                else Text(
-                    when {
-                        canDraft -> stringResource(Res.string.community_taslaklar_ogrencilere_gorunmez_hazir_olunca_yayinlarsin)
-                        !dirty -> stringResource(Res.string.community_henuz_bir_degisiklik_yapmadin)
-                        else -> stringResource(Res.string.community_degisiklikler_kayitli_ogrencilerin_biletlerinde_de_guncellenir)
-                    },
-                    color = TextSecondary, fontSize = 12.sp
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (canDraft) {
-                        OutlinedButton(
-                            onClick = { submit("draft") }, enabled = !saving && !coverPicker.preparing,
-                            modifier = Modifier.weight(1f).height(StandardButtonHeight), shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.8f))
-                        ) { Text(stringResource(Res.string.community_taslak_kaydet), fontWeight = FontWeight.Medium) }
-                    }
-                    Button(
-                        onClick = { submit("published") }, enabled = !saving && !coverPicker.preparing && (canDraft || dirty),
-                        modifier = Modifier.weight(1.4f).height(StandardButtonHeight), shape = RoundedCornerShape(16.dp)
-                    ) {
-                        if (saving) {
-                            CircularProgressIndicator(Modifier.size(StandardButtonLoadingIndicatorSize), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            when {
-                                saving -> "Kaydediliyor…"
-                                canDraft -> stringResource(Res.string.community_yayinla)
-                                else -> stringResource(Res.string.campus_closet_save)
-                            },
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().background(AppBackground).padding(padding)
-                .verticalScroll(scrollState).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            CoverField(
-                bytes = image, remoteUrl = draft.imageUrl, enabled = !saving, preparing = coverPicker.preparing,
-                onPick = coverPicker.open, onView = { viewingCover = true },
-                onRemove = { onImageChange(null); onDraftChange(draft.copy(imageUrl = "")) }
-            )
-            ClosetCard {
-                ClosetSectionHeading(stringResource(Res.string.community_etkinlik), Icons.Outlined.Event)
-                FormTextField(
-                    value = draft.title, label = stringResource(Res.string.campus_closet_baslik), placeholder = stringResource(Res.string.community_orn_tanisma_bulusmasi),
-                    error = fieldErrors[EventField.TITLE], enabled = !saving, modifier = Modifier.field(EventField.TITLE)
-                ) { onDraftChange(draft.copy(title = it.take(120))) }
-                Column(Modifier.field(EventField.CATEGORY), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(Res.string.campus_closet_kategori), color = TextSecondary, fontSize = 12.sp)
-                    CategoryChipRow(draft.categoryId, enabled = !saving) { onDraftChange(draft.copy(categoryId = it)) }
-                    fieldErrors[EventField.CATEGORY]?.let { FieldError(it) }
-                }
-                FormTextField(
-                    value = draft.description, label = stringResource(Res.string.campus_closet_aciklama), placeholder = stringResource(Res.string.community_etkinlikte_neler_olacak_kimler_katilabilir),
-                    error = fieldErrors[EventField.DESCRIPTION], enabled = !saving, singleLine = false,
-                    modifier = Modifier.field(EventField.DESCRIPTION)
-                ) { onDraftChange(draft.copy(description = it.take(4000))) }
-            }
-            ClosetCard {
-                ClosetSectionHeading(stringResource(Res.string.community_zaman_ve_yer), Icons.Outlined.Schedule)
-                Column(Modifier.field(EventField.START), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PickerField(stringResource(Res.string.community_baslangic), Icons.Outlined.CalendarMonth, draft.date.takeIf { it.isNotBlank() }?.let(::formatEventDate),
-                            stringResource(Res.string.community_tarih_sec), fieldErrors[EventField.START] != null, !saving, { dateTarget = ScheduleField.START }, Modifier.weight(1.6f))
-                        PickerField(stringResource(Res.string.community_saat), Icons.Outlined.Schedule, draft.time.ifBlank { null },
-                            stringResource(Res.string.community_sec), fieldErrors[EventField.START] != null, !saving, { timeTarget = ScheduleField.START }, Modifier.weight(1f))
-                    }
-                    fieldErrors[EventField.START]?.let { FieldError(it) }
-                }
-                Column(Modifier.field(EventField.END), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(Res.string.community_sure), color = TextSecondary, fontSize = 12.sp)
-                    val matched = draft.matchingDuration()
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EventDuration.entries.forEach { option ->
-                            val selected = if (option == EventDuration.CUSTOM) customEnd else !customEnd && matched == option
-                            DurationChip(option.shortLabel, selected, enabled = !saving && draft.date.isNotBlank() && draft.time.isNotBlank(),
-                                modifier = Modifier.weight(if (option == EventDuration.ALL_DAY) 1.4f else 1f)) {
-                                if (option == EventDuration.CUSTOM) customEnd = true
-                                else { customEnd = false; onDraftChange(draft.withDuration(option)) }
-                            }
-                        }
-                    }
-                    if (customEnd) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PickerField(stringResource(Res.string.community_bitis), Icons.Outlined.CalendarMonth, draft.endDate.takeIf { it.isNotBlank() }?.let(::formatEventDate),
-                                stringResource(Res.string.community_tarih_sec), fieldErrors[EventField.END] != null, !saving, { dateTarget = ScheduleField.END }, Modifier.weight(1.6f))
-                            PickerField(stringResource(Res.string.community_saat), Icons.Outlined.Schedule, draft.endTime.ifBlank { null },
-                                stringResource(Res.string.community_sec), fieldErrors[EventField.END] != null, !saving, { timeTarget = ScheduleField.END }, Modifier.weight(1f))
-                        }
-                    } else if (draft.endDate.isNotBlank() && draft.endTime.isNotBlank()) {
-                        Text(stringResource(Res.string.community_end_summary, formatEventDate(draft.endDate), draft.endTime), color = TextSecondary, fontSize = 12.sp)
-                    } else if (draft.date.isBlank() || draft.time.isBlank()) {
-                        Text(stringResource(Res.string.community_once_baslangici_sec_sure_ona_gore_hesaplanir), color = TextSecondary, fontSize = 12.sp)
-                    }
-                    fieldErrors[EventField.END]?.let { FieldError(it) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    FormTextField(
-                        value = draft.location, label = stringResource(Res.string.community_konum), placeholder = stringResource(Res.string.community_orn_merkezi_kafeterya),
-                        error = fieldErrors[EventField.LOCATION], enabled = !saving,
-                        modifier = Modifier.weight(1.8f).field(EventField.LOCATION)
-                    ) { onDraftChange(draft.copy(location = it.take(200))) }
-                    FormTextField(
-                        value = draft.capacity.takeIf { it > 0 }?.toString().orEmpty(), label = stringResource(Res.string.community_kontenjan), placeholder = stringResource(Res.string.community_sinirsiz),
-                        error = fieldErrors[EventField.CAPACITY], enabled = !saving, number = true,
-                        modifier = Modifier.weight(1f).field(EventField.CAPACITY)
-                    ) { value -> onDraftChange(draft.copy(capacity = value.filter(Char::isDigit).take(6).toIntOrNull() ?: 0)) }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-    }
-    }
-
-    SchedulePickerDialogs(draft, dateTarget, timeTarget, onChange = onDraftChange, onCloseDate = { dateTarget = null }, onCloseTime = { timeTarget = null })
-    if (viewingCover) {
-        (image ?: draft.imageUrl.takeIf { it.isNotBlank() })?.let { PosterViewer(it) { viewingCover = false } }
+        EventEditorPage(
+            isNew = isNew,
+            draft = draft,
+            cover = image,
+            fieldErrors = fieldErrors,
+            saving = saving,
+            canDraft = canDraft,
+            customEnd = customEnd,
+            onCustomEnd = { customEnd = it },
+            onDraftChange = onDraftChange,
+            onPickCover = coverPicker.open,
+            onPickDate = { dismissKeyboard(); dateTarget = it },
+            onPickTime = { dismissKeyboard(); timeTarget = it },
+            onClose = { if (!saving) close() },
+            onPreview = { dismissKeyboard(); previewing = true },
+            onSaveDraft = { submit("draft") },
+            // Publishing tells followers, so a new event or a draft asks once; an edit of a live event just saves.
+            onPublish = { if (canDraft) { dismissKeyboard(); confirmPublish = true } else if (dirty) submit("published") },
+            message = message,
+            preparing = coverPicker.preparing,
+            modifier = Modifier.padding(bottom = keyboardPadding),
+        )
+        // Inside the editor's Box so the sheets cover the form and the dimmed page catches taps.
+        EventSchedulePickers(draft, dateTarget, timeTarget, eventNow().date, onChange = onDraftChange,
+            onCloseDate = { dateTarget = null }, onCloseTime = { timeTarget = null })
+        GateConfirm(
+            visible = confirmPublish, title = stringResource(Res.string.event_publish_confirm_title),
+            message = stringResource(Res.string.event_publish_confirm_body), confirmLabel = stringResource(Res.string.event_publish_confirm),
+            cancelLabel = stringResource(Res.string.event_manual_cancel), destructive = false,
+            onConfirm = { confirmPublish = false; submit("published") }, onDismiss = { confirmPublish = false },
+        )
+        GateConfirm(
+            visible = confirmDiscard, title = stringResource(Res.string.community_degisiklikler_kaydedilmedi),
+            message = stringResource(Res.string.community_cikarsan_bu_formda_yaptigin_degisiklikler_kaybolacak),
+            confirmLabel = stringResource(Res.string.community_cik), cancelLabel = stringResource(Res.string.campus_closet_cancel),
+            destructive = true, onConfirm = { confirmDiscard = false; onClose() }, onDismiss = { confirmDiscard = false },
+        )
     }
     if (previewing) {
         ModalBottomSheet(
@@ -810,16 +475,6 @@ private fun ManagerEventEditor(
                 EventPreviewCard(draft, image)
             }
         }
-    }
-    if (confirmDiscard) {
-        Good4ConfirmDialog(
-            title = stringResource(Res.string.community_degisiklikler_kaydedilmedi),
-            message = stringResource(Res.string.community_cikarsan_bu_formda_yaptigin_degisiklikler_kaybolacak),
-            confirmLabel = stringResource(Res.string.community_cik),
-            dismissLabel = stringResource(Res.string.campus_closet_cancel),
-            onConfirm = { confirmDiscard = false; onClose() },
-            onDismiss = { confirmDiscard = false }
-        )
     }
 }
 
@@ -854,164 +509,6 @@ private fun EventPreviewCard(draft: CommunityEntryDto, image: ByteArray?) {
                     Text(stringResource(Res.string.community_etkinlige_kayit_ol), modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                         color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
-            }
-        }
-    }
-}
-
-/** One scrolling row instead of a wrapped block; the chosen category is brought into view. */
-@Composable
-private fun CategoryChipRow(selectedId: String, enabled: Boolean, onSelect: (String) -> Unit) {
-    val categories = EventCategory.entries
-    val listState = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        val index = categories.indexOfFirst { it.id == selectedId }
-        if (index > 0) listState.scrollToItem(index)
-    }
-    LazyRow(
-        state = listState,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 2.dp)
-    ) {
-        items(categories, key = { it.id }) { category ->
-            SmallToggle(category.label, selectedId == category.id, enabled = enabled) { onSelect(category.id) }
-        }
-    }
-}
-
-/** One compact row: an invitation while empty, a 4:5 poster thumbnail with actions once chosen. */
-@Composable
-private fun CoverField(
-    bytes: ByteArray?,
-    remoteUrl: String,
-    enabled: Boolean,
-    preparing: Boolean,
-    onPick: () -> Unit,
-    onView: () -> Unit,
-    onRemove: () -> Unit
-) {
-    val model: Any? = bytes ?: remoteUrl.takeIf { it.isNotBlank() }
-    Surface(
-        onClick = if (model == null) onPick else onView, enabled = enabled && !preparing,
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault, border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 1.dp
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (model == null) {
-                TiltedIcon(Icons.Outlined.AddPhotoAlternate, PrimaryGreen, size = 32, iconSize = 18)
-            } else {
-                AsyncImage(
-                    model = model, contentDescription = stringResource(Res.string.community_kapak_gorseli), contentScale = ContentScale.Crop,
-                    modifier = Modifier.width(64.dp).aspectRatio(CoverImageSpec.ASPECT_RATIO)
-                        .clip(RoundedCornerShape(10.dp)).background(SurfaceMuted)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    when {
-                        preparing -> stringResource(Res.string.community_gorsel_hazirlaniyor)
-                        model == null -> stringResource(Res.string.community_kapak_gorseli_ekle)
-                        else -> stringResource(Res.string.community_kapak_gorseli)
-                    },
-                    fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary
-                )
-                if (model == null) {
-                    Text(stringResource(Res.string.community_instagram_gonderisi_gibi_4_5_dikey_gorsel_onerilir), fontSize = 12.sp, lineHeight = 16.sp, color = TextSecondary)
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(stringResource(Res.string.community_degistir), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable(enabled = enabled && !preparing, onClick = onPick).padding(vertical = 6.dp))
-                        Text(stringResource(Res.string.community_kaldir), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ErrorRed,
-                            modifier = Modifier.clickable(enabled = enabled && !preparing, onClick = onRemove).padding(vertical = 6.dp))
-                    }
-                }
-            }
-            if (preparing) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
-            } else if (model == null) {
-                Icon(Icons.Outlined.ChevronRight, null, tint = TextSecondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FormTextField(
-    value: String,
-    label: String,
-    placeholder: String,
-    error: String?,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    singleLine: Boolean = true,
-    number: Boolean = false,
-    onChange: (String) -> Unit
-) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange, modifier = modifier.fillMaxWidth(), enabled = enabled,
-        label = { Text(label) },
-        placeholder = { Text(placeholder, color = TextSecondary, maxLines = 1) },
-        singleLine = singleLine, minLines = if (singleLine) 1 else 2, maxLines = if (singleLine) 1 else 8,
-        isError = error != null,
-        supportingText = error?.let { { Text(it) } },
-        keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
-        shape = RoundedCornerShape(14.dp), colors = managerFieldColors()
-    )
-}
-
-@Composable
-private fun DurationChip(label: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.height(38.dp),
-        shape = RoundedCornerShape(12.dp), color = SurfaceDefault,
-        border = BorderStroke(
-            if (selected) 1.5.dp else 1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else BorderMuted.copy(alpha = 0.55f)
-        )
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                label, fontSize = 13.sp, maxLines = 1,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = when {
-                    !enabled -> TextSecondary
-                    selected -> MaterialTheme.colorScheme.primary
-                    else -> TextPrimary
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun FieldError(message: String) {
-    Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-}
-
-@Composable
-private fun PickerField(
-    label: String,
-    icon: ImageVector,
-    value: String?,
-    placeholder: String,
-    isError: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier
-) {
-    Surface(
-        onClick = onClick, enabled = enabled, modifier = modifier.height(56.dp), shape = RoundedCornerShape(14.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(1.dp, if (isError) MaterialTheme.colorScheme.error else BorderMuted.copy(alpha = 0.55f))
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(label, fontSize = 11.sp, color = if (isError) MaterialTheme.colorScheme.error else TextSecondary)
-                Text(value ?: placeholder, fontSize = 14.sp, color = if (value == null) TextSecondary else TextPrimary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

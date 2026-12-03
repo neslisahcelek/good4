@@ -47,6 +47,12 @@ interface EventScannerCallback { fun complete(value: String?, error: String?) }
 interface EventScannerLauncher { fun launch(completion: EventScannerCallback) }
 object EventScannerBridge { var launcher: EventScannerLauncher? = null }
 
+/** Opens the platform QR scanner from any button; [scanning] stays true while the camera is up. */
+class EventScanLauncher(val scanning: Boolean, val launch: () -> Unit)
+
+@Composable
+expect fun rememberEventScanLauncher(onScanned: (String) -> Unit, onError: (String) -> Unit): EventScanLauncher
+
 @Composable
 expect fun EventScannerButton(enabled: Boolean, onScanned: (String) -> Unit, onError: (String) -> Unit, modifier: Modifier = Modifier)
 

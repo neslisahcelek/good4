@@ -78,3 +78,59 @@ val SocialSportPoster = Color(0xFF0B5A3A)
 val SocialSportLine = Color(0xFFC8EE2E)
 val SocialPoster = Color(0xFFF4EFE4)
 val SocialPosterLine = Color(0xFF0B5A3A)
+
+// Event check-in page: cover-led like an event poster, in a light and a dark variant.
+@Immutable
+data class GateColors(
+    val isDark: Boolean,
+    val background: Color,
+    val glass: Color,
+    val glassStrong: Color,
+    val stroke: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val success: Color,
+    val warning: Color,
+    val error: Color,
+    val bar: Color,
+    val toast: Color,
+    val dock: Color,
+    val backdropAlpha: Float,
+)
+
+private val LightGateColors = GateColors(
+    isDark = false,
+    background = Color(0xFFFAF9F5),
+    glass = Color(0x0D1D1D1B),
+    glassStrong = Color(0x171D1D1B),
+    stroke = Color(0x1A1D1D1B),
+    textPrimary = Color(0xFF1D1D1B),
+    textSecondary = Color(0xFF6E6E6B),
+    success = Color(0xFF008556),
+    warning = Color(0xFFB86A00),
+    error = Color(0xFFD6483B),
+    bar = Color(0xFFFAF9F5),
+    toast = Color(0xFFFFFFFF),
+    dock = Color(0xFFFFFFFF),
+    backdropAlpha = 0.45f,
+)
+
+private val DarkGateColors = GateColors(
+    isDark = true,
+    background = Color(0xFF0D0E0D),
+    glass = Color(0x1AFFFFFF),
+    glassStrong = Color(0x29FFFFFF),
+    stroke = Color(0x24FFFFFF),
+    textPrimary = Color(0xFFF7F6F2),
+    textSecondary = Color(0x99F7F6F2),
+    success = Color(0xFF3DDC97),
+    warning = Color(0xFFFFB547),
+    error = Color(0xFFFF6B5E),
+    bar = Color(0xFF151615),
+    toast = Color(0xFF232423),
+    dock = Color(0xFF1C1D1C),
+    backdropAlpha = 0.75f,
+)
+
+val GatePalette: GateColors
+    @Composable get() = if (LocalGood4Colors.current === DarkGood4Colors) DarkGateColors else LightGateColors

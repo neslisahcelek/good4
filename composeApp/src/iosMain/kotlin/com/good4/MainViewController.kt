@@ -17,12 +17,22 @@ fun MainViewController(): UIViewController {
         koinInitialized = true
     }
 
+    // Debug-only: `-eventAdmissionShowcase <ticket|admission>` shows QR event entry with sample data.
+    val arguments = platform.Foundation.NSProcessInfo.processInfo.arguments.map { it.toString() }
+    val eventAdmissionShowcase = arguments.indexOf("-eventAdmissionShowcase")
+        .takeIf { it >= 0 && com.good4.core.util.AppEnvironment.isDebug }
+        ?.let { arguments.getOrNull(it + 1) ?: "admission" }
+
     val controller = ComposeUIViewController(
         configure = {
             enforceStrictPlistSanityCheck = false
         }
     ) {
-        App()
+        if (eventAdmissionShowcase != null) {
+            com.good4.core.presentation.Good4Theme { com.good4.community.EventAdmissionShowcase(eventAdmissionShowcase) }
+        } else {
+            App()
+        }
     }
 
     controller.edgesForExtendedLayout = UIRectEdgeAll

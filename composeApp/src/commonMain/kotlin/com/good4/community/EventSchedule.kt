@@ -96,6 +96,47 @@ internal fun formatEventSchedule(entry: CommunityEntryDto): String {
     return "$shortStart ${entry.time} – $endDate ${entry.endTime}"
 }
 
+/** Calendar-tile parts for an event date: short month ("ARA") and day of month ("12"). */
+internal fun eventCalendarParts(date: String): Pair<String, String>? = runCatching {
+    val parsed = LocalDate.parse(date)
+    MonthShortNames[parsed.monthNumber - 1] to parsed.dayOfMonth.toString()
+}.getOrNull()
+
+/** "19:00 – 22:00", or the end date too when the event runs past its start day. */
+internal fun formatEventTimeRange(entry: CommunityEntryDto): String = when {
+    entry.time.isBlank() -> ""
+    entry.endTime.isBlank() -> entry.time
+    entry.lastDate() == entry.date -> "${entry.time} – ${entry.endTime}"
+    else -> "${entry.time} – ${formatEventDate(entry.endDate)} ${entry.endTime}"
+}
+
+/** Luma-style day heading: ("Bugün", "Çarşamba"), ("Yarın", "Perşembe") or ("12 Aralık", "Cumartesi"). */
+internal fun eventDayHeading(date: String, today: LocalDate): Pair<String, String>? = runCatching {
+    val parsed = LocalDate.parse(date)
+    val weekday = DayNames.getValue(parsed.dayOfWeek)
+    val lead = when (today.daysUntil(parsed)) {
+        0 -> "Bugün"
+        1 -> "Yarın"
+        -1 -> "Dün"
+        else -> "${parsed.dayOfMonth} ${MonthNames[parsed.monthNumber - 1]}"
+    }
+    lead to weekday
+}.getOrNull()
+
+/** "Cmt 12 Ara": a date small enough for a pill. */
+internal fun eventShortDate(date: String): String? = runCatching {
+    val parsed = LocalDate.parse(date)
+    "${DayShortNames.getValue(parsed.dayOfWeek)} ${parsed.dayOfMonth} ${MonthPillNames[parsed.monthNumber - 1]}"
+}.getOrNull()
+
+private val DayShortNames = mapOf(
+    DayOfWeek.MONDAY to "Pzt", DayOfWeek.TUESDAY to "Sal", DayOfWeek.WEDNESDAY to "Çar", DayOfWeek.THURSDAY to "Per",
+    DayOfWeek.FRIDAY to "Cum", DayOfWeek.SATURDAY to "Cmt", DayOfWeek.SUNDAY to "Paz",
+)
+private val MonthPillNames = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
+
+private val MonthShortNames = listOf("OCA", "ŞUB", "MAR", "NİS", "MAY", "HAZ", "TEM", "AĞU", "EYL", "EKİ", "KAS", "ARA")
+
 private fun LocalTime.hhmm() = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
 
 /**
@@ -128,6 +169,12 @@ private val ShortMonthNames = listOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", 
 
 internal fun shortMonthName(date: String): String =
     runCatching { ShortMonthNames[LocalDate.parse(date).monthNumber - 1] }.getOrDefault("")
+
+/** True while the event is running: started and not yet ended. */
+internal fun CommunityEntryDto.isLive(now: LocalDateTime): Boolean {
+    val start = eventDateTime(date, time) ?: return false
+    return start <= now && !hasEnded(now)
+}
 
 /** Events without an end time count as running until the end of their last day. */
 internal fun CommunityEntryDto.hasEnded(now: LocalDateTime): Boolean {
@@ -202,3 +249,6 @@ internal fun formatEventShort(entry: CommunityEntryDto): String {
     val day = runCatching { LocalDate.parse(entry.date).dayOfMonth.toString() }.getOrNull() ?: return entry.date
     return listOf("$day ${shortMonthName(entry.date)}", entry.time).filter { it.isNotBlank() }.joinToString(" · ")
 }
+
+/** "Aralık 2026" for the calendar sheet header. */
+internal fun eventMonthTitle(year: Int, month: Int): String = "${MonthNames[month - 1]} $year"

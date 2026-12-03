@@ -568,6 +568,7 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
         "V2CommunityCouponDto" to com.good4.community.V2CommunityCouponDto.serializer(),
         "V2EventDto" to com.good4.community.V2EventDto.serializer(),
         "V2EventRegistrationDto" to com.good4.community.V2EventRegistrationDto.serializer(),
+        "V2EventMessageDto" to com.good4.community.V2EventMessageDto.serializer(),
         "ProductDto" to ProductDto.serializer(),
         "BusinessDto" to BusinessDto.serializer(),
         "CampaignDto" to CampaignDto.serializer(),
@@ -607,7 +608,13 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
             "CodeDto" -> decodeCodeDto(document) as T
             "V2OrganizationDto" -> decodeV2OrganizationDto(document) as T
             "V2MembershipDto" -> decodeV2MembershipDto(document) as T
-            "V2UserRoleDto" -> com.good4.community.V2UserRoleDto(role = document.getOrNull("role") ?: "") as T
+            "V2UserRoleDto" -> com.good4.community.V2UserRoleDto(
+                role = document.getOrNull("role") ?: "",
+                staffOrganizationIds = document.getOrNull<List<String>>("staffOrganizationIds") ?: emptyList()
+            ) as T
+            "V2EventMessageDto" -> com.good4.community.V2EventMessageDto(
+                body = document.getOrNull("body") ?: "", createdAt = document.getEpochSeconds("createdAt") ?: 0
+            ) as T
             "BusinessDiscountDto" -> com.good4.discounts.BusinessDiscountDto(
                 mapsUrl = document.getOrNull("mapsUrl") ?: "",
                 businessId = document.getOrNull("businessId") ?: "", businessName = document.getOrNull("businessName") ?: "",
@@ -683,7 +690,7 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
         location = document.getOrNull("location") ?: "", imageUrl = document.getOrNull("imageUrl") ?: "",
         capacity = document.getAsInt("capacity") ?: 0, registrationCount = document.getAsInt("registrationCount") ?: 0,
         attendanceCount = document.getAsInt("attendanceCount") ?: 0, status = document.getOrNull("status") ?: "published",
-        categoryId = document.getOrNull("categoryId") ?: ""
+        categoryId = document.getOrNull("categoryId") ?: "", waitlistCount = document.getAsInt("waitlistCount") ?: 0
     )
 
     private fun decodeV2EventRegistrationDto(document: DocumentSnapshot) = com.good4.community.V2EventRegistrationDto(

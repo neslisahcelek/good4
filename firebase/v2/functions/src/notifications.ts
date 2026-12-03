@@ -6,7 +6,8 @@ import { optionalJobsAllowed } from "./costControl.js";
 import { assertRateLimit } from "./rateLimit.js";
 import { requireGood4Admin } from "./adminPortal.js";
 
-export type NotificationKind = "eventPublished" | "eventChanged" | "eventCancelled" | "eventReminder" | "announcement";
+export type NotificationKind = "eventPublished" | "eventChanged" | "eventCancelled" | "eventReminder" | "announcement"
+  | "eventMessage" | "eventSeatOpened";
 export interface NotificationJob {
   kind: NotificationKind;
   title: string;
@@ -14,7 +15,7 @@ export interface NotificationJob {
   organizationId: string;
   eventId: string;
   startsAt: number;
-  audience: "all" | "followers" | "registrations" | "self";
+  audience: "all" | "followers" | "registrations" | "waitlist" | "self";
   actorUid: string;
   test?: boolean;
 }
@@ -137,6 +138,7 @@ async function validateAnnouncement(database: Firestore, uid: string, input: Rec
 function recipientQuery(database: Firestore, job: NotificationJob) {
   if (job.audience === "followers") return database.collection(`organizations/${job.organizationId}/followers`);
   if (job.audience === "registrations") return database.collection(`events/${job.eventId}/registrations`).where("status", "==", "registered");
+  if (job.audience === "waitlist") return database.collection(`events/${job.eventId}/waitlist`);
   return database.collection("users").where("mobileNotifications", "==", true);
 }
 
@@ -222,6 +224,16 @@ async function eligible(database: Firestore, uid: string, job: NotificationJob) 
     if (job.kind === "eventCancelled") { if (event.get("status") !== "cancelled") return false; }
     else if (event.get("status") !== "published") return false;
     if (job.kind === "eventReminder" && ((event.get("startsAt") as Timestamp)?.seconds !== job.startsAt || job.startsAt <= Date.now() / 1000)) return false;
+    // A seat alert is only worth sending while the seat is still free.
+    if (job.kind === "eventSeatOpened") {
+      const capacity = Number(event.get("capacity") ?? 0);
+      if (capacity > 0 && Number(event.get("registrationCount") ?? 0) >= capacity) return false;
+    }
+  }
+  if (job.audience === "waitlist") {
+    if (!(await database.doc(`events/${job.eventId}/waitlist/${uid}`).get()).exists) return false;
+    const registered = await database.collection(`events/${job.eventId}/registrations`).where("userId", "==", uid).limit(1).get();
+    if (!registered.empty) return false;
   }
   if (job.audience === "registrations") {
     const registrations = await database.collection(`events/${job.eventId}/registrations`).where("userId", "==", uid).where("status", "==", "registered").get();

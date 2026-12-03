@@ -14,7 +14,7 @@ beforeEach(async () => {
       "businessDiscountClaims", "businessDiscountRedemptions", "businessDiscounts", "communityCouponClaims", "communityCouponCodes", "communityCouponRedemptions", "communityCoupons", "redemptions", "feedbackSubmissions", "auditLogs", "legacyTestRedemptions",
       "communities", "codes", "orders", "businesses", "community_access",
       "eduEmailClaims", "eduVerifications", "campusEmailVerifications", "mail", "communityApplications",
-      "pushDevices", "notificationJobs", "notificationDispatches", "rateLimits",
+      "pushDevices", "notificationJobs", "notificationDispatches", "rateLimits", "staffInvites",
     ].map((collection) => db.recursiveDelete(db.collection(collection))),
     ...["communities", "community_coupon_codes", "community_access", "users"].map((collection) =>
       legacyTestDb.recursiveDelete(legacyTestDb.collection(collection))),
@@ -62,7 +62,11 @@ test("deletes personal records and removes account identifiers from retained V2 
     db.doc("events/event-1").set({ registrationCount: 1, attendanceCount: 1, createdBy: uid }),
     db.doc("events/event-1/registrations/reg-1").set({ userId: uid, status: "registered" }),
     db.doc("events/event-1/checkins/reg-1").set({ userId: uid, checkedInBy: "staff-1" }),
-    db.doc("events/event-2").set({ registrationCount: 1, attendanceCount: 1 }),
+    db.doc("events/event-2").set({ registrationCount: 1, attendanceCount: 1, waitlistCount: 2 }),
+    db.doc(`events/event-2/waitlist/${uid}`).set({ userId: uid, eventId: "event-2" }),
+    db.doc("events/event-2/waitlist/other-waiter").set({ userId: "other-waiter", eventId: "event-2" }),
+    db.doc("staffInvites/invite-made").set({ organizationId: "community-1", createdBy: uid, status: "open" }),
+    db.doc("staffInvites/invite-used").set({ organizationId: "community-1", createdBy: "manager-x", usedBy: uid, status: "used" }),
     db.doc("events/event-2/registrations/reg-2").set({ userId: "attendee-2", status: "registered" }),
     db.doc("events/event-2/checkins/reg-2").set({ userId: "attendee-2", checkedInBy: uid }),
     db.doc("communities/legacy-community/entries/legacy-event").set({ kind: "event" }),
@@ -125,6 +129,11 @@ test("deletes personal records and removes account identifiers from retained V2 
   assert.equal((await db.doc("events/event-1").get()).get("registrationCount"), 0);
   assert.equal((await db.doc("events/event-1").get()).get("attendanceCount"), 0);
   assert.equal((await db.doc("events/event-2/checkins/reg-2").get()).get("checkedInBy"), "deleted-account");
+  assert.equal((await db.doc(`events/event-2/waitlist/${uid}`).get()).exists, false);
+  assert.equal((await db.doc("events/event-2/waitlist/other-waiter").get()).exists, true);
+  assert.equal((await db.doc("events/event-2").get()).get("waitlistCount"), 1);
+  assert.equal((await db.doc("staffInvites/invite-made").get()).get("createdBy"), "deleted-account");
+  assert.equal((await db.doc("staffInvites/invite-used").get()).get("usedBy"), "deleted-account");
   assert.equal((await db.doc(`communities/legacy-community/entries/legacy-event/registrations/${uid}`).get()).exists, false);
   assert.equal((await db.doc(`communities/legacy-community/entries/legacy-event/attendance/${uid}`).get()).exists, false);
   assert.equal((await db.doc("communities/legacy-community/entries/other-event/attendance/other-attendee").get()).get("checkedInBy"), "deleted-account");

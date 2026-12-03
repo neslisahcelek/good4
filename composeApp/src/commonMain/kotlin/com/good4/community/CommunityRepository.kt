@@ -18,6 +18,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlin.random.Random
 import com.good4.user.data.dto.UserDto
 import kotlinx.coroutines.CancellationException
@@ -33,23 +36,31 @@ data class CommunityDto(
     val university: String = "",
     val description: String = "",
     val logoUrl: String = "",
-    val coverUrl: String = ""
+    val coverUrl: String = "",
+    /** Instagram username without "@", as `InstagramHandle.normalize` leaves it. */
+    val instagram: String = ""
 )
 
 @Serializable
-data class CommunityAccessDto(val communityIds: List<String> = emptyList(), val active: Boolean = false)
+data class CommunityAccessDto(
+    val communityIds: List<String> = emptyList(),
+    val active: Boolean = false,
+    /** Communities where this account only works the door: scan and admit, nothing else. */
+    val staffOnlyIds: List<String> = emptyList()
+)
 
 @Serializable
 data class V2OrganizationDto(
     val name: String = "", val type: String = "", val status: String = "",
-    val university: String = "", val description: String = "", val logoUrl: String = "", val coverUrl: String = ""
+    val university: String = "", val description: String = "", val logoUrl: String = "", val coverUrl: String = "",
+    val instagram: String = ""
 )
 
 @Serializable
 data class V2MembershipDto(val userId: String = "", val role: String = "", val status: String = "")
 
 @Serializable
-data class V2UserRoleDto(val role: String = "")
+data class V2UserRoleDto(val role: String = "", val staffOrganizationIds: List<String> = emptyList())
 
 @Serializable
 data class V2CommunityCouponDto(
@@ -86,8 +97,12 @@ data class V2EventDto(
     val startsAt: Long = 0, val endsAt: Long = 0, val timezone: String = "Europe/Istanbul",
     val location: String = "", val imageUrl: String = "", val capacity: Int = 0,
     val registrationCount: Int = 0, val attendanceCount: Int = 0, val status: String = "published",
-    val categoryId: String = ""
+    val categoryId: String = "", val waitlistCount: Int = 0
 )
+
+/** A community's note on an event page ("the room changed"). */
+@Serializable
+data class V2EventMessageDto(val body: String = "", val createdAt: Long = 0)
 
 @Serializable
 data class V2EventRegistrationDto(
@@ -121,7 +136,9 @@ data class CommunityEntryDto(
     val dailyLimit: Int? = null,
     val status: String = "published",
     val categoryId: String = "",
-    val registrationCount: Int = 0
+    val registrationCount: Int = 0,
+    val attendanceCount: Int = 0,
+    val waitlistCount: Int = 0
 )
 
 @Serializable
@@ -196,7 +213,9 @@ class CommunityRepository(
     private suspend fun loadCommunities(): List<Community> {
         if (isV2) return when (val result = allPages("organizations", mapOf("type" to "community", "status" to "active"), V2OrganizationDto::class)) {
             is Result.Success -> result.data.map {
-                Community(it.id, CommunityDto(it.data.name, it.data.university, it.data.description, it.data.logoUrl, it.data.coverUrl))
+                Community(it.id, CommunityDto(it.data.name, it.data.university, it.data.description, it.data.logoUrl, it.data.coverUrl,
+                    // Stored values may still be pasted links; keep only a username the page can link to safely.
+                    InstagramHandle.normalize(it.data.instagram).orEmpty()))
             }.sortedBy { it.data.name }
             is Result.Error -> error("Topluluklar yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.")
         }
@@ -232,19 +251,24 @@ class CommunityRepository(
         if (isV2) {
             // Only these roles can hold a community membership, so ordinary students skip the
             // per-organization membership reads. If the role cannot be read, fall back to the scan.
-            val role = (store.getDocument("users", user.uid, V2UserRoleDto::class) as? Result.Success)?.data?.role
-            if (role != null && role !in listOf("communityManager", "communityStaff", "good4Admin")) {
-                return CommunityAccessDto()
+            val profile = (store.getDocument("users", user.uid, V2UserRoleDto::class) as? Result.Success)?.data
+            val role = profile?.role
+            // Students hold a seat only where they were invited to work the door; the server keeps that list.
+            val candidates = when {
+                role == "student" -> profile.staffOrganizationIds.ifEmpty { return CommunityAccessDto() }.toSet()
+                role != null && role !in listOf("communityManager", "communityStaff", "good4Admin") -> return CommunityAccessDto()
+                else -> null
             }
-            val organizations = list()
-            val managed = organizations.mapNotNull { organization ->
+            val organizations = list().filter { candidates == null || it.id in candidates }
+            val seats = organizations.mapNotNull { organization ->
                 val member = store.getDocument(
                     "organizations/${organization.id}/members", user.uid, V2MembershipDto::class
                 )
                 val data = (member as? Result.Success)?.data
-                organization.id.takeIf { data?.status == "active" && data.role in listOf("manager", "staff") }
+                data?.takeIf { it.status == "active" && it.role in listOf("manager", "staff") }?.let { organization.id to it.role }
             }
-            return CommunityAccessDto(managed, managed.isNotEmpty())
+            val managed = seats.map { it.first }
+            return CommunityAccessDto(managed, managed.isNotEmpty(), seats.filter { it.second == "staff" }.map { it.first })
         }
         val email = user.email ?: return CommunityAccessDto()
         return when (val result = store.getDocument("community_access", email, CommunityAccessDto::class)) {
@@ -427,6 +451,8 @@ class CommunityRepository(
             imageUrl = event.imageUrl,
             capacity = event.capacity,
             registrationCount = event.registrationCount,
+            attendanceCount = event.attendanceCount,
+            waitlistCount = event.waitlistCount,
             status = event.status,
             categoryId = event.categoryId
         ))
@@ -611,6 +637,97 @@ class CommunityRepository(
         check(result is Result.Success) { "Bilet yüklenemedi." }
         return result.data
     }
+
+    // ---------------------------------------------------------------- Door, notes, waitlist, team (V2)
+
+    /** Lets a registered guest in without a QR, with the reason the gatekeeper picked. */
+    suspend fun admitManually(eventId: String, registrationId: String, reason: String): Boolean =
+        callV2Function("recordEventAttendance", buildJsonObject {
+            put("eventId", eventId); put("registrationId", registrationId); put("method", "manual"); put("reason", reason)
+        })["changed"]?.jsonPrimitive?.booleanOrNull ?: false
+
+    /** Takes back an entry this gatekeeper made in the last few minutes. */
+    suspend fun undoAdmission(eventId: String, registrationId: String): Boolean =
+        callV2Function("recordEventAttendance", buildJsonObject {
+            put("eventId", eventId); put("registrationId", registrationId); put("undo", true)
+        })["changed"]?.jsonPrimitive?.booleanOrNull ?: false
+
+    suspend fun eventMessages(eventId: String): List<EventAnnouncement> =
+        when (val result = store.getCollectionWithIds("events/$eventId/messages", V2EventMessageDto::class)) {
+            is Result.Success -> result.data.map { EventAnnouncement(it.data.body, it.data.createdAt) }
+                .filter { it.text.isNotBlank() }.sortedByDescending { it.sentAt }.take(5)
+            is Result.Error -> error("EVENT_MESSAGES_LOAD_FAILED")
+        }
+
+    /** [requestId] stays the same across retries of one note, so students get it once. */
+    suspend fun sendEventMessage(communityId: String, eventId: String, body: String, requestId: String) {
+        callV2Function("sendEventMessage", buildJsonObject {
+            put("organizationId", communityId); put("eventId", eventId); put("body", body); put("requestId", requestId)
+        })
+    }
+
+    /** Returns the student's place in line, or null when they are not waiting. */
+    suspend fun setWaitlist(eventId: String, waiting: Boolean): Int? = callV2Function("setEventWaitlist", buildJsonObject {
+        put("eventId", eventId); put("waiting", waiting)
+    }).waitlistPosition()
+
+    suspend fun waitlistPosition(eventId: String): Int? =
+        callV2Function("getEventWaitlistStatus", buildJsonObject { put("eventId", eventId) }).waitlistPosition()
+
+    private fun kotlinx.serialization.json.JsonObject.waitlistPosition(): Int? =
+        if (this["waiting"]?.jsonPrimitive?.booleanOrNull == true) this["position"]?.jsonPrimitive?.intOrNull ?: 1 else null
+
+    suspend fun staff(communityId: String): List<GateMember> =
+        callV2Function("listCommunityStaff", buildJsonObject { put("organizationId", communityId) })["members"]
+            ?.jsonArray.orEmpty().map { it.jsonObject }.map {
+                GateMember(
+                    userId = it["userId"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    name = it["displayName"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Good4 kullanıcısı" },
+                    isManager = it["role"]?.jsonPrimitive?.contentOrNull == "manager",
+                )
+            }.filter { it.userId.isNotBlank() }
+
+    /** A one-person, 24-hour invite code for a door helper. */
+    suspend fun createStaffInvite(communityId: String): String =
+        callV2Function("createCommunityStaffInvite", buildJsonObject { put("organizationId", communityId) })["code"]
+            ?.jsonPrimitive?.contentOrNull ?: error("STAFF_INVITE_FAILED")
+
+    suspend fun removeStaff(communityId: String, userId: String) {
+        callV2Function("removeCommunityStaff", buildJsonObject { put("organizationId", communityId); put("userId", userId) })
+    }
+
+    /** Joins a community's door team; returns the community's name. */
+    suspend fun acceptStaffInvite(code: String): String =
+        callV2Function("acceptCommunityStaffInvite", buildJsonObject { put("code", code) })["organizationName"]
+            ?.jsonPrimitive?.contentOrNull.orEmpty()
+
+    /** The student's tickets and waitlist spots across communities, cancelled ones included. */
+    suspend fun myEvents(): List<MyEvent> =
+        callV2Function("getMyEvents", buildJsonObject {})["events"]?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { item ->
+            fun text(key: String) = item[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val eventId = text("eventId").ifBlank { return@mapNotNull null }
+            val starts = text("startsAt").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: return@mapNotNull null
+            val ends = text("endsAt").takeIf { it.isNotBlank() }?.let(Instant::parse)
+            val registrationId = text("registrationId").takeIf { it.isNotBlank() }
+            val cancelled = text("status") == "cancelled"
+            val document = com.good4.core.data.repository.DocumentWithId(eventId, V2EventDto(
+                organizationId = text("organizationId"), title = text("title"), location = text("location"),
+                imageUrl = text("imageUrl"), status = if (cancelled) "cancelled" else "published",
+                startsAt = starts.epochSeconds, endsAt = ends?.epochSeconds ?: 0,
+            ))
+            MyEvent(
+                communityId = text("organizationId"),
+                hostName = text("organizationName"),
+                entry = mapV2Event(document),
+                status = when {
+                    cancelled -> EventSeatStatus.CANCELLED
+                    registrationId != null -> EventSeatStatus.REGISTERED
+                    else -> EventSeatStatus.WAITLISTED
+                },
+                ticketToken = registrationId,
+                waitlistPosition = item["waitlistPosition"]?.jsonPrimitive?.intOrNull,
+            )
+        }
 
     suspend fun createCouponCode(communityId: String, entry: CommunityEntry): String {
         if (isV2) {

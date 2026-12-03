@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 
-export type CommunitySection = "overview" | "events" | "coupons";
+export type CommunitySection = "overview" | "events" | "coupons" | "team";
 export type BusinessSection = "overview" | "verify" | "usage" | "profile";
 
 type IconName = CommunitySection | "verify" | "history" | "profile" | "menu" | "close" | "logout" | "arrow" | "calendar"
@@ -10,6 +10,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   overview: <><path d="M4 13h6V4H4v9Zm0 7h6v-3H4v3Zm10 0h6v-9h-6v9Zm0-16v3h6V4h-6Z" /></>,
   events: <><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" /></>,
   coupons: <><path d="M5 5h14v4a3 3 0 0 0 0 6v4H5v-4a3 3 0 0 0 0-6V5Z" /><path d="M12 8v8" /></>,
+  team: <><path d="M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20a6 6 0 0 1 12 0" /><path d="M16 5.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3 6" /></>,
   verify: <><path d="M5 5h14v4a3 3 0 0 0 0 6v4H5v-4a3 3 0 0 0 0-6V5Z" /><path d="m9 12 2 2 4-4" /></>,
   history: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6" /><path d="M4 4v4.6h4.6M12 8v4l3 2" /></>,
   profile: <><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" /><path d="M5 21a7 7 0 0 1 14 0" /></>,
@@ -56,6 +57,7 @@ type CommunityAppShellProps = {
   userEmail: string;
   activeSection: CommunitySection;
   counts: { events: number; coupons: number };
+  showTeam?: boolean;
   onNavigate: (section: CommunitySection) => void;
   onLogout: () => void;
   children: ReactNode;
@@ -80,6 +82,8 @@ type AppShellProps = {
   onNavigate: (itemId: string) => void;
   onLogout: () => void;
   children: ReactNode;
+  /** Optional theme scope, e.g. "gate-ui" for the community panel's mobile-matching look. */
+  themeClassName?: string;
 };
 
 const SIDEBAR_COLLAPSED_KEY = "good4.panel.sidebarCollapsed";
@@ -96,6 +100,7 @@ function AppShell({
   onNavigate,
   onLogout,
   children,
+  themeClassName = "",
 }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Desktop-only preference; a blocked or empty storage simply keeps the full menu.
@@ -116,7 +121,7 @@ function AppShell({
   }
 
   return (
-    <div className={`community-app-shell ${collapsed ? "is-collapsed" : ""}`.trim()}>
+    <div className={`community-app-shell ${themeClassName} ${collapsed ? "is-collapsed" : ""}`.replace(/\s+/g, " ").trim()}>
       <button
         className={`community-drawer-backdrop ${menuOpen ? "is-visible" : ""}`}
         aria-label="Menüyü kapat"
@@ -215,6 +220,7 @@ export function CommunityAppShell({
   userEmail,
   activeSection,
   counts,
+  showTeam = false,
   onNavigate,
   onLogout,
   children,
@@ -233,10 +239,12 @@ export function CommunityAppShell({
         { label: "Yönetim", items: [
           { id: "events", icon: "events", label: "Etkinlikler", count: counts.events },
           { id: "coupons", icon: "coupons", label: "Kuponlar", count: counts.coupons },
+          ...(showTeam ? [{ id: "team", icon: "team" as const, label: "Kapı görevlileri" }] : []),
         ] },
       ]}
       onNavigate={(itemId) => onNavigate(itemId as CommunitySection)}
       onLogout={onLogout}
+      themeClassName="gate-ui"
     >
       {children}
     </AppShell>

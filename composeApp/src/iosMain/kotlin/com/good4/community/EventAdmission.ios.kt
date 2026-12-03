@@ -89,21 +89,32 @@ actual suspend fun recordEventAdmission(communityId: String, eventId: String, us
 }
 
 @Composable
-actual fun EventScannerButton(enabled: Boolean, onScanned: (String) -> Unit, onError: (String) -> Unit, modifier: Modifier) {
+actual fun rememberEventScanLauncher(onScanned: (String) -> Unit, onError: (String) -> Unit): EventScanLauncher {
     val cameraError = stringResource(Res.string.community_kamera_acilamadi_kamera_iznini_ve_baglantini_kontrol_edip_tekrar_)
-    val cameraOpening = stringResource(Res.string.community_kamera_aciliyor)
-    val scanLabel = stringResource(Res.string.community_qr_ile_giris_al)
+    val scanned by rememberUpdatedState(onScanned)
+    val failed by rememberUpdatedState(onError)
     var scanning by remember { mutableStateOf(false) }
-    Button(modifier = modifier, enabled = enabled && !scanning, onClick = {
+    return EventScanLauncher(scanning) {
         val launcher = EventScannerBridge.launcher
-        if (launcher == null) onError(cameraError) else {
+        if (scanning) return@EventScanLauncher
+        if (launcher == null) failed(cameraError) else {
             scanning = true
             launcher.launch(object : EventScannerCallback {
                 override fun complete(value: String?, error: String?) {
                     scanning = false
-                    if (value != null) onScanned(value) else if (error != null) onError(error)
+                    if (value != null) scanned(value) else if (error != null) failed(error)
                 }
             })
         }
-    }) { Text(if (scanning) cameraOpening else scanLabel) }
+    }
+}
+
+@Composable
+actual fun EventScannerButton(enabled: Boolean, onScanned: (String) -> Unit, onError: (String) -> Unit, modifier: Modifier) {
+    val cameraOpening = stringResource(Res.string.community_kamera_aciliyor)
+    val scanLabel = stringResource(Res.string.community_qr_ile_giris_al)
+    val scanner = rememberEventScanLauncher(onScanned, onError)
+    Button(modifier = modifier, enabled = enabled && !scanner.scanning, onClick = scanner.launch) {
+        Text(if (scanner.scanning) cameraOpening else scanLabel)
+    }
 }

@@ -53,6 +53,18 @@ function eventStatus(value: unknown): EventStatus {
   return "published";
 }
 
+const MANUAL_REASONS = ["phone", "student_id", "list"] as const;
+type ManualReason = (typeof MANUAL_REASONS)[number];
+/** A wrong scan can be taken back by the same gatekeeper for a short while; after that it stands. */
+export const CHECKIN_UNDO_WINDOW_MS = 10 * 60 * 1000;
+const SEAT_ALERT_WINDOW_MS = 10 * 60 * 1000;
+const EVENT_MESSAGE_LIMIT = 280;
+const EVENT_MESSAGES_PER_DAY = 3;
+const WAITLIST_LIMIT = 500;
+/** The door opens a while before the start and closes a while after the end; nobody is admitted days ahead or afterwards. */
+export const CHECKIN_OPENS_BEFORE_MS = 2 * 60 * 60 * 1000;
+export const CHECKIN_CLOSES_AFTER_MS = 2 * 60 * 60 * 1000;
+
 const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60 * 1000;
 const MAX_EVENT_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 // A start picked a moment ago must survive the round trip to the server.
@@ -77,15 +89,23 @@ async function requireCommunityMembership(
   actorUid: string,
   organizationId: string,
 ): Promise<"manager" | "staff"> {
-  await requireActiveActor(database, transaction, actorUid, ["communityManager", "communityStaff"]);
+  // Door helpers invited by a manager keep their student account; they only get the staff seat.
+  const actor = await requireActiveActor(database, transaction, actorUid, ["communityManager", "communityStaff", "student"]);
   const membership = await transaction.get(
     database.doc(`organizations/${organizationId}/members/${actorUid}`),
   );
   const role = membership.get("role");
-  if (!membership.exists || membership.get("status") !== "active" || !["manager", "staff"].includes(role)) {
+  if (!membership.exists || membership.get("status") !== "active" || !["manager", "staff"].includes(role)
+    || (actor.role === "student" && role !== "staff")) {
     throw new HttpsError("permission-denied", "COMMUNITY_MEMBERSHIP_REQUIRED");
   }
   return role as "manager" | "staff";
+}
+
+export async function requireCommunityManager(database: Firestore, transaction: Transaction, actorUid: string, organizationId: string) {
+  if (await requireCommunityMembership(database, transaction, actorUid, organizationId) !== "manager") {
+    throw new HttpsError("permission-denied", "COMMUNITY_MANAGER_REQUIRED");
+  }
 }
 
 export interface SaveEventInput {
@@ -204,6 +224,7 @@ export async function saveEventService(
       capacity,
       registrationCount: Number(current?.get("registrationCount") ?? 0),
       attendanceCount: Number(current?.get("attendanceCount") ?? 0),
+      waitlistCount: Number(current?.get("waitlistCount") ?? 0),
       status,
       createdAt: current?.get("createdAt") ?? FieldValue.serverTimestamp(),
       createdBy: current?.get("createdBy") ?? actorUid,
@@ -316,6 +337,8 @@ export async function setEventRegistrationService(
         throw new HttpsError("resource-exhausted", "EVENT_CAPACITY_REACHED");
       }
       const profile = await transaction.get(database.doc(`users/${actorUid}`));
+      const waitlistRef = eventRef.collection("waitlist").doc(actorUid);
+      const waiting = await transaction.get(waitlistRef);
       const registrationRef = eventRef.collection("registrations").doc(randomUUID());
       transaction.create(registrationRef, {
         eventId,
@@ -328,8 +351,10 @@ export async function setEventRegistrationService(
       });
       transaction.update(eventRef, {
         registrationCount: FieldValue.increment(1),
+        ...(waiting.exists ? { waitlistCount: FieldValue.increment(-1) } : {}),
         updatedAt: FieldValue.serverTimestamp(),
       });
+      if (waiting.exists) transaction.delete(waitlistRef);
       transaction.create(database.collection("auditLogs").doc(), {
         action: "event.registered",
         actorUid,
@@ -346,10 +371,21 @@ export async function setEventRegistrationService(
     if (checkin.exists) {
       throw new HttpsError("failed-precondition", "CHECKED_IN_REGISTRATION_LOCKED");
     }
+    const capacity = Number(event.get("capacity") ?? 0);
+    const wasFull = capacity > 0 && Number(event.get("registrationCount") ?? 0) >= capacity;
+    const anyoneWaiting = wasFull ? !(await transaction.get(eventRef.collection("waitlist").limit(1))).empty : false;
+    // One alert per event per 10 minutes; the first waiter to register takes the seat.
+    const seatJobRef = database.doc(`notificationJobs/seat_${eventId}_${Math.floor(Date.now() / SEAT_ALERT_WINDOW_MS)}`);
+    const seatJob = anyoneWaiting && notificationsEnabled() ? await transaction.get(seatJobRef) : null;
     transaction.delete(current.ref);
     transaction.update(eventRef, {
       registrationCount: FieldValue.increment(-1),
       updatedAt: FieldValue.serverTimestamp(),
+    });
+    if (seatJob && !seatJob.exists) enqueueNotification(database, transaction, seatJobRef.id, {
+      kind: "eventSeatOpened", title: "Beklediğin etkinlikte yer açıldı",
+      body: `${String(event.get("title") ?? "")} · İlk kayıt olan yeri alır.`,
+      organizationId: String(event.get("organizationId") ?? ""), eventId, startsAt: 0, audience: "waitlist", actorUid: "system",
     });
     transaction.create(database.collection("auditLogs").doc(), {
       action: "event.unregistered",
@@ -366,7 +402,7 @@ export async function setEventRegistrationService(
 export async function recordEventAttendanceService(
   database: Firestore,
   actorUid: string,
-  input: { eventId: unknown; registrationId?: unknown; userId?: unknown; undo?: unknown },
+  input: { eventId: unknown; registrationId?: unknown; userId?: unknown; undo?: unknown; method?: unknown; reason?: unknown },
 ): Promise<{ changed: boolean; registrationId: string; userId: string }> {
   const eventId = safeId(input.eventId, "eventId");
   const requestedRegistrationId = typeof input.registrationId === "string" && input.registrationId.trim()
@@ -375,15 +411,19 @@ export async function recordEventAttendanceService(
   const requestedUserId = typeof input.userId === "string" && input.userId.trim()
     ? safeId(input.userId, "userId")
     : "";
-  // Attendance is only recorded from a scanned ticket, so a manager cannot mark absent students
-  // as present or remove a scanned arrival.
+  // Attendance is tied to a registration: a scanned ticket, or a gatekeeper's manual entry with a
+  // reason for a registered student whose ticket can't be shown. Nobody unregistered can be marked present.
   if (!requestedRegistrationId) {
     throw new HttpsError("invalid-argument", requestedUserId ? "TICKET_REQUIRED" : "REGISTRATION_ID_REQUIRED");
   }
-  if (input.undo === true) {
-    throw new HttpsError("failed-precondition", "CHECKIN_UNDO_DISABLED");
+  const method = input.method === undefined || input.method === "qr" ? "qr" : input.method === "manual" ? "manual" : null;
+  if (!method) throw new HttpsError("invalid-argument", "METHOD_INVALID");
+  const reason = method === "manual" ? input.reason : undefined;
+  if (method === "manual" && !MANUAL_REASONS.includes(reason as ManualReason)) {
+    throw new HttpsError("invalid-argument", "MANUAL_REASON_REQUIRED");
   }
   const eventRef = database.doc(`events/${eventId}`);
+  if (input.undo === true) return undoAttendance(database, actorUid, eventRef, requestedRegistrationId);
 
   return database.runTransaction(async (transaction) => {
     const event = await transaction.get(eventRef);
@@ -392,9 +432,20 @@ export async function recordEventAttendanceService(
     }
     const organizationId = String(event.get("organizationId") ?? "");
     await requireCommunityMembership(database, transaction, actorUid, organizationId);
+    const startsAt = event.get("startsAt");
+    const endsAt = event.get("endsAt");
+    const now = Date.now();
+    if (!(startsAt instanceof Timestamp) || now < startsAt.toMillis() - CHECKIN_OPENS_BEFORE_MS) {
+      throw new HttpsError("failed-precondition", "CHECKIN_NOT_OPEN");
+    }
+    const closesAt = (endsAt instanceof Timestamp ? endsAt.toMillis() : startsAt.toMillis() + DEFAULT_EVENT_DURATION_MS) + CHECKIN_CLOSES_AFTER_MS;
+    if (now > closesAt) throw new HttpsError("failed-precondition", "CHECKIN_CLOSED");
     const registration = await transaction.get(eventRef.collection("registrations").doc(requestedRegistrationId));
     if (!registration.exists || registration.get("status") !== "registered") {
       throw new HttpsError("not-found", "REGISTRATION_NOT_FOUND");
+    }
+    if (registration.get("userId") === actorUid) {
+      throw new HttpsError("permission-denied", "SELF_CHECKIN_NOT_ALLOWED");
     }
     const checkinRef = eventRef.collection("checkins").doc(registration.id);
     const checkin = await transaction.get(checkinRef);
@@ -408,7 +459,8 @@ export async function recordEventAttendanceService(
       userId: registration.get("userId"),
       checkedInBy: actorUid,
       checkedInAt: FieldValue.serverTimestamp(),
-      method: "qr",
+      method,
+      ...(method === "manual" ? { reason } : {}),
     });
     transaction.update(eventRef, {
       attendanceCount: FieldValue.increment(1),
@@ -419,7 +471,7 @@ export async function recordEventAttendanceService(
       actorUid,
       targetType: "eventCheckin",
       targetId: `${eventId}:${registration.id}`,
-      metadata: { eventId, organizationId, method: "qr" },
+      metadata: { eventId, organizationId, method, ...(method === "manual" ? { reason } : {}) },
       createdAt: FieldValue.serverTimestamp(),
     });
     return { changed: true, registrationId: registration.id, userId: String(registration.get("userId")) };
@@ -428,4 +480,203 @@ export async function recordEventAttendanceService(
 
 export function eventRegistrationFromSnapshot(snapshot: DocumentSnapshot) {
   return registrationResult(snapshot);
+}
+
+async function undoAttendance(
+  database: Firestore,
+  actorUid: string,
+  eventRef: FirebaseFirestore.DocumentReference,
+  registrationId: string,
+): Promise<{ changed: boolean; registrationId: string; userId: string }> {
+  return database.runTransaction(async (transaction) => {
+    const event = await transaction.get(eventRef);
+    if (!event.exists || event.get("status") !== "published") {
+      throw new HttpsError("failed-precondition", "EVENT_NOT_OPEN");
+    }
+    const organizationId = String(event.get("organizationId") ?? "");
+    await requireCommunityMembership(database, transaction, actorUid, organizationId);
+    const checkinRef = eventRef.collection("checkins").doc(registrationId);
+    const checkin = await transaction.get(checkinRef);
+    if (!checkin.exists) return { changed: false, registrationId, userId: "" };
+    const checkedInAt = checkin.get("checkedInAt");
+    if (checkin.get("checkedInBy") !== actorUid || !(checkedInAt instanceof Timestamp)
+      || Date.now() - checkedInAt.toMillis() > CHECKIN_UNDO_WINDOW_MS) {
+      throw new HttpsError("failed-precondition", "CHECKIN_UNDO_EXPIRED");
+    }
+    transaction.delete(checkinRef);
+    transaction.update(eventRef, { attendanceCount: FieldValue.increment(-1), updatedAt: FieldValue.serverTimestamp() });
+    transaction.create(database.collection("auditLogs").doc(), {
+      action: "event.checkinUndone",
+      actorUid,
+      targetType: "eventCheckin",
+      targetId: `${eventRef.id}:${registrationId}`,
+      metadata: { eventId: eventRef.id, organizationId, method: checkin.get("method") ?? "qr" },
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { changed: true, registrationId, userId: String(checkin.get("userId") ?? "") };
+  });
+}
+
+async function waitlistPosition(database: Firestore, eventId: string, joinedAt: Timestamp): Promise<number> {
+  const ahead = await database.collection(`events/${eventId}/waitlist`).where("joinedAt", "<", joinedAt).count().get();
+  return ahead.data().count + 1;
+}
+
+/** A full event's "notify me" list. Joining is only possible while every seat is taken. */
+export async function setEventWaitlistService(
+  database: Firestore,
+  actorUid: string,
+  input: { eventId: unknown; waiting: unknown },
+): Promise<{ waiting: boolean; position: number | null }> {
+  const eventId = safeId(input.eventId, "eventId");
+  if (typeof input.waiting !== "boolean") throw new HttpsError("invalid-argument", "WAITING_REQUIRED");
+  const eventRef = database.doc(`events/${eventId}`);
+  const waitlistRef = eventRef.collection("waitlist").doc(actorUid);
+  await database.runTransaction(async (transaction) => {
+    await requireActiveActor(database, transaction, actorUid, ["student"]);
+    const event = await transaction.get(eventRef);
+    const current = await transaction.get(waitlistRef);
+    if (!input.waiting) {
+      if (current.exists) {
+        transaction.delete(waitlistRef);
+        if (event.exists) transaction.update(eventRef, { waitlistCount: FieldValue.increment(-1) });
+      }
+      return;
+    }
+    if (!event.exists || event.get("status") !== "published") throw new HttpsError("failed-precondition", "EVENT_NOT_OPEN");
+    const endsAt = event.get("endsAt");
+    if (!(endsAt instanceof Timestamp) || Date.now() >= endsAt.toMillis()) throw new HttpsError("failed-precondition", "EVENT_ENDED");
+    if (current.exists) return;
+    const capacity = Number(event.get("capacity") ?? 0);
+    if (capacity <= 0 || Number(event.get("registrationCount") ?? 0) < capacity) {
+      throw new HttpsError("failed-precondition", "EVENT_HAS_SEATS");
+    }
+    const registered = await transaction.get(eventRef.collection("registrations").where("userId", "==", actorUid).limit(1));
+    if (!registered.empty) throw new HttpsError("failed-precondition", "ALREADY_REGISTERED");
+    if (Number(event.get("waitlistCount") ?? 0) >= WAITLIST_LIMIT) throw new HttpsError("resource-exhausted", "WAITLIST_FULL");
+    transaction.create(waitlistRef, {
+      eventId, organizationId: event.get("organizationId"), userId: actorUid, joinedAt: Timestamp.now(),
+    });
+    transaction.update(eventRef, { waitlistCount: FieldValue.increment(1) });
+  });
+  return eventWaitlistStatusService(database, actorUid, { eventId });
+}
+
+export async function eventWaitlistStatusService(
+  database: Firestore,
+  actorUid: string,
+  input: { eventId: unknown },
+): Promise<{ waiting: boolean; position: number | null }> {
+  const eventId = safeId(input.eventId, "eventId");
+  const own = await database.doc(`events/${eventId}/waitlist/${actorUid}`).get();
+  const joinedAt = own.get("joinedAt");
+  if (!own.exists || !(joinedAt instanceof Timestamp)) return { waiting: false, position: null };
+  return { waiting: true, position: await waitlistPosition(database, eventId, joinedAt) };
+}
+
+/**
+ * A short note from the community to everyone registered: "the room changed", "doors open at 7".
+ * It is kept on the event for the event page and pushed to registered students.
+ */
+export async function sendEventMessageService(
+  database: Firestore,
+  actorUid: string,
+  input: { organizationId: unknown; eventId: unknown; body: unknown; requestId: unknown },
+): Promise<{ messageId: string }> {
+  const organizationId = safeId(input.organizationId, "organizationId");
+  const eventId = safeId(input.eventId, "eventId");
+  const body = requireNonEmptyString(input.body, "body", EVENT_MESSAGE_LIMIT);
+  const requestId = safeId(input.requestId, "requestId");
+  const eventRef = database.doc(`events/${eventId}`);
+  const messageRef = eventRef.collection("messages").doc(requestId);
+  const day = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  const quotaRef = eventRef.collection("messageQuotas").doc(day);
+  await database.runTransaction(async (transaction) => {
+    await requireCommunityManager(database, transaction, actorUid, organizationId);
+    const [event, existing, quota] = await Promise.all([
+      transaction.get(eventRef), transaction.get(messageRef), transaction.get(quotaRef),
+    ]);
+    if (!event.exists || event.get("organizationId") !== organizationId) throw new HttpsError("not-found", "EVENT_NOT_FOUND");
+    if (existing.exists) {
+      if (existing.get("body") !== body) throw new HttpsError("already-exists", "REQUEST_ID_REUSED");
+      return;
+    }
+    if (event.get("status") !== "published") throw new HttpsError("failed-precondition", "EVENT_NOT_OPEN");
+    const endsAt = event.get("endsAt");
+    if (!(endsAt instanceof Timestamp) || Date.now() >= endsAt.toMillis()) throw new HttpsError("failed-precondition", "EVENT_ENDED");
+    if (Number(quota.get("count") ?? 0) >= EVENT_MESSAGES_PER_DAY) throw new HttpsError("resource-exhausted", "EVENT_MESSAGE_LIMIT");
+    // Readable by every signed-in student, so the author stays in the audit log only.
+    transaction.create(messageRef, { body, organizationId, eventId, createdAt: FieldValue.serverTimestamp() });
+    transaction.set(quotaRef, { count: FieldValue.increment(1) }, { merge: true });
+    if (notificationsEnabled()) enqueueNotification(database, transaction, `message_${eventId}_${requestId}`, {
+      kind: "eventMessage", title: String(event.get("title") ?? "Etkinlik duyurusu"), body,
+      organizationId, eventId, startsAt: 0, audience: "registrations", actorUid,
+    });
+    transaction.create(database.collection("auditLogs").doc(), {
+      action: "event.messageSent", actorUid, targetType: "event", targetId: eventId,
+      metadata: { organizationId, length: body.length }, createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { messageId: messageRef.id };
+}
+
+const MY_EVENTS_LIMIT = 100;
+const MY_WAITLIST_LIMIT = 20;
+
+function isoOf(value: unknown): string | null {
+  return value instanceof Timestamp ? value.toDate().toISOString() : null;
+}
+
+/**
+ * The student's own tickets and waitlist spots across communities, with the event details the
+ * "My events" page needs. Cancelled events stay listed (students can't read those directly);
+ * drafts never appear.
+ */
+export async function myEventsService(database: Firestore, actorUid: string) {
+  const user = await database.doc(`users/${actorUid}`).get();
+  if (!user.exists || user.get("status") !== "active") throw new HttpsError("permission-denied", "ACCOUNT_NOT_ACTIVE");
+  if (user.get("role") !== "student") throw new HttpsError("permission-denied", "ROLE_NOT_ALLOWED");
+  const [registrations, waitlist] = await Promise.all([
+    database.collectionGroup("registrations").where("userId", "==", actorUid).limit(MY_EVENTS_LIMIT).get(),
+    database.collectionGroup("waitlist").where("userId", "==", actorUid).limit(MY_WAITLIST_LIMIT).get(),
+  ]);
+  const ownEvent = (doc: DocumentSnapshot) => {
+    const parent = doc.ref.parent.parent;
+    return parent && parent.parent.id === "events" ? parent.id : null;
+  };
+  const ticketByEvent = new Map<string, string>();
+  for (const doc of registrations.docs) { const id = ownEvent(doc); if (id) ticketByEvent.set(id, doc.id); }
+  const waitingByEvent = new Map<string, Timestamp>();
+  for (const doc of waitlist.docs) {
+    const id = ownEvent(doc); const joinedAt = doc.get("joinedAt");
+    if (id && !ticketByEvent.has(id) && joinedAt instanceof Timestamp) waitingByEvent.set(id, joinedAt);
+  }
+  const eventIds = [...ticketByEvent.keys(), ...waitingByEvent.keys()];
+  if (eventIds.length === 0) return { events: [] };
+  const events = (await database.getAll(...eventIds.map((id) => database.doc(`events/${id}`))))
+    .filter((event) => event.exists && ["published", "cancelled"].includes(String(event.get("status"))));
+  const organizationIds = [...new Set(events.map((event) => String(event.get("organizationId") ?? "")).filter(Boolean))];
+  const organizations = organizationIds.length
+    ? await database.getAll(...organizationIds.map((id) => database.doc(`organizations/${id}`)))
+    : [];
+  const names = new Map(organizations.map((org) => [org.id, String(org.get("name") ?? "")]));
+  return {
+    events: await Promise.all(events.map(async (event) => {
+      const joinedAt = waitingByEvent.get(event.id);
+      const organizationId = String(event.get("organizationId") ?? "");
+      return {
+        eventId: event.id,
+        organizationId,
+        organizationName: names.get(organizationId) ?? "",
+        title: String(event.get("title") ?? ""),
+        location: String(event.get("location") ?? ""),
+        imageUrl: String(event.get("imageUrl") ?? ""),
+        status: String(event.get("status")),
+        startsAt: isoOf(event.get("startsAt")),
+        endsAt: isoOf(event.get("endsAt")),
+        registrationId: ticketByEvent.get(event.id) ?? null,
+        waitlistPosition: joinedAt && event.get("status") === "published" ? await waitlistPosition(database, event.id, joinedAt) : null,
+      };
+    })),
+  };
 }

@@ -6,6 +6,12 @@ import kotlinx.serialization.Serializable
 sealed class Route {
     @Serializable
     data object Splash : Route()
+
+    @Serializable
+    data object MyEvents : Route()
+
+    @Serializable
+    data object StaffCode : Route()
     
     @Serializable
     data object ForceUpdate : Route()

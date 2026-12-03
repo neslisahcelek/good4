@@ -107,7 +107,7 @@ internal fun campusPhotoFor(rainy: Boolean, minutesOfDay: Int, month: Int, dayOf
     return pool[dayOfYear % pool.size]
 }
 
-private fun currentCampusPhoto(rainy: Boolean): CampusPhoto {
+internal fun currentCampusPhoto(rainy: Boolean): CampusPhoto {
     val now = Clock.System.now().toLocalDateTime(TimeZone.of("Europe/Istanbul"))
     return campusPhotoFor(rainy, now.hour * 60 + now.minute, now.monthNumber, now.dayOfYear)
 }

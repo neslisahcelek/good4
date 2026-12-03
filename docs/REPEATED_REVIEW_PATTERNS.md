@@ -71,3 +71,9 @@ Bu notlar, 4 ve 5 Ekim 2026 incelemelerinde doğrulanan hata kalıplarından ç�
 - Doğrulama proof'i sheet açılmadan önce yüklenirse, yalnız proof değişimini izleyen effect devam akışını çalıştırmaz. Pending intent/sheet görünürlüğünü de değerlendir. Gece yarısı etiketi kart başına `remember` ile sabitlenmez; tek canlı saat ve lifecycle resume kullanılır.
 - Yeni kod biçimini bütün tüketicilere yayarken mevcut geçerli kodların TTL boyunca giriş/normalizasyon/route sözleşmesini koru. Sunucu eski harfli kodu kabul ederken web input'unun harfleri silmesi sessiz uyumluluk kırılmasıdır.
 - Production'a bağlı yeni debug scheme/config, minimum sürüm kontrolüne gireceği için güncel uygulama sürümünü taşımalıdır. Paylaşılan kurulum betiğinde geliştiriciye ait mutlak checkout yolu ve varsayılan cihaz kimliği kullanılmaz; kaynak/çıktı ortamı doğrulanır, hedef cihaz açık girdidir. Emülatör testinde güvenlik sınırı tek bir geliştirici portu değil yerel host + açık demo proje olmalıdır.
+
+## 3 Aralık: panel bütçesi ve kapı penceresi
+
+- Yeni panel işlemi eklerken her callable'ın `limitRequest` grubunu ve dakikalık bütçesini kontrol et. Açılış, liste ve detay aynı küçük grubu (ör. `panel`, 6/dk) paylaşıyorsa her işlem sonrası "listeyi + sayaçları yeniden çek" deseni birkaç tıklamada `resource-exhausted` üretir; sayfalı dışa aktarma da yarıda kalır. İş yükü olan okumaları ayrı gruba al, dışa aktarmada sınırlı büyük sayfa kullan, yazma sonrası sayaçları yerelde güncelle.
+- Kanıt gerektirmeyen yazma yollarında (elle giriş, yönetici onayı) zaman ve durum sınırı istemcide değil sunucuda olmalı. Katılım kaydı etkinlik başlangıcından kısa süre önce açılıp bitişten kısa süre sonra kapanmalı; pencere dışı reddi için negatif test ekle ve web/mobil düğmesini aynı pencereye bağla.
+- Tekrar denenebilen bildirim/duyuru çağrısında idempotency kimliği tıklama başına değil işlem başına üretilmeli; zaman aşımı sonrası tekrar deneme aynı kimliği kullanmalı.

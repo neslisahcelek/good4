@@ -141,4 +141,11 @@ test("event summaries and participant pages are bounded and cursor traversal los
   assert.equal(new Set(eventIds).size, 105);
   assert.equal(new Set(participantIds).size, 105);
   await assert.rejects(getCommunityPortalDashboardService(db, legacyTestDb, "manager-1", { pageSize: 101 }), /PAGE_SIZE_INVALID/);
+  // Exports take everyone in one bigger page; the page size stays bounded.
+  const exported = await getCommunityEventParticipantsService(db, "manager-1", { eventId: "page-000", pageSize: 500 });
+  assert.equal(exported.participants.length, 105);
+  assert.equal(exported.nextCursor, null);
+  for (const pageSize of [0, 501, 1.5, "all"]) {
+    await assert.rejects(getCommunityEventParticipantsService(db, "manager-1", { eventId: "page-000", pageSize }), /PAGE_SIZE_INVALID/);
+  }
 });

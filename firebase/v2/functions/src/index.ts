@@ -49,7 +49,20 @@ import {
   getCommunityEventParticipantsService,
   saveCommunityPortalEntryService,
 } from "./communityPortal.js";
-import { recordEventAttendanceService, setEventRegistrationService } from "./events.js";
+import {
+  eventWaitlistStatusService,
+  myEventsService,
+  recordEventAttendanceService,
+  sendEventMessageService,
+  setEventRegistrationService,
+  setEventWaitlistService,
+} from "./events.js";
+import {
+  acceptStaffInviteService,
+  createStaffInviteService,
+  listCommunityStaffService,
+  removeCommunityStaffService,
+} from "./communityStaff.js";
 import { uploadCommunityEventImageService } from "./communityImages.js";
 import { getFollowingCommunityIdsService, setCommunityFollowingService } from "./communityFollowing.js";
 import {
@@ -502,6 +515,54 @@ export const recordEventAttendance = onCall(callableOptions, async (request) => 
   const uid = requireAuthenticatedUid(request.auth?.uid);
   await limitRequest(uid, "community", 30);
   return recordEventAttendanceService(db, uid, request.data);
+});
+
+export const setEventWaitlist = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return setEventWaitlistService(db, uid, request.data ?? {});
+});
+
+export const getEventWaitlistStatus = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return eventWaitlistStatusService(db, uid, request.data ?? {});
+});
+
+export const getMyEvents = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return myEventsService(db, uid);
+});
+
+export const sendEventMessage = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return sendEventMessageService(db, uid, request.data ?? {});
+});
+
+export const createCommunityStaffInvite = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return createStaffInviteService(db, uid, request.data ?? {});
+});
+
+export const acceptCommunityStaffInvite = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return acceptStaffInviteService(db, uid, request.data ?? {});
+});
+
+export const listCommunityStaff = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return listCommunityStaffService(db, uid, request.data ?? {});
+});
+
+export const removeCommunityStaff = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return removeCommunityStaffService(db, uid, request.data ?? {});
 });
 
 export const rateMeal = onCall(callableOptions, async (request) => {
@@ -970,7 +1031,8 @@ export const scheduleEventReminders = onSchedule({
 
 export const getCommunityEventParticipants = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  // Door work and exports page through participants; keep them off the 6/min panel bootstrap budget.
+  await limitRequest(uid, "communityParticipants", 40);
   return getCommunityEventParticipantsService(db, uid, request.data ?? {});
 });
 

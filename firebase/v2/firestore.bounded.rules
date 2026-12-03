@@ -43,6 +43,20 @@ service cloud.firestore {
         && membershipData(organizationId, request.auth.uid).status == 'active';
     }
 
+    // The community's own team. A student invited to work the door also holds an active "staff"
+    // seat, but keeps their student account and only reads what the door needs (see below).
+    function hasOrganizationAccess(organizationId) {
+      return isActiveOrganizationMember(organizationId)
+        && userData(request.auth.uid).role != 'student';
+    }
+
+    // Registrations and check-ins of a published event: the team, plus invited door helpers.
+    function canWorkEventDoor(eventId) {
+      let event = get(/databases/$(database)/documents/events/$(eventId)).data;
+      return hasOrganizationAccess(event.organizationId)
+        || (event.status == 'published' && isActiveOrganizationMember(event.organizationId));
+    }
+
     function hasOrganizationRole(organizationId, roles) {
       return isActiveOrganizationMember(organizationId)
         && membershipData(organizationId, request.auth.uid).role in roles;
@@ -103,12 +117,12 @@ service cloud.firestore {
     }
     match /organizations/{organizationId} {
       allow get: if isGood4Admin()
-        || isActiveOrganizationMember(organizationId)
+        || hasOrganizationAccess(organizationId)
         || (signedIn()
           && resource.data.status == 'active'
           && resource.data.type in ['business', 'community']);
       allow list: if boundedList() && (isGood4Admin()
-        || isActiveOrganizationMember(organizationId)
+        || hasOrganizationAccess(organizationId)
         || (signedIn()
           && resource.data.status == 'active'
           && resource.data.type in ['business', 'community']));
@@ -125,9 +139,9 @@ service cloud.firestore {
       match /followers/{userId} {
         allow get: if signedIn()
           && (request.auth.uid == userId
-            || isActiveOrganizationMember(organizationId)
+            || hasOrganizationAccess(organizationId)
             || isGood4Admin());
-        allow list: if boundedList() && (isActiveOrganizationMember(organizationId) || isGood4Admin());
+        allow list: if boundedList() && (hasOrganizationAccess(organizationId) || isGood4Admin());
         // setCommunityFollowing owns the follower document and count in one transaction.
         allow create, update, delete: if false;
       }
@@ -153,10 +167,10 @@ service cloud.firestore {
     match /campaigns/{campaignId} {
       allow get: if (signedIn() && resource.data.status == 'published')
         || isGood4Admin()
-        || isActiveOrganizationMember(resource.data.organizationId);
+        || hasOrganizationAccess(resource.data.organizationId);
       allow list: if boundedList() && ((signedIn() && resource.data.status == 'published')
         || isGood4Admin()
-        || isActiveOrganizationMember(resource.data.organizationId));
+        || hasOrganizationAccess(resource.data.organizationId));
       allow create, update, delete: if false;
     }
 
@@ -170,34 +184,30 @@ service cloud.firestore {
     match /redemptions/{redemptionId} {
       allow get: if isGood4Admin()
         || (currentUserIsActive() && resource.data.studentId == request.auth.uid)
-        || isActiveOrganizationMember(resource.data.organizationId);
+        || hasOrganizationAccess(resource.data.organizationId);
       allow list: if boundedList() && (isGood4Admin()
         || (currentUserIsActive() && resource.data.studentId == request.auth.uid)
-        || isActiveOrganizationMember(resource.data.organizationId));
+        || hasOrganizationAccess(resource.data.organizationId));
       allow create, update, delete: if false;
     }
 
     match /events/{eventId} {
       allow get: if (signedIn() && resource.data.status == 'published')
         || isGood4Admin()
-        || isActiveOrganizationMember(resource.data.organizationId);
+        || hasOrganizationAccess(resource.data.organizationId);
       allow list: if boundedList() && ((signedIn() && resource.data.status == 'published')
         || isGood4Admin()
-        || isActiveOrganizationMember(resource.data.organizationId));
+        || hasOrganizationAccess(resource.data.organizationId));
       allow create, update, delete: if false;
 
       match /registrations/{registrationId} {
         allow get: if signedIn()
           && (resource.data.userId == request.auth.uid
             || isGood4Admin()
-            || isActiveOrganizationMember(
-              get(/databases/$(database)/documents/events/$(eventId)).data.organizationId
-            ));
+            || canWorkEventDoor(eventId));
         allow list: if boundedList() && ((currentUserIsActive() && resource.data.userId == request.auth.uid)
           || isGood4Admin()
-          || isActiveOrganizationMember(
-            get(/databases/$(database)/documents/events/$(eventId)).data.organizationId
-          ));
+          || canWorkEventDoor(eventId));
         allow create, update, delete: if false;
       }
 
@@ -205,15 +215,30 @@ service cloud.firestore {
         allow get: if signedIn()
           && (resource.data.userId == request.auth.uid
             || isGood4Admin()
-            || isActiveOrganizationMember(
-              get(/databases/$(database)/documents/events/$(eventId)).data.organizationId
-            ));
+            || canWorkEventDoor(eventId));
         allow list: if boundedList() && ((currentUserIsActive() && resource.data.userId == request.auth.uid)
           || isGood4Admin()
-          || isActiveOrganizationMember(
-            get(/databases/$(database)/documents/events/$(eventId)).data.organizationId
-          ));
+          || canWorkEventDoor(eventId));
         allow create, update, delete: if false;
+      }
+
+      // Community notes on the event page; readable wherever the event itself is.
+      match /messages/{messageId} {
+        allow get: if signedIn() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.status == 'published'
+          || isGood4Admin()
+          || hasOrganizationAccess(get(/databases/$(database)/documents/events/$(eventId)).data.organizationId));
+        allow list: if boundedList() && (signedIn() && (
+          get(/databases/$(database)/documents/events/$(eventId)).data.status == 'published'
+          || isGood4Admin()
+          || hasOrganizationAccess(get(/databases/$(database)/documents/events/$(eventId)).data.organizationId)));
+        allow create, update, delete: if false;
+      }
+
+      // Each student sees only their own spot; the position comes from a callable.
+      match /waitlist/{userId} {
+        allow get: if signedIn() && request.auth.uid == userId;
+        allow list, create, update, delete: if false;
       }
     }
 

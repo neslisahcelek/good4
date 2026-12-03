@@ -60,6 +60,12 @@ import good4.composeapp.generated.resources.profile_title_student
 import good4.composeapp.generated.resources.profile_university_label
 import good4.composeapp.generated.resources.unknown_initial
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Badge
+import good4.composeapp.generated.resources.my_events_title
+import good4.composeapp.generated.resources.my_events_entry_sub
+import good4.composeapp.generated.resources.staff_code_entry
+import good4.composeapp.generated.resources.staff_code_entry_sub
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -69,7 +75,9 @@ fun StudentProfileScreen(
     viewModel: StudentProfileViewModel = koinViewModel(),
     onBackClick: () -> Unit,
     onLogout: () -> Unit,
-    onOpenAccountSettings: () -> Unit
+    onOpenAccountSettings: () -> Unit,
+    onOpenMyEvents: () -> Unit = {},
+    onOpenStaffCode: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val user = state.user
@@ -292,6 +300,21 @@ fun StudentProfileScreen(
                 }
             }
 
+            if (!state.isCommunityManager) {
+                ProfileLinkCard(
+                    icon = Icons.Filled.Event,
+                    title = stringResource(Res.string.my_events_title),
+                    subtitle = stringResource(Res.string.my_events_entry_sub),
+                    onClick = onOpenMyEvents
+                )
+                ProfileLinkCard(
+                    icon = Icons.Filled.Badge,
+                    title = stringResource(Res.string.staff_code_entry),
+                    subtitle = stringResource(Res.string.staff_code_entry_sub),
+                    onClick = onOpenStaffCode
+                )
+            }
+
             OutlinedButton(
                 onClick = {
                     viewModel.logout()
@@ -316,6 +339,39 @@ fun StudentProfileScreen(
                 )
             }
             Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** A tappable row in the account settings card's style. */
+@Composable
+private fun ProfileLinkCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
+        border = BorderStroke(1.dp, BorderMuted.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(PistachioGreen.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(3.dp))
+                Text(text = subtitle, fontSize = 13.sp, color = TextSecondary)
+            }
+            Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary)
         }
     }
 }

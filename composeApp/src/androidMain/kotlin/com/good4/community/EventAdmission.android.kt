@@ -103,21 +103,32 @@ actual suspend fun recordEventAdmission(communityId: String, eventId: String, us
 }
 
 @Composable
-actual fun EventScannerButton(enabled: Boolean, onScanned: (String) -> Unit, onError: (String) -> Unit, modifier: Modifier) {
+actual fun rememberEventScanLauncher(onScanned: (String) -> Unit, onError: (String) -> Unit): EventScanLauncher {
     val context = LocalContext.current
     val scanError = stringResource(Res.string.community_qr_kod_okunamadi)
     val cameraError = stringResource(Res.string.community_kamera_acilamadi_google_play_hizmetlerini_ve_baglantini_kontrol_e)
-    val cameraOpening = stringResource(Res.string.community_kamera_aciliyor)
-    val scanLabel = stringResource(Res.string.community_qr_ile_giris_al)
+    val scanned by rememberUpdatedState(onScanned)
+    val failed by rememberUpdatedState(onError)
     var scanning by remember { mutableStateOf(false) }
-    Button(modifier = modifier, enabled = enabled && !scanning, onClick = {
+    return EventScanLauncher(scanning) {
+        if (scanning) return@EventScanLauncher
         scanning = true
         val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { barcode ->
                 scanning = false
-                barcode.rawValue?.let(onScanned) ?: onError(scanError)
+                barcode.rawValue?.let(scanned) ?: failed(scanError)
             }.addOnCanceledListener { scanning = false }
-            .addOnFailureListener { scanning = false; onError(cameraError) }
-    }) { Text(if (scanning) cameraOpening else scanLabel) }
+            .addOnFailureListener { scanning = false; failed(cameraError) }
+    }
+}
+
+@Composable
+actual fun EventScannerButton(enabled: Boolean, onScanned: (String) -> Unit, onError: (String) -> Unit, modifier: Modifier) {
+    val cameraOpening = stringResource(Res.string.community_kamera_aciliyor)
+    val scanLabel = stringResource(Res.string.community_qr_ile_giris_al)
+    val scanner = rememberEventScanLauncher(onScanned, onError)
+    Button(modifier = modifier, enabled = enabled && !scanner.scanning, onClick = scanner.launch) {
+        Text(if (scanner.scanning) cameraOpening else scanLabel)
+    }
 }

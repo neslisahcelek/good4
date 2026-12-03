@@ -74,9 +74,25 @@ data class CommunityState(
     val blockedCommunityIds: Set<String> = emptySet(),
     val reportSending: Boolean = false,
     val reportSentEntryId: String? = null,
-    val reportError: String? = null
+    val reportError: String? = null,
+    /** The door page's last answer: who was just let in, or why not. */
+    val gateResult: AdmissionResult? = null,
+    val gateError: String? = null,
+    val gateNotice: String? = null,
+    val staffMembers: List<GateMember> = emptyList(),
+    val staffLoading: Boolean = false,
+    val staffInviteCode: String? = null,
+    val announcementSending: Boolean = false,
+    val eventMessages: Map<String, List<EventAnnouncement>> = emptyMap(),
+    /** Student side: the place in line for each event the student waits on. */
+    val waitlistPositions: Map<String, Int> = emptyMap(),
+    val waitlistLoadingIds: Set<String> = emptySet(),
+    /** Ticket codes shown inline on the student's event page, keyed by event. */
+    val ticketTokens: Map<String, String> = emptyMap()
 ) {
     val canManage: Boolean get() = access.active && selected?.id in access.communityIds
+    /** Door helpers scan and admit; editing, notes and the team stay with managers. */
+    val canEditEvents: Boolean get() = canManage && selected?.id !in access.staffOnlyIds
     val filteredFeaturedEvents: List<CommunityFeaturedEvent> get() = filterFeaturedCommunityEvents(
         featuredEvents, selectedCategoryId, followedOnly, followedCommunityIds,
     )
@@ -302,14 +318,19 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 registrationLoadingIds = emptySet(),
                 cancellingRegistrationIds = emptySet(),
                 justRegisteredEntryId = null,
-                eventEditor = null
+                eventEditor = null,
+                gateResult = null, gateError = null, gateNotice = null,
+                staffMembers = emptyList(), staffInviteCode = null,
+                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap()
             )
         }
         loadingJob = viewModelScope.launch {
             try {
                 val access = repository.access()
                 val manager = access.active && community.id in access.communityIds
-                val page = repository.entryPage(community.id, manager)
+                // Door helpers only see published events; the rules refuse them drafts, so a query that
+                // could return a draft would fail as a whole.
+                val page = repository.entryPage(community.id, manager && community.id !in access.staffOnlyIds)
                 // An unavailable coupon query must not hide successfully loaded events.
                 val coupons = try {
                     repository.couponEntries(community.id)
@@ -363,7 +384,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         mutable.update { it.copy(loading = true) }
         loadingJob = viewModelScope.launch {
             try {
-                val page = repository.entryPage(community.id, snapshot.canManage, cursor)
+                val page = repository.entryPage(community.id, snapshot.canEditEvents, cursor)
                 val registered = if (snapshot.canManage) emptySet() else page.first.filter { repository.isRegistered(community.id, it.id) }.mapTo(mutableSetOf()) { it.id }
                 if (generation != loadingGeneration || uid != repository.currentUserId) return@launch
                 mutable.update { it.copy(entries = (it.entries + page.first).distinctBy { entry -> entry.id }, entriesCursor = page.second, registeredEventIds = it.registeredEventIds + registered, loading = false) }
@@ -402,7 +423,10 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 registrationLoadingIds = emptySet(),
                 cancellingRegistrationIds = emptySet(),
                 justRegisteredEntryId = null,
-                eventEditor = null
+                eventEditor = null,
+                gateResult = null, gateError = null, gateNotice = null,
+                staffMembers = emptyList(), staffInviteCode = null,
+                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap()
             )
         }
     }
@@ -479,7 +503,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         val community = snapshot.selected ?: return
         if (!snapshot.canManage || snapshot.admissionBusy) return
         viewModelScope.launch {
-            mutable.update { it.copy(admissionBusy = true, admissionMessage = null, error = null) }
+            mutable.update { it.copy(admissionBusy = true, admissionMessage = null, error = null, gateResult = null, gateError = null, gateNotice = null) }
             try {
                 val token = scanned?.let { parseEventTicket(it, community.id, entry.id) }
                 val registrations = repository.registrations(community.id, entry.id)
@@ -487,20 +511,200 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     else registrations.firstOrNull { it.userId == userId }
                 check(student != null) { "Öğrencinin kaydı bulunamadı veya bilet iptal edilmiş." }
                 val changed = admission.record(community.id, entry.id, student.userId, token, undo)
-                mutable.update { it.copy(admissionMessage = when {
-                    undo -> "${student.displayName}: giriş işareti geri alındı."
-                    changed -> "${student.displayName}: giriş onaylandı."
-                    else -> "${student.displayName}: bu öğrencinin girişi zaten yapılmış."
-                }) }
+                val outcome = when {
+                    undo -> AdmissionOutcome.UNDONE
+                    changed -> AdmissionOutcome.ADMITTED
+                    else -> AdmissionOutcome.ALREADY_IN
+                }
+                mutable.update { it.copy(
+                    gateResult = AdmissionResult(student.userId, student.displayName, outcome),
+                    admissionMessage = when (outcome) {
+                        AdmissionOutcome.UNDONE -> "${student.displayName}: giriş işareti geri alındı."
+                        AdmissionOutcome.ADMITTED -> "${student.displayName}: giriş onaylandı."
+                        AdmissionOutcome.ALREADY_IN -> "${student.displayName}: bu öğrencinin girişi zaten yapılmış."
+                    }
+                ) }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 val detail = e.message.orEmpty()
-                reportError(when {
+                val message = when {
+                    detail in communityServerMessages -> communityErrorMessage(e)
                     "Bu bilet" in detail || "Bu bir Good4" in detail || "Bilet geçersiz" in detail || "Öğrencinin" in detail || "giriş almıyor" in detail -> detail.take(200)
                     else -> "Giriş onayı alınamadı. Bağlantınızı ve yönetim yetkinizi kontrol edip tekrar deneyin."
-                })
+                }
+                mutable.update { it.copy(error = message, gateError = message) }
             }
             finally { mutable.update { it.copy(admissionBusy = false) } }
+        }
+    }
+
+    // ---------------------------------------------------------------- Door page
+
+    fun clearGate() { mutable.update { it.copy(gateResult = null, gateError = null, gateNotice = null, error = null) } }
+    fun reportGateError(message: String) { mutable.update { it.copy(gateError = message, gateResult = null, gateNotice = null) } }
+
+    /** Lets a registered guest in without a ticket scan, recording why. */
+    fun admitManually(entry: CommunityEntry, guest: CommunityEventRegistrationDto, reason: String) = gateAction {
+        val changed = repository.admitManually(entry.id, guest.ticketToken, reason)
+        mutable.update { it.copy(gateResult = AdmissionResult(guest.userId, guest.displayName,
+            if (changed) AdmissionOutcome.ADMITTED else AdmissionOutcome.ALREADY_IN)) }
+    }
+
+    /** Takes back the entry shown in the door page's answer card. */
+    fun undoLastAdmission(entry: CommunityEntry) {
+        val last = mutable.value.gateResult ?: return
+        val guest = mutable.value.registrationsByEntry[entry.id].orEmpty().firstOrNull { it.userId == last.userId } ?: return
+        gateAction {
+            repository.undoAdmission(entry.id, guest.ticketToken)
+            mutable.update { it.copy(gateResult = AdmissionResult(guest.userId, guest.displayName, AdmissionOutcome.UNDONE)) }
+        }
+    }
+
+    private fun gateAction(action: suspend () -> Unit) {
+        val snapshot = mutable.value
+        if (!snapshot.canManage || snapshot.admissionBusy) return
+        val generation = selectionGeneration
+        viewModelScope.launch {
+            mutable.update { it.copy(admissionBusy = true, gateResult = null, gateError = null, gateNotice = null) }
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = communityErrorMessage(e)
+                if (generation == selectionGeneration) mutable.update { it.copy(gateError = message) }
+            }
+            finally { mutable.update { it.copy(admissionBusy = false) } }
+        }
+    }
+
+    fun loadEventMessages(eventId: String) {
+        val generation = selectionGeneration
+        viewModelScope.launch {
+            try {
+                val messages = repository.eventMessages(eventId)
+                if (generation == selectionGeneration) mutable.update { it.copy(eventMessages = it.eventMessages + (eventId to messages)) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Notes are secondary; the page keeps what it had. */ }
+        }
+    }
+
+    private var announcementRequestId: String? = null
+
+    /** A fresh id per note; a retry after a lost answer reuses it so students get the note once. */
+    fun startAnnouncement() { announcementRequestId = newEventTicketToken() }
+
+    fun sendAnnouncement(entry: CommunityEntry, body: String, onSent: () -> Unit) {
+        val community = mutable.value.selected ?: return
+        if (!mutable.value.canEditEvents || mutable.value.announcementSending || body.isBlank()) return
+        val requestId = announcementRequestId ?: newEventTicketToken().also { announcementRequestId = it }
+        viewModelScope.launch {
+            mutable.update { it.copy(announcementSending = true, gateError = null, gateNotice = null) }
+            try {
+                repository.sendEventMessage(community.id, entry.id, body.trim(), requestId)
+                announcementRequestId = null
+                mutable.update { it.copy(announcementSending = false, gateNotice = getString(Res.string.event_announce_sent)) }
+                onSent()
+                loadEventMessages(entry.id)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = communityErrorMessage(e)
+                mutable.update { it.copy(announcementSending = false, gateError = message) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Door team
+
+    fun loadStaff() {
+        val community = mutable.value.selected ?: return
+        if (!mutable.value.canEditEvents) return
+        viewModelScope.launch {
+            mutable.update { it.copy(staffLoading = true, staffInviteCode = null) }
+            try {
+                val members = repository.staff(community.id)
+                if (mutable.value.selected?.id == community.id) mutable.update { it.copy(staffMembers = members) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { val message = communityErrorMessage(e); mutable.update { it.copy(gateError = message) } }
+            finally { mutable.update { it.copy(staffLoading = false) } }
+        }
+    }
+
+    fun createStaffInvite() {
+        val community = mutable.value.selected ?: return
+        if (!mutable.value.canEditEvents || mutable.value.staffLoading) return
+        viewModelScope.launch {
+            mutable.update { it.copy(staffLoading = true, gateError = null) }
+            try {
+                val code = repository.createStaffInvite(community.id)
+                if (mutable.value.selected?.id == community.id) mutable.update { it.copy(staffInviteCode = code) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { val message = communityErrorMessage(e); mutable.update { it.copy(gateError = message) } }
+            finally { mutable.update { it.copy(staffLoading = false) } }
+        }
+    }
+
+    fun removeStaff(member: GateMember) {
+        val community = mutable.value.selected ?: return
+        if (!mutable.value.canEditEvents || mutable.value.staffLoading || member.isManager) return
+        viewModelScope.launch {
+            mutable.update { it.copy(staffLoading = true, gateError = null) }
+            try {
+                repository.removeStaff(community.id, member.userId)
+                val notice = getString(Res.string.event_staff_removed, member.name)
+                mutable.update { it.copy(staffMembers = it.staffMembers - member, gateNotice = notice) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { val message = communityErrorMessage(e); mutable.update { it.copy(gateError = message) } }
+            finally { mutable.update { it.copy(staffLoading = false) } }
+        }
+    }
+
+    fun showGateNotice(message: String) { mutable.update { it.copy(gateNotice = message, gateError = null) } }
+
+    // ---------------------------------------------------------------- Student: waitlist and my events
+
+    fun refreshWaitlist(entry: CommunityEntry) {
+        if (AppEnvironment.firebaseBackend != FirebaseBackend.V2 || mutable.value.canManage) return
+        val generation = selectionGeneration
+        viewModelScope.launch {
+            try {
+                val position = repository.waitlistPosition(entry.id)
+                if (generation == selectionGeneration) mutable.update { it.withWaitlist(entry.id, position) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* The page falls back to "full"; joining again reports any real problem. */ }
+        }
+    }
+
+    fun setWaitlist(entry: CommunityEntry, waiting: Boolean) {
+        if (entry.id in mutable.value.waitlistLoadingIds) return
+        val generation = selectionGeneration
+        mutable.update { it.copy(waitlistLoadingIds = it.waitlistLoadingIds + entry.id, error = null) }
+        viewModelScope.launch {
+            try {
+                val position = repository.setWaitlist(entry.id, waiting)
+                if (generation == selectionGeneration) mutable.update { it.withWaitlist(entry.id, position) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = communityErrorMessage(e)
+                if (generation == selectionGeneration) mutable.update { it.copy(error = message) }
+                // "Seats opened" means the page is stale: refresh it so the register button shows.
+                if (e.message == "EVENT_HAS_SEATS") mutable.value.selected?.let { select(it, entry.id) }
+            } finally { mutable.update { it.copy(waitlistLoadingIds = it.waitlistLoadingIds - entry.id) } }
+        }
+    }
+
+    private fun CommunityState.withWaitlist(eventId: String, position: Int?) =
+        copy(waitlistPositions = if (position == null) waitlistPositions - eventId else waitlistPositions + (eventId to position))
+
+    /** Loads the student's ticket code for the inline QR, without opening the ticket dialog. */
+    fun loadTicketToken(entry: CommunityEntry) {
+        val community = mutable.value.selected ?: return
+        if (entry.id !in mutable.value.registeredEventIds || entry.id in mutable.value.ticketTokens) return
+        val generation = selectionGeneration
+        viewModelScope.launch {
+            try {
+                val ticket = repository.ticket(community.id, entry)
+                if (generation == selectionGeneration) mutable.update { it.copy(ticketTokens = it.ticketTokens + (entry.id to ticket.ticketToken)) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* The "show ticket" button still loads it and reports a failure. */ }
         }
     }
 
@@ -607,7 +811,10 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 }
                 if (next) {
                     if (!studentV2) showTicket(entry)
-                } else closeTicket()
+                } else {
+                    closeTicket()
+                    mutable.update { it.copy(ticketTokens = it.ticketTokens - entry.id) }
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 analytics.result(tracking, InteractionStatus.ERROR)
@@ -728,14 +935,17 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         }
     }
 
-    private suspend fun communityErrorMessage(error: Exception): String {
-        val detail = error.message.orEmpty().trim()
-        val resource = communityServerMessages[detail] ?: when {
-            "unauthorized" in detail.lowercase() || "permission denied" in detail.lowercase() -> Res.string.community_image_permission_error
-            else -> Res.string.community_operation_error
-        }
-        return getString(resource)
+    private suspend fun communityErrorMessage(error: Exception): String = communityErrorText(error)
+}
+
+/** Turns a community callable's error code into the Turkish message shown to the user. */
+internal suspend fun communityErrorText(error: Exception): String {
+    val detail = error.message.orEmpty().trim()
+    val resource = communityServerMessages[detail] ?: when {
+        "unauthorized" in detail.lowercase() || "permission denied" in detail.lowercase() -> Res.string.community_image_permission_error
+        else -> Res.string.community_operation_error
     }
+    return getString(resource)
 }
 
 /** Turkish copy for the error codes the community callables return. */
@@ -766,4 +976,21 @@ internal val communityServerMessages = mapOf(
     "ROLE_NOT_ALLOWED" to Res.string.community_error_role_not_allowed,
     "COMMUNITY_MEMBERSHIP_REQUIRED" to Res.string.community_error_community_membership_required,
     "COMMUNITY_NOT_ACTIVE" to Res.string.community_error_community_not_active,
+    "CHECKIN_NOT_OPEN" to Res.string.event_error_checkin_not_open,
+    "CHECKIN_CLOSED" to Res.string.event_error_checkin_closed,
+    "SELF_CHECKIN_NOT_ALLOWED" to Res.string.event_error_self_checkin,
+    "CHECKIN_UNDO_EXPIRED" to Res.string.event_error_undo_expired,
+    "REGISTRATION_NOT_FOUND" to Res.string.event_error_registration_not_found,
+    "TICKET_REQUIRED" to Res.string.event_error_registration_not_found,
+    "EVENT_NOT_OPEN" to Res.string.event_error_event_not_open,
+    "EVENT_ENDED" to Res.string.event_error_event_ended,
+    "EVENT_HAS_SEATS" to Res.string.event_error_has_seats,
+    "ALREADY_REGISTERED" to Res.string.event_error_already_registered,
+    "WAITLIST_FULL" to Res.string.event_error_waitlist_full,
+    "EVENT_MESSAGE_LIMIT" to Res.string.event_error_message_limit,
+    "RATE_LIMIT_EXCEEDED" to Res.string.event_error_rate_limited,
+    "STAFF_INVITE_INVALID" to Res.string.staff_error_invite_invalid,
+    "ALREADY_MEMBER" to Res.string.staff_error_already_member,
+    "STAFF_LIMIT_REACHED" to Res.string.staff_error_limit,
+    "STAFF_NOT_FOUND" to Res.string.staff_error_not_found,
 )

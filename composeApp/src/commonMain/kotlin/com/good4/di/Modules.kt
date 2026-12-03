@@ -60,6 +60,8 @@ val commonModule = module {
     viewModel { com.good4.student.home.HomeLayoutViewModel(get(), get()) }
     single { com.good4.community.CommunityRepository(get(), get(), get()) }
     viewModel { com.good4.community.CommunityViewModel(get(), analytics = get()) }
+    viewModel { com.good4.community.MyEventsViewModel(get()) }
+    viewModel { com.good4.community.StaffCodeViewModel(get()) }
     single<FirestoreRepository> { FirestoreRepositoryImpl() }
 
     single { AppConfigRepository(get<FirestoreRepository>()) }

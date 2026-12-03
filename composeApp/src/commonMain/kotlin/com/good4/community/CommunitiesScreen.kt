@@ -1,5 +1,7 @@
 package com.good4.community
 
+import androidx.compose.ui.platform.LocalUriHandler
+import config.ReleaseFeatures
 import com.good4.core.presentation.components.Good4LoadingState
 
 import com.good4.analytics.*
@@ -87,6 +89,7 @@ fun CommunitiesScreen(
     initialShowTicket: Boolean = false
 ) {
     val analytics: AnalyticsInteractionViewModel = koinViewModel()
+    val uriHandler = LocalUriHandler.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -191,15 +194,10 @@ fun CommunitiesScreen(
         onDispose { viewModel.setStudentEventVisible(null) }
     }
     if (studentDetail != null && community != null) {
-        CommunityBackHandler { detail = null }
-        CommunityStudentEventPage(
-            community = community, entry = studentDetail, state = state, now = now,
+        StudentEventScreen(
+            community = community, entry = studentDetail, state = state, now = now, viewModel = viewModel,
             onBack = { detail = null },
-            onToggleRegistration = { viewModel.toggleRegistration(studentDetail) },
-            onShowTicket = { viewModel.showTicket(studentDetail) },
             onReport = { viewModel.clearReportStatus(); reportTarget = studentDetail },
-            onDismissError = viewModel::clearError,
-            onDismissRegistrationFeedback = viewModel::clearRegistrationFeedback
         )
     } else {
         Good4NestedScaffold(
@@ -387,6 +385,13 @@ fun CommunitiesScreen(
                                     )
                                 }
                             }
+                        }
+                        if (!followingPending && !state.loading) item(key = "community-apply") {
+                            CommunityApplyCard(
+                                pending = false,
+                                onApply = { uriHandler.openUri(ReleaseFeatures.COMMUNITY_APPLY_URL) },
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
                         }
                         if (state.blockedCommunityIds.isNotEmpty()) item(key = "community-unblock") {
                             TextButton(onClick = viewModel::unblockAllCommunities, modifier = Modifier.fillMaxWidth()) {

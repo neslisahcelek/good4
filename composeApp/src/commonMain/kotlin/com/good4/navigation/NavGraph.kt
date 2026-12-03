@@ -521,8 +521,24 @@ fun Good4NavGraph(
                 onLogout = { navController.navigateToLogin() },
                 onOpenAccountSettings = {
                     navController.navigate(Route.StudentAccountSettings())
-                }
+                },
+                onOpenMyEvents = { navController.navigate(Route.MyEvents) { launchSingleTop = true } },
+                onOpenStaffCode = { navController.navigate(Route.StaffCode) { launchSingleTop = true } }
             )
+        }
+
+        composable<Route.MyEvents> {
+            com.good4.community.MyEventsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenEvent = { communityId, eventId, showTicket ->
+                    navController.navigate(Route.NotificationEvent(communityId, eventId, showTicket))
+                },
+                onBrowse = { navController.popBackStack() }
+            )
+        }
+
+        composable<Route.StaffCode> {
+            com.good4.community.StaffCodeScreen(onBack = { navController.popBackStack() })
         }
 
         composable<Route.StudentAccountSettings> { backStackEntry ->

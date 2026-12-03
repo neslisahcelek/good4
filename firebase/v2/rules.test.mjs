@@ -356,6 +356,83 @@ test('clients cannot create event registrations or check-ins directly', async ()
   }));
 });
 
+test('event messages follow the event, waitlist spots are private and nothing is client-written', async () => {
+  await seed('users/student-1', { role: 'student', status: 'active' });
+  await seed('users/manager-1', { role: 'communityManager', status: 'active' });
+  await seed('organizations/community-1/members/manager-1', { role: 'manager', status: 'active' });
+  await seed('events/event-1', { organizationId: 'community-1', status: 'published' });
+  await seed('events/event-2', { organizationId: 'community-1', status: 'draft' });
+  await seed('events/event-1/messages/m1', { body: 'Salon değişti.' });
+  await seed('events/event-2/messages/m1', { body: 'Taslak notu' });
+  await seed('events/event-1/waitlist/student-1', { userId: 'student-1' });
+  await seed('events/event-1/waitlist/student-2', { userId: 'student-2' });
+
+  const student = testEnv.authenticatedContext('student-1').firestore();
+  await assertSucceeds(getDocs(collection(student, 'events/event-1/messages')));
+  await assertFails(getDoc(doc(student, 'events/event-2/messages/m1')));
+  await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'events/event-1/messages/m1')));
+  await assertFails(setDoc(doc(student, 'events/event-1/messages/m2'), { body: 'spam' }));
+  await assertSucceeds(getDoc(doc(student, 'events/event-1/waitlist/student-1')));
+  await assertFails(getDoc(doc(student, 'events/event-1/waitlist/student-2')));
+  await assertFails(getDocs(collection(student, 'events/event-1/waitlist')));
+  await assertFails(setDoc(doc(student, 'events/event-1/waitlist/student-1'), { userId: 'student-1' }));
+
+  const manager = testEnv.authenticatedContext('manager-1').firestore();
+  await assertSucceeds(getDoc(doc(manager, 'events/event-2/messages/m1')));
+  await assertFails(setDoc(doc(manager, 'events/event-1/messages/m3'), { body: 'direct' }));
+});
+
+test('staff invites are never readable by clients', async () => {
+  await seed('users/manager-1', { role: 'communityManager', status: 'active' });
+  await seed('staffInvites/abc', { organizationId: 'community-1', status: 'open' });
+  const db = testEnv.authenticatedContext('manager-1').firestore();
+  await assertFails(getDoc(doc(db, 'staffInvites/abc')));
+});
+
+test('an invited door helper reads only the published event\'s door lists, never the community\'s private data', async () => {
+  await seed('users/helper-1', { role: 'student', status: 'active', staffOrganizationIds: ['community-1'] });
+  await seed('users/staff-1', { role: 'communityStaff', status: 'active' });
+  await seed('users/student-2', { role: 'student', status: 'active' });
+  await seed('organizations/community-1', { type: 'community', status: 'active' });
+  await seed('organizations/community-1/members/helper-1', { userId: 'helper-1', role: 'staff', status: 'active', via: 'invite' });
+  await seed('organizations/community-1/members/staff-1', { userId: 'staff-1', role: 'staff', status: 'active' });
+  await seed('organizations/community-1/followers/student-2', { userId: 'student-2', followedAt: 1 });
+  await seed('events/live', { organizationId: 'community-1', status: 'published' });
+  await seed('events/draft', { organizationId: 'community-1', status: 'draft' });
+  await seed('events/live/registrations/reg-1', { userId: 'student-2', status: 'registered', displayName: 'Ayşe' });
+  await seed('events/live/checkins/reg-1', { userId: 'student-2', checkedInBy: 'helper-1' });
+  await seed('events/draft/registrations/reg-2', { userId: 'student-2', status: 'registered' });
+  await seed('events/draft/messages/m-1', { body: 'taslak not', organizationId: 'community-1', eventId: 'draft' });
+  await seed('campaigns/private', { organizationId: 'community-1', status: 'draft' });
+  await seed('redemptions/r-1', { organizationId: 'community-1', studentId: 'student-2' });
+
+  const helper = testEnv.authenticatedContext('helper-1').firestore();
+  // What the door needs.
+  await assertSucceeds(getDocs(collection(helper, 'events/live/registrations')));
+  await assertSucceeds(getDoc(doc(helper, 'events/live/checkins/reg-1')));
+  await assertSucceeds(getDocs(query(collection(helper, 'events'), where('organizationId', '==', 'community-1'), where('status', '==', 'published'))));
+  // Nothing else of the community.
+  await assertFails(getDoc(doc(helper, 'events/draft')));
+  await assertFails(getDocs(query(collection(helper, 'events'), where('organizationId', '==', 'community-1'))));
+  await assertFails(getDocs(collection(helper, 'events/draft/registrations')));
+  await assertFails(getDoc(doc(helper, 'events/draft/messages/m-1')));
+  await assertFails(getDocs(collection(helper, 'organizations/community-1/followers')));
+  await assertFails(getDoc(doc(helper, 'organizations/community-1/followers/student-2')));
+  await assertFails(getDoc(doc(helper, 'campaigns/private')));
+  await assertFails(getDoc(doc(helper, 'redemptions/r-1')));
+  await assertFails(getDocs(collection(helper, 'organizations/community-1/members')));
+
+  // The community's own staff account keeps its team view.
+  const staff = testEnv.authenticatedContext('staff-1').firestore();
+  await assertSucceeds(getDoc(doc(staff, 'events/draft')));
+  await assertSucceeds(getDocs(collection(staff, 'events/draft/registrations')));
+  await assertSucceeds(getDocs(collection(staff, 'organizations/community-1/followers')));
+
+  // A removed helper loses the door lists too.
+  await seed('organizations/community-1/members/helper-1', { userId: 'helper-1', role: 'staff', status: 'removed', via: 'invite' });
+  await assertFails(getDocs(collection(helper, 'events/live/registrations')));
+});
+
 test('test harness is active', () => {
   assert.ok(testEnv);
 });

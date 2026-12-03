@@ -32,6 +32,8 @@ export interface CommunityPortalEntry {
   registrationCount: number;
   attendanceCount: number;
   participants: Array<{ userId: string; displayName: string; registeredAt: string | null; checkedIn: boolean }>;
+  imageUrl?: string;
+  waitlistCount?: number;
 }
 
 export interface CommunityPortalDashboard {
@@ -136,6 +138,7 @@ export async function getCommunityPortalDashboardService(
       status: entry.get("status") === "cancelled" ? "cancelled" : entry.get("status") === "draft" ? "draft" : "published",
       registrationCount: integer(entry.get("registrationCount")),
       attendanceCount: integer(entry.get("attendanceCount")), participants: [],
+      imageUrl: String(entry.get("imageUrl") ?? ""), waitlistCount: integer(entry.get("waitlistCount")),
     };
   });
   const couponEntries: CommunityPortalEntry[] = (legacyEntriesSnapshot?.docs ?? []).map((entry) => {
@@ -246,17 +249,29 @@ export async function cancelCommunityPortalEntryService(
   return { status: "cancelled" };
 }
 
+export const PARTICIPANT_EXPORT_PAGE = 500;
+
 export async function getCommunityEventParticipantsService(database: Firestore, actorUid: string, input: Record<string, unknown>) {
   const context = await getCommunityContextService(database, actorUid);
   const eventId = safeId(input.eventId, "eventId");
   const event = await database.doc(`events/${eventId}`).get();
   if (event.get("organizationId") !== context.organizationId) throw new HttpsError("permission-denied", "EVENT_ACCESS_DENIED");
-  let query = event.ref.collection("registrations").orderBy(FieldPath.documentId()).limit(50);
+  // The screen pages by 50; an export may ask for bigger pages so a large event fits in a few calls.
+  const pageSize = input.pageSize === undefined ? 50 : Number(input.pageSize);
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > PARTICIPANT_EXPORT_PAGE) throw new HttpsError("invalid-argument", "PAGE_SIZE_INVALID");
+  let query = event.ref.collection("registrations").orderBy(FieldPath.documentId()).limit(pageSize);
   if (input.cursor) query = query.startAfter(safeId(input.cursor, "cursor"));
   const registrations = await query.get();
   const checkins = registrations.empty ? [] : await database.getAll(...registrations.docs.map((item) => event.ref.collection("checkins").doc(item.id)));
-  const arrived = new Set(checkins.filter((item) => item.exists).map((item) => item.id));
-  return { participants: registrations.docs.map((item) => ({ id: item.id, userId: String(item.get("userId") ?? ""),
-    displayName: String(item.get("displayName") ?? "Good4 öğrencisi"), registeredAt: instant(item.get("registeredAt")), checkedIn: arrived.has(item.id) })),
-    nextCursor: registrations.size === 50 ? registrations.docs.at(-1)!.id : null };
+  const arrivals = new Map(checkins.filter((item) => item.exists).map((item) => [item.id, item]));
+  return { participants: registrations.docs.map((item) => {
+    const checkin = arrivals.get(item.id);
+    return { id: item.id, userId: String(item.get("userId") ?? ""),
+      displayName: String(item.get("displayName") ?? "Good4 öğrencisi"), registeredAt: instant(item.get("registeredAt")), checkedIn: Boolean(checkin),
+      checkedInAt: checkin ? instant(checkin.get("checkedInAt")) : null,
+      method: checkin ? (checkin.get("method") === "manual" ? "manual" : "qr") : null,
+      reason: checkin?.get("method") === "manual" ? String(checkin.get("reason") ?? "") : null,
+      checkedInByMe: checkin?.get("checkedInBy") === actorUid };
+  }),
+    nextCursor: registrations.size === pageSize ? registrations.docs.at(-1)!.id : null };
 }

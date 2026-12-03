@@ -77,6 +77,22 @@ async function removeFollower(database: Firestore, followerRef: DocumentReferenc
   });
 }
 
+async function removeWaitlistEntry(database: Firestore, waitlistRef: DocumentReference, uid: string) {
+  const eventRef = waitlistRef.parent.parent;
+  await database.runTransaction(async (transaction) => {
+    const entry = await transaction.get(waitlistRef);
+    if (!entry.exists || entry.get("userId") !== uid) return;
+    const event = eventRef ? await transaction.get(eventRef) : null;
+    transaction.delete(waitlistRef);
+    if (event?.exists) {
+      transaction.update(eventRef!, {
+        waitlistCount: Math.max(0, Number(event.get("waitlistCount") ?? 0) - 1),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+  });
+}
+
 async function removeRegistration(database: Firestore, registrationRef: DocumentReference, uid: string) {
   const eventRef = registrationRef.parent.parent;
   if (!eventRef) {
@@ -304,6 +320,13 @@ export async function eraseAccountData(
     for (const checkin of page.docs) await removeOrphanCheckin(database, checkin.ref, uid);
   }
 
+  const waitlist = database.collectionGroup("waitlist").where("userId", "==", uid);
+  while (true) {
+    const page = await waitlist.limit(DELETE_PAGE_SIZE).get();
+    if (page.empty) break;
+    for (const entry of page.docs) await removeWaitlistEntry(database, entry.ref, uid);
+  }
+
   const followers = database.collectionGroup("followers").where("userId", "==", uid);
   while (true) {
     const page = await followers.limit(DELETE_PAGE_SIZE).get();
@@ -340,6 +363,8 @@ export async function eraseAccountData(
   await replaceMatchingField(database, database.collectionGroup("checkins").where("checkedInBy", "==", uid), "checkedInBy");
   await replaceMatchingField(database, database.collectionGroup("attendance").where("checkedInBy", "==", uid), "checkedInBy");
   await replaceMatchingField(database, database.collection("businesses").where("ownerId", "==", uid), "ownerId");
+  await replaceMatchingField(database, database.collection("staffInvites").where("createdBy", "==", uid), "createdBy");
+  await replaceMatchingField(database, database.collection("staffInvites").where("usedBy", "==", uid), "usedBy");
   await scrubLegacyCodes(database, uid);
   await scrubSupporterOrders(database, uid);
   await replaceMatchingField(database, database.collection("legacyTestRedemptions").where("legacyStudentId", "==", uid), "legacyStudentId");

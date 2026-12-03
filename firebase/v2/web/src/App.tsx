@@ -22,6 +22,21 @@ import { SocialActivitiesAdmin } from "./components/SocialActivitiesAdmin";
 import { socialText } from "./socialStrings";
 import { EVENT_CATEGORIES } from "../../functions/src/eventCategories";
 import { parseKykMenuText, type KykMenuDay } from "../../functions/src/kykMenuParser";
+import "./gate.css";
+import {
+  AnnouncementDialog,
+  EventDetail,
+  EventDirectory,
+  EventRow,
+  GateConfirm,
+  ManualAdmitDialog,
+  TeamPage,
+  eventInTab,
+  eventPhase,
+  type EventsTab,
+  type GateParticipant,
+} from "./components/CommunityEvents";
+import { useCommunityTeam, useEventGate } from "./components/useEventGate";
 
 const eventCategoryLabel = (id?: string) => EVENT_CATEGORIES.find((category) => category.id === id)?.label ?? "Kategori belirtilmemiş";
 import {
@@ -131,7 +146,11 @@ type CommunityEntry = {
   discountValue: number;
   capacity: number;
   totalLimit: number;
-  status: "published" | "pending" | "cancelled" | "rejected" | "ended";
+  status: "published" | "draft" | "pending" | "cancelled" | "rejected" | "ended";
+  endDate?: string;
+  endTime?: string;
+  imageUrl?: string;
+  waitlistCount?: number;
   startsOn?: string;
   freeItem?: string;
   dailyLimit?: number | null;
@@ -139,12 +158,7 @@ type CommunityEntry = {
   rejectionReason?: string;
   registrationCount: number;
   attendanceCount: number;
-  participants: Array<{
-    userId: string;
-    displayName: string;
-    registeredAt: string | null;
-    checkedIn: boolean;
-  }>;
+  participants: GateParticipant[];
 };
 type CommunityDashboardData = {
   community: { name: string; university: string; description: string; logoUrl: string; coverUrl: string };
@@ -155,8 +169,6 @@ type CommunityDashboardData = {
   businessesNextCursor?: string | null;
 };
 type EventView = "list" | "form" | "detail";
-type EventDetailTab = "overview" | "participants";
-type EventStatusFilter = "all" | CommunityEntry["status"];
 
 type AdminBusiness = { id: string; name: string; legacyTestBusinessId: string };
 type AdminCommunity = { id: string; name: string; university: string; legacyTestCommunityId: string };
@@ -399,7 +411,6 @@ const reviewBusinessApplication = httpsCallable<
   { status: "approved" | "rejected"; organizationId?: string }
 >(functions, "reviewBusinessApplication");
 const getCommunityPortalDashboard = httpsCallable<Record<string, unknown>, CommunityDashboardData>(functions, "getCommunityPortalDashboard");
-const getCommunityEventParticipants = httpsCallable<{ eventId: string; cursor?: string }, { participants: CommunityEntry["participants"]; nextCursor: string | null }>(functions, "getCommunityEventParticipants");
 const saveCommunityPortalEntry = httpsCallable<{
   entryId?: string;
   kind: "event" | "coupon";
@@ -407,6 +418,9 @@ const saveCommunityPortalEntry = httpsCallable<{
   description: string;
   date: string;
   time?: string;
+  endDate?: string;
+  endTime?: string;
+  status?: "published" | "draft";
   location?: string;
   capacity?: number;
   categoryId?: string;
@@ -414,7 +428,7 @@ const saveCommunityPortalEntry = httpsCallable<{
   discountType?: "percentage" | "fixed" | "freeItem";
   discountValue?: number;
   totalLimit?: number;
-}, { entryId: string; status: "published" | "pending" }>(functions, "saveCommunityPortalEntry");
+}, { entryId: string; status: "published" | "draft" | "pending" }>(functions, "saveCommunityPortalEntry");
 const cancelCommunityPortalEntry = httpsCallable<{ entryId: string }, { status: "cancelled" }>(functions, "cancelCommunityPortalEntry");
 
 const feedbackByOutcome: Record<RedeemOutcome, Feedback> = {
@@ -1146,6 +1160,7 @@ function CommunityPanel({
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [location, setLocation] = useState("");
   const [capacity, setCapacity] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -1159,46 +1174,45 @@ function CommunityPanel({
   const [dailyLimit, setDailyLimit] = useState("");
   const [freeItem, setFreeItem] = useState("");
   const [eventView, setEventView] = useState<EventView>("list");
-  const [eventDetailTab, setEventDetailTab] = useState<EventDetailTab>("overview");
   const [selectedEventId, setSelectedEventId] = useState("");
   const [eventSearch, setEventSearch] = useState("");
-  const [eventStatus, setEventStatus] = useState<EventStatusFilter>("all");
+  const [eventTab, setEventTab] = useState<EventsTab>("upcoming");
   const [pendingCancellation, setPendingCancellation] = useState<CommunityEntry | null>(null);
+  // Drafts stay drafts until the manager explicitly publishes; publishing can't be undone.
+  const [editingStatus, setEditingStatus] = useState<"new" | "draft" | "published">("new");
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const isManager = context.membershipRole === "manager";
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+  useEffect(() => {
+    if (!error) return;
+    const id = window.setTimeout(() => setError(""), 9000);
+    return () => window.clearTimeout(id);
+  }, [error]);
 
   const dashboardRequest = useRef<{ key: string; promise: Promise<void> } | null>(null);
   const dashboardGeneration = useRef(0);
   const [businessesLoading, setBusinessesLoading] = useState(false);
-  const [participants, setParticipants] = useState<CommunityEntry["participants"]>([]);
-  const [participantCursor, setParticipantCursor] = useState<string | null>(null);
-  const [participantsLoading, setParticipantsLoading] = useState(false);
-  const activeParticipantEvent = useRef("");
-  const participantGeneration = useRef(0);
-  const participantRequest = useRef<string | null>(null);
-  async function loadParticipants(cursor?: string) {
-    const eventId = selectedEventId;
-    const requestKey = `${participantGeneration.current}:${eventId}:${cursor ?? ""}`;
-    if (participantRequest.current === requestKey) return;
-    participantRequest.current = requestKey;
-    const generation = participantGeneration.current;
-    setParticipantsLoading(true);
-    try {
-      const response = await getCommunityEventParticipants({ eventId, ...(cursor ? { cursor } : {}) });
-      if (activeParticipantEvent.current !== eventId || participantGeneration.current !== generation) return;
-      setParticipants((current) => cursor ? [...current, ...response.data.participants] : response.data.participants);
-      setParticipantCursor(response.data.nextCursor);
-    } catch (requestError) {
-      if (activeParticipantEvent.current === eventId && participantGeneration.current === generation) setError(functionErrorMessage(requestError));
-    }
-    finally { if (participantRequest.current === requestKey) { participantRequest.current = null; setParticipantsLoading(false); } }
-  }
-  useEffect(() => {
-    participantGeneration.current++;
-    participantRequest.current = null;
-    activeParticipantEvent.current = selectedEventId;
-    setParticipants([]); setParticipantCursor(null); setParticipantsLoading(false);
-    if (eventDetailTab === "participants" && eventView === "detail" && selectedEventId) void loadParticipants();
-    return () => { activeParticipantEvent.current = ""; };
-  }, [selectedEventId, eventDetailTab, eventView]);
+  const feedback = {
+    reportError: (requestError: unknown) => setError(functionErrorMessage(requestError)),
+    notify: setNotice,
+    clearFeedback: () => { setError(""); setNotice(""); },
+  };
+  const gate = useEventGate({
+    ...feedback,
+    organizationId: context.organizationId,
+    eventId: selectedEventId,
+    active: tab === "events" && eventView === "detail",
+    onAttendanceChange: (eventId, delta) => setData((current) => current ? {
+      ...current,
+      entries: current.entries.map((entry) => entry.kind === "event" && entry.id === eventId
+        ? { ...entry, attendanceCount: Math.max(0, entry.attendanceCount + delta) } : entry),
+    } : current),
+  });
+  const team = useCommunityTeam({ ...feedback, organizationId: context.organizationId, active: tab === "team" && isManager });
   async function refresh(showLoader = true, cursor?: string) {
     const section = tab === "coupons" ? "coupons" : "events";
     const key = `${section}:${cursor ?? ""}`;
@@ -1247,6 +1261,21 @@ function CommunityPanel({
     return () => { dashboardGeneration.current++; dashboardRequest.current = null; setBusinessesLoading(false); };
   }, [tab === "coupons"]);
 
+  // Event actions only change events; refetching coupons too would waste the coupon rate limit.
+  async function refreshEvents() {
+    const generation = dashboardGeneration.current;
+    try {
+      const dashboard = await getCommunityPortalDashboard({ section: "events" });
+      if (dashboardGeneration.current !== generation) return;
+      setData((current) => current ? {
+        ...dashboard.data,
+        businesses: current.businesses,
+        businessesNextCursor: current.businessesNextCursor,
+        entries: [...dashboard.data.entries, ...current.entries.filter((entry) => entry.kind === "coupon")],
+      } : current);
+    } catch (requestError) { if (dashboardGeneration.current === generation) setError(functionErrorMessage(requestError)); }
+  }
+
   async function loadMoreBusinesses() {
     const cursor = data?.businessesNextCursor;
     if (!cursor || businessesLoading) return;
@@ -1272,6 +1301,8 @@ function CommunityPanel({
     setDescription("");
     setDate("");
     setTime("");
+    setEndTime("");
+    setEditingStatus("new");
     setLocation("");
     setCapacity("");
     setCategoryId("");
@@ -1290,6 +1321,8 @@ function CommunityPanel({
     setDescription(entry.description);
     setDate(entry.date);
     setTime(entry.time);
+    setEndTime(entry.endTime ?? "");
+    setEditingStatus(entry.status === "draft" ? "draft" : "published");
     setLocation(entry.location);
     setCapacity(entry.capacity ? String(entry.capacity) : "");
     setCategoryId(entry.categoryId ?? "");
@@ -1303,15 +1336,75 @@ function CommunityPanel({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function saveEntry(event: FormEvent<HTMLFormElement>, kind: "event" | "coupon") {
-    event.preventDefault();
+  function duplicateEntry(entry: CommunityEntry) {
+    editEntry(entry);
+    // A copy is a brand-new draft: same details, new date.
+    setEditingId("");
+    setEditingStatus("new");
+    setDate("");
+    setTitle(entry.title);
+    setNotice("Etkinlik kopyalandı. Yeni tarihi seçip kaydet.");
+  }
+
+  function eventEndDate(): string | undefined {
+    if (!endTime || !date) return undefined;
+    if (endTime > time) return date;
+    const next = new Date(`${date}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString().slice(0, 10);
+  }
+
+  async function saveEvent(status: "published" | "draft") {
     if (saving) return;
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      if (kind === "coupon")
-        await saveCommunityCoupon({
+      const endDate = eventEndDate();
+      await saveCommunityPortalEntry({
+        ...(editingId ? { entryId: editingId } : {}),
+        kind: "event",
+        title: title.trim(),
+        description: description.trim(),
+        date,
+        time,
+        ...(endDate ? { endDate, endTime } : {}),
+        status,
+        location: location.trim(),
+        capacity: Number.parseInt(capacity || "0", 10),
+        categoryId,
+      });
+      setNotice(status === "draft"
+        ? "Taslak kaydedildi. Öğrenciler henüz göremez."
+        : editingStatus === "published" ? "Etkinlik güncellendi." : "Etkinlik yayınlandı; takipçilere bildirim gidiyor.");
+      setPublishConfirmOpen(false);
+      resetForm();
+      await refreshEvents();
+      setEventTab(status === "draft" ? "draft" : "upcoming");
+      setEventView("list");
+    } catch (requestError) {
+      setError(functionErrorMessage(requestError));
+      setPublishConfirmOpen(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function submitEventForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (editingStatus === "published") void saveEvent("published");
+    else setPublishConfirmOpen(true);
+  }
+
+  async function saveEntry(event: FormEvent<HTMLFormElement>, kind: "event" | "coupon") {
+    event.preventDefault();
+    if (kind === "event") return submitEventForm(event);
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await saveCommunityCoupon({
           ...(editingId ? { couponId: editingId } : {}),
           title: title.trim(),
           description: description.trim(),
@@ -1324,24 +1417,9 @@ function CommunityPanel({
           startsAt: new Date(`${couponStartsOn}T00:00:00+03:00`).toISOString(),
           endsAt: new Date(`${date}T23:59:59.999+03:00`).toISOString(),
         });
-      else
-        await saveCommunityPortalEntry({
-          ...(editingId ? { entryId: editingId } : {}),
-          kind,
-          title: title.trim(),
-          description: description.trim(),
-          date,
-          time,
-          location: location.trim(),
-          capacity: Number.parseInt(capacity || "0", 10),
-          categoryId,
-        });
-      setNotice(kind === "event"
-        ? `Etkinlik ${editingId ? "güncellendi" : "yayınlandı"}.`
-        : `Kupon ${editingId ? "güncellendi" : "oluşturuldu"}; Good4 onayına gönderildi.`);
+      setNotice(`Kupon ${editingId ? "güncellendi" : "oluşturuldu"}; Good4 onayına gönderildi.`);
       resetForm();
       await refresh(false);
-      if (kind === "event") setEventView("list");
     } catch (requestError) {
       setError(functionErrorMessage(requestError));
     } finally {
@@ -1356,9 +1434,9 @@ function CommunityPanel({
     try {
       if (entry.kind === "coupon") await endCommunityCoupon({ couponId: entry.id });
       else await cancelCommunityPortalEntry({ entryId: entry.id });
-      setNotice("İçerik yayından kaldırıldı.");
+      setNotice(entry.kind === "coupon" ? "Kupon sonlandırıldı." : entry.status === "draft" ? "Taslak kaldırıldı." : "Etkinlik iptal edildi; kayıtlı öğrencilere bildirim gidiyor.");
       if (editingId === entry.id) resetForm();
-      await refresh(false);
+      await (entry.kind === "event" ? refreshEvents() : refresh(false));
     } catch (requestError) {
       setError(functionErrorMessage(requestError));
     } finally {
@@ -1367,7 +1445,7 @@ function CommunityPanel({
   }
 
   async function cancelEntry(entry: CommunityEntry) {
-    if (!window.confirm(`“${entry.title}” içeriğini yayından kaldırmak istiyor musunuz?`)) return;
+    if (!window.confirm(`“${entry.title}” kuponunu sonlandırmak istiyor musunuz? Bu işlem geri alınamaz.`)) return;
     await performCancelEntry(entry);
   }
 
@@ -1375,19 +1453,11 @@ function CommunityPanel({
   const coupons = data?.entries.filter((entry) => entry.kind === "coupon") ?? [];
   const activeEvents = events.filter((entry) => entry.status === "published");
   const activeCoupons = coupons.filter((entry) => entry.status === "published");
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date());
-  const upcomingEvents = activeEvents
-    .filter((entry) => entry.date >= today)
+  const upcomingEvents = events
+    .filter((entry) => eventInTab(entry, "upcoming"))
     .slice()
     .sort((left, right) => `${left.date}T${left.time}`.localeCompare(`${right.date}T${right.time}`));
   const attendance = activeEvents.reduce((sum, entry) => sum + entry.attendanceCount, 0);
-  const normalizedEventSearch = eventSearch.trim().toLocaleLowerCase("tr-TR");
-  const filteredEvents = events.filter((entry) => {
-    const matchesStatus = eventStatus === "all" || entry.status === eventStatus;
-    const matchesSearch = !normalizedEventSearch
-      || `${entry.title} ${entry.location}`.toLocaleLowerCase("tr-TR").includes(normalizedEventSearch);
-    return matchesStatus && matchesSearch;
-  });
   const selectedEvent = events.find((entry) => entry.id === selectedEventId) ?? null;
   const editingEvent = events.find((entry) => entry.id === editingId && entry.kind === "event") ?? null;
 
@@ -1407,7 +1477,6 @@ function CommunityPanel({
 
   function manageEvent(entry: CommunityEntry) {
     setSelectedEventId(entry.id);
-    setEventDetailTab("overview");
     setTab("events");
     setEventView("detail");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1433,6 +1502,7 @@ function CommunityPanel({
       userEmail={user.email ?? ""}
       activeSection={tab}
       counts={{ events: events.length, coupons: coupons.length }}
+      showTeam={isManager}
       onNavigate={navigate}
       onLogout={() => void signOut(auth)}
     >
@@ -1478,7 +1548,7 @@ function CommunityPanel({
                 <div className="community-section-heading">
                   <div>
                     <h2 id="upcoming-events-title">Yaklaşan Etkinlikler</h2>
-                    <p>Kayıt ve katılım verileri 15 saniyede bir güncellenir.</p>
+                    <p>Şu an süren ve yayındaki etkinlikler.</p>
                   </div>
                   <Button variant="ghost" onClick={() => void refresh(false)}>Şimdi yenile</Button>
                 </div>
@@ -1490,25 +1560,9 @@ function CommunityPanel({
                     action={<Button variant="secondary" icon="calendar" onClick={startNewEvent}>Etkinlik oluştur</Button>}
                   />
                 ) : (
-                  <div className="overview-event-list" role="list">
-                    {upcomingEvents.map((entry) => (
-                      <article className="overview-event-row" role="listitem" key={entry.id}>
-                        <div className="overview-event-row__date">
-                          <CommunityIcon name="calendar" />
-                        </div>
-                        <div className="overview-event-row__main">
-                          <h3>{entry.title}</h3>
-                          <p>{formatCommunityEventDate(entry.date, entry.time)}{entry.location ? ` · ${entry.location}` : ""}</p>
-                        </div>
-                        <div className="overview-event-row__capacity">
-                          <strong>{entry.registrationCount}{entry.capacity ? ` / ${entry.capacity}` : ""}</strong>
-                          <span>{entry.capacity ? "Kayıt / kontenjan" : "Kayıt"}</span>
-                        </div>
-                        <StatusBadge status={entry.status === "published" ? "published" : entry.status === "pending" ? "pending" : "cancelled"} />
-                        <Button variant="ghost" className="overview-event-row__action" onClick={() => manageEvent(entry)}>
-                          Yönet <CommunityIcon name="arrow" />
-                        </Button>
-                      </article>
+                  <div className="gate-overview-list">
+                    {upcomingEvents.slice(0, 6).map((entry) => (
+                      <EventRow key={entry.id} event={entry} showDay onOpen={() => manageEvent(entry)} />
                     ))}
                   </div>
                 )}
@@ -1524,90 +1578,23 @@ function CommunityPanel({
                 action={<Button variant="primary" icon="calendar" onClick={startNewEvent}>Etkinlik Oluştur</Button>}
               />
 
-              <Card className="event-directory">
-                <div className="event-toolbar">
-                  <label className="event-search">
-                    <span className="visually-hidden">Etkinliklerde ara</span>
-                    <input
-                      type="search"
-                      value={eventSearch}
-                      onChange={(event) => setEventSearch(event.target.value)}
-                      placeholder="Etkinlik adı veya konum ara"
-                    />
-                  </label>
-                  <label className="event-status-filter">
-                    <span className="visually-hidden">Yayın durumuna göre filtrele</span>
-                    <select value={eventStatus} onChange={(event) => setEventStatus(event.target.value as EventStatusFilter)}>
-                      <option value="all">Tüm durumlar</option>
-                      <option value="published">Yayında</option>
-                      <option value="pending">Onay bekliyor</option>
-                      <option value="cancelled">Yayından kaldırıldı</option>
-                    </select>
-                  </label>
-                </div>
-
-                {events.length === 0 ? (
-                  <EmptyState
-                    title="Henüz etkinlik yok"
-                    description="İlk etkinliğini oluşturarak topluluğunun katılımını yönetmeye başla."
-                    action={<Button variant="secondary" icon="calendar" onClick={startNewEvent}>İlk etkinliğini oluştur</Button>}
-                  />
-                ) : filteredEvents.length === 0 ? (
-                  <EmptyState
-                    title="Eşleşen etkinlik bulunamadı"
-                    description="Arama metnini veya durum filtresini değiştirerek tekrar dene."
-                    action={<Button variant="ghost" onClick={() => { setEventSearch(""); setEventStatus("all"); }}>Filtreleri temizle</Button>}
-                  />
-                ) : (
-                  <Table label="Etkinlikler" className="event-table">
-                    <div className="event-table__header" role="row">
-                      <span role="columnheader">Etkinlik</span>
-                      <span role="columnheader">Tarih ve saat</span>
-                      <span role="columnheader">Kayıt</span>
-                      <span role="columnheader">Durum</span>
-                      <span role="columnheader" className="visually-hidden">İşlemler</span>
-                    </div>
-                    <div role="rowgroup">
-                      {filteredEvents.map((entry) => (
-                        <div className="event-table__row" role="row" key={entry.id}>
-                          <div className="event-table__event" role="cell">
-                            <strong>{entry.title}</strong>
-                            <span>{entry.location || "Konum belirtilmedi"}</span>
-                          </div>
-                          <div className="event-table__date" role="cell" data-label="Tarih ve saat">
-                            <strong>{formatCommunityEventDate(entry.date, entry.time)}</strong>
-                          </div>
-                          <div className="event-table__count" role="cell" data-label="Kayıt">
-                            <strong>{entry.registrationCount}{entry.capacity ? ` / ${entry.capacity}` : ""}</strong>
-                            <span>{entry.capacity ? "Kayıt / kontenjan" : "Kayıt"}</span>
-                          </div>
-                          <div className="event-table__status" role="cell" data-label="Durum"><StatusBadge status={entry.status === "published" ? "published" : entry.status === "pending" ? "pending" : "cancelled"} /></div>
-                          <div className="event-table__actions" role="cell">
-                            <Button variant="secondary" onClick={() => manageEvent(entry)}>Etkinliği Yönet</Button>
-                            <details className="event-actions-menu">
-                              <summary aria-label={`${entry.title} için diğer işlemler`}>•••</summary>
-                              <div>
-                                <button type="button" disabled={entry.status === "cancelled"} onClick={() => editEntry(entry)}>Düzenle</button>
-                                <button type="button" className="is-danger" disabled={entry.status === "cancelled" || busyId === entry.id} onClick={() => setPendingCancellation(entry)}>
-                                  Yayından kaldır
-                                </button>
-                              </div>
-                            </details>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </Table>
-                )}
-              </Card>
+              <EventDirectory
+                events={events}
+                tab={eventTab}
+                onTab={setEventTab}
+                search={eventSearch}
+                onSearch={setEventSearch}
+                onOpen={manageEvent}
+                onCreate={startNewEvent}
+              />
             </div>
           ) : null}
 
           {data && tab === "events" && eventView === "form" ? (
             <div className="event-page event-form-page">
               <PageHeader
-                title={editingId ? "Etkinliği Düzenle" : "Etkinlik Oluştur"}
-                description={editingId ? "Etkinlik bilgilerini güncelle ve mevcut yayın akışını koru." : "Etkinliğinin temel bilgilerini girerek topluluğunla paylaş."}
+                title={editingStatus === "published" ? "Etkinliği Düzenle" : editingStatus === "draft" ? "Taslağı Düzenle" : "Etkinlik Oluştur"}
+                description={editingStatus === "published" ? "Tarih veya konum değişirse kayıtlı öğrencilere bildirim gider." : "Taslak olarak kaydedip sonra yayınlayabilirsin; taslağı öğrenciler göremez."}
                 action={<Button variant="ghost" onClick={closeEventForm}>Etkinliklere dön</Button>}
               />
               <form className="event-form-layout" onSubmit={(event) => void saveEntry(event, "event")}>
@@ -1635,6 +1622,13 @@ function CommunityPanel({
                       <div><label className="field-label" htmlFor="event-date">Tarih</label><input id="event-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
                       <div><label className="field-label" htmlFor="event-time">Başlangıç saati</label><input id="event-time" type="time" value={time} onChange={(event) => setTime(event.target.value)} required /></div>
                     </div>
+                    <div className="two-column-fields event-form-fields">
+                      <div>
+                        <label className="field-label" htmlFor="event-end-time">Bitiş saati (isteğe bağlı)</label>
+                        <input id="event-end-time" type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+                        <p className="field-help">{endTime && time && endTime <= time ? "Ertesi gün biter." : "Boş bırakırsan 2 saat sürer."}</p>
+                      </div>
+                    </div>
                     <label className="field-label field-label-spaced" htmlFor="event-location">Konum</label>
                     <input id="event-location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Örn. Kampüs Kültür Merkezi" required />
                   </Card>
@@ -1649,9 +1643,14 @@ function CommunityPanel({
                   </Card>
 
                   <div className="event-form-actions">
-                    <Button type="button" variant="secondary" onClick={closeEventForm}>İptal</Button>
+                    <Button type="button" variant="ghost" onClick={closeEventForm}>Vazgeç</Button>
+                    {editingStatus !== "published" ? (
+                      <Button type="button" variant="secondary" disabled={saving || !title.trim() || !description.trim() || !date || !time || !location.trim() || !EVENT_CATEGORIES.some((category) => category.id === categoryId)} onClick={() => void saveEvent("draft")}>
+                        Taslak kaydet
+                      </Button>
+                    ) : null}
                     <Button type="submit" variant="primary" disabled={saving || !title.trim() || !description.trim() || !date || !time || !location.trim() || !EVENT_CATEGORIES.some((category) => category.id === categoryId)}>
-                      {saving ? "Kaydediliyor…" : editingId ? "Değişiklikleri Kaydet" : "Etkinliği Oluştur"}
+                      {saving ? "Kaydediliyor…" : editingStatus === "published" ? "Değişiklikleri kaydet" : "Yayınla"}
                     </Button>
                   </div>
                 </div>
@@ -1660,10 +1659,10 @@ function CommunityPanel({
                   <Card>
                     <p className="section-label">Etkinlik özeti</p>
                     <h2>{title.trim() || "Etkinlik adı"}</h2>
-                    <StatusBadge status={editingEvent?.status === "pending" ? "pending" : editingEvent?.status === "cancelled" ? "cancelled" : "published"} />
+                    {editingEvent ? <span className={`gate-tag gate-tag--${eventPhase(editingEvent)}`}><i aria-hidden="true" />{editingStatus === "draft" ? "Taslak" : "Yayında"}</span> : <span className="gate-tag gate-tag--draft"><i aria-hidden="true" />Yeni</span>}
                     <dl>
                       <div><dt>Kategori</dt><dd>{categoryId ? eventCategoryLabel(categoryId) : "Henüz seçilmedi"}</dd></div>
-                      <div><dt>Tarih ve saat</dt><dd>{date ? formatCommunityEventDate(date, time) : "Henüz seçilmedi"}</dd></div>
+                      <div><dt>Tarih ve saat</dt><dd>{date ? `${formatCommunityEventDate(date, time)}${endTime ? ` – ${endTime}` : ""}` : "Henüz seçilmedi"}</dd></div>
                       <div><dt>Konum</dt><dd>{location.trim() || "Henüz belirtilmedi"}</dd></div>
                       <div><dt>Kontenjan</dt><dd>{capacity && Number(capacity) > 0 ? `${capacity} kişi` : "Sınırsız"}</dd></div>
                     </dl>
@@ -1674,70 +1673,41 @@ function CommunityPanel({
           ) : null}
 
           {data && tab === "events" && eventView === "detail" && selectedEvent ? (
-            <div className="event-page event-detail-page">
-              <Button variant="ghost" className="event-back-link" onClick={() => setEventView("list")}>← Etkinlikler</Button>
-              <PageHeader
-                title={selectedEvent.title}
-                description={`${formatCommunityEventDate(selectedEvent.date, selectedEvent.time)}${selectedEvent.location ? ` · ${selectedEvent.location}` : ""}`}
-                action={selectedEvent.status !== "cancelled" ? (
-                  <div className="event-detail-actions">
-                    <Button variant="secondary" onClick={() => editEntry(selectedEvent)}>Düzenle</Button>
-                    <Button variant="danger" disabled={busyId === selectedEvent.id} onClick={() => setPendingCancellation(selectedEvent)}>Yayından kaldır</Button>
-                  </div>
-                ) : <Button variant="secondary" onClick={() => setEventView("list")}>Etkinliklere dön</Button>}
-              />
-
-              <div className="event-detail-status"><StatusBadge status={selectedEvent.status === "published" ? "published" : selectedEvent.status === "pending" ? "pending" : "cancelled"} /></div>
-              <section className="community-stat-grid event-metric-grid" aria-label="Etkinlik özeti">
-                <StatCard label="Kayıt sayısı" value={selectedEvent.registrationCount} detail="Etkinliğe kayıt olan öğrenci" />
-                <StatCard label="Check-in" value={selectedEvent.attendanceCount} detail="Etkinlikte giriş yapan" />
-                <StatCard label="Kontenjan" value={selectedEvent.capacity || "∞"} detail={selectedEvent.capacity ? "Toplam katılım sınırı" : "Katılım sınırı bulunmuyor"} />
-              </section>
-
-              <div className="event-detail-tabs" role="tablist" aria-label="Etkinlik yönetimi">
-                <button type="button" role="tab" aria-selected={eventDetailTab === "overview"} className={eventDetailTab === "overview" ? "is-active" : ""} onClick={() => setEventDetailTab("overview")}>Genel Bakış</button>
-                <button type="button" role="tab" aria-selected={eventDetailTab === "participants"} className={eventDetailTab === "participants" ? "is-active" : ""} onClick={() => setEventDetailTab("participants")}>Katılımcılar <span>{selectedEvent.registrationCount}</span></button>
-              </div>
-
-              {eventDetailTab === "overview" ? (
-                <Card className="event-overview-card">
-                  <div><p className="section-label">Etkinlik açıklaması</p><h2>Genel bilgiler</h2></div>
-                  <p>{selectedEvent.description}</p>
-                  <dl>
-                    <div><dt>Kategori</dt><dd>{eventCategoryLabel(selectedEvent.categoryId)}</dd></div>
-                    <div><dt>Tarih</dt><dd>{formatCommunityEventDate(selectedEvent.date, selectedEvent.time)}</dd></div>
-                    <div><dt>Konum</dt><dd>{selectedEvent.location || "Belirtilmedi"}</dd></div>
-                    <div><dt>Yayın durumu</dt><dd><StatusBadge status={selectedEvent.status === "published" ? "published" : selectedEvent.status === "pending" ? "pending" : "cancelled"} /></dd></div>
-                  </dl>
-                </Card>
-              ) : (
-                <Card className="participant-card">
-                  <div className="participant-card__heading"><div><h2>Katılımcılar</h2><p>Kayıt ve check-in durumları güncel etkinlik verisinden gösterilir.</p></div></div>
-                  {participantsLoading && <p role="status">Katılımcılar yükleniyor…</p>}
-                  {participants.length === 0 && !participantsLoading ? (
-                    <EmptyState title="Henüz kayıt yok" description="Öğrenciler etkinliğe kayıt olduğunda burada görünecek." />
-                  ) : (
-                    <Table label={`${selectedEvent.title} katılımcıları`} className="participant-table">
-                      <div className="participant-table__header" role="row"><span role="columnheader">Öğrenci</span><span role="columnheader">Kayıt durumu</span><span role="columnheader">Check-in durumu</span></div>
-                      <div role="rowgroup">
-                        {participants.map((participant) => (
-                          <div className="participant-table__row" role="row" key={participant.userId}>
-                            <div role="cell" data-label="Öğrenci"><span className="participant-avatar">{participant.displayName.slice(0, 1).toLocaleUpperCase("tr-TR")}</span><div><strong>{participant.displayName}</strong><small>{formatCommunityParticipantDate(participant.registeredAt)}</small></div></div>
-                            <div role="cell" data-label="Kayıt durumu"><span className="event-state-pill">Kayıtlı</span></div>
-                            <div role="cell" data-label="Check-in durumu"><span className={`event-state-pill ${participant.checkedIn ? "is-checked" : ""}`}>{participant.checkedIn ? "Geldi" : "Bekleniyor"}</span></div>
-                          </div>
-                        ))}
-                      </div>
-                    </Table>
-                  )}
-                  {participantCursor && <Button disabled={participantsLoading} onClick={() => void loadParticipants(participantCursor)}>Daha fazla katılımcı</Button>}
-                </Card>
-              )}
-            </div>
+            <EventDetail
+              event={selectedEvent}
+              hostName={data.community.name || context.organizationName}
+              participants={gate.participants}
+              participantsLoading={gate.loading}
+              hasMoreParticipants={gate.hasMore}
+              canManage={isManager}
+              busy={gate.busy || busyId === selectedEvent.id}
+              messages={gate.messages}
+              onBack={() => setEventView("list")}
+              onEdit={() => editEntry(selectedEvent)}
+              onCancel={() => setPendingCancellation(selectedEvent)}
+              onDuplicate={() => duplicateEntry(selectedEvent)}
+              onAnnounce={gate.openAnnouncement}
+              onExport={() => void gate.exportAttendance(selectedEvent)}
+              onLoadMore={gate.loadMore}
+              onManualAdmit={gate.setManualGuest}
+              onUndo={(guest) => void gate.undo(guest)}
+            />
           ) : null}
 
           {data && tab === "events" && eventView === "detail" && !selectedEvent ? (
             <EmptyState title="Etkinlik bulunamadı" description="Etkinlik kaldırılmış veya artık erişilebilir olmayabilir." action={<Button variant="secondary" onClick={() => setEventView("list")}>Etkinliklere dön</Button>} />
+          ) : null}
+
+          {tab === "team" && isManager ? (
+            <TeamPage
+              members={team.members}
+              loading={team.loading}
+              invite={team.invite}
+              busy={team.busy}
+              onCreateInvite={() => void team.createInvite()}
+              onCopyInvite={() => void team.copyInvite()}
+              onRemove={team.setPendingRemoval}
+            />
           ) : null}
 
           {data && tab === "coupons" ? (
@@ -1904,14 +1874,46 @@ function CommunityPanel({
         </>
       ) : null}
 
-      <ConfirmationDialog
+      <GateConfirm
         open={Boolean(pendingCancellation)}
-        title="Etkinliği yayından kaldır"
-        description={pendingCancellation ? `“${pendingCancellation.title}” öğrenciler için yayından kaldırılacak. Bu işlem mevcut kayıtları silmez.` : ""}
-        confirmLabel="Yayından kaldır"
+        title={pendingCancellation?.status === "draft" ? "Taslağı kaldır" : "Etkinliği iptal et"}
+        description={pendingCancellation
+          ? pendingCancellation.status === "draft"
+            ? `“${pendingCancellation.title}” taslağı kaldırılacak. Öğrenciler bu taslağı hiç görmedi.`
+            : `“${pendingCancellation.title}” iptal edilecek ve ${pendingCancellation.registrationCount} kayıtlı öğrenciye bildirim gidecek. Bu işlem geri alınamaz; etkinlik tekrar yayınlanamaz.`
+          : ""}
+        confirmLabel={pendingCancellation?.status === "draft" ? "Taslağı kaldır" : "Etkinliği iptal et"}
+        destructive
         busy={Boolean(pendingCancellation && busyId === pendingCancellation.id)}
         onClose={() => setPendingCancellation(null)}
         onConfirm={() => void confirmEventCancellation()}
+      />
+      <GateConfirm
+        open={publishConfirmOpen}
+        title="Etkinlik yayınlansın mı?"
+        description="Takipçilerine bildirim gider ve öğrenciler kayıt olmaya başlar. Yayınlanan etkinlik tekrar taslağa alınamaz; gerekirse iptal edebilirsin."
+        confirmLabel="Yayınla"
+        busy={saving}
+        onClose={() => setPublishConfirmOpen(false)}
+        onConfirm={() => void saveEvent("published")}
+      />
+      <ManualAdmitDialog guest={gate.manualGuest} busy={gate.busy} onAdmit={(reason) => void gate.admit(reason)} onClose={() => gate.setManualGuest(null)} />
+      <AnnouncementDialog
+        open={gate.announceOpen}
+        registered={selectedEvent?.registrationCount ?? 0}
+        busy={gate.busy}
+        onSend={(body) => void gate.sendAnnouncement(body)}
+        onClose={gate.closeAnnouncement}
+      />
+      <GateConfirm
+        open={Boolean(team.pendingRemoval)}
+        title="Görevliyi çıkar"
+        description={team.pendingRemoval ? `${team.pendingRemoval.displayName} artık bu topluluğun etkinliklerinde QR okutamaz.` : ""}
+        confirmLabel="Çıkar"
+        destructive
+        busy={team.busy}
+        onClose={() => team.setPendingRemoval(null)}
+        onConfirm={() => { if (team.pendingRemoval) void team.remove(team.pendingRemoval); }}
       />
     </CommunityAppShell>
   );
