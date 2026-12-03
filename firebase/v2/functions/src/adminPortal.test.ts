@@ -236,6 +236,7 @@ test("portal context routes admins and business users correctly", async () => {
     university: "Üniversite",
     legacyTestCommunityId: "legacy-community",
     membershipRole: "manager",
+    listed: true,
   });
 });
 

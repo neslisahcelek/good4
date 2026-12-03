@@ -1,16 +1,22 @@
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 
-export type CommunitySection = "overview" | "events" | "coupons" | "team";
+export type CommunitySection = "overview" | "events" | "coupons" | "quizzes" | "team";
 export type BusinessSection = "overview" | "verify" | "usage" | "profile";
 
 type IconName = CommunitySection | "verify" | "history" | "profile" | "menu" | "close" | "logout" | "arrow" | "calendar"
-  | "dining" | "dorm" | "heart" | "megaphone" | "message" | "bell" | "store" | "users" | "bag" | "spark" | "panel";
+  | "dining" | "dorm" | "heart" | "megaphone" | "message" | "bell" | "store" | "users" | "bag" | "spark" | "panel"
+  | "trash" | "arrowUp" | "arrowDown" | "plus";
 
 const iconPaths: Record<IconName, ReactNode> = {
   overview: <><path d="M4 13h6V4H4v9Zm0 7h6v-3H4v3Zm10 0h6v-9h-6v9Zm0-16v3h6V4h-6Z" /></>,
   events: <><path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1Z" /></>,
   coupons: <><path d="M5 5h14v4a3 3 0 0 0 0 6v4H5v-4a3 3 0 0 0 0-6V5Z" /><path d="M12 8v8" /></>,
   team: <><path d="M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM3 20a6 6 0 0 1 12 0" /><path d="M16 5.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3 6" /></>,
+  quizzes: <><circle cx="12" cy="12" r="9" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></>,
+  trash: <><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></>,
+  arrowUp: <><path d="m18 15-6-6-6 6" /></>,
+  arrowDown: <><path d="m6 9 6 6 6-6" /></>,
+  plus: <><path d="M12 5v14M5 12h14" /></>,
   verify: <><path d="M5 5h14v4a3 3 0 0 0 0 6v4H5v-4a3 3 0 0 0 0-6V5Z" /><path d="m9 12 2 2 4-4" /></>,
   history: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6" /><path d="M4 4v4.6h4.6M12 8v4l3 2" /></>,
   profile: <><path d="M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" /><path d="M5 21a7 7 0 0 1 14 0" /></>,
@@ -56,7 +62,8 @@ type CommunityAppShellProps = {
   logoUrl: string;
   userEmail: string;
   activeSection: CommunitySection;
-  counts: { events: number; coupons: number };
+  counts: { events: number; coupons: number; quizzes?: number };
+  showQuizzes?: boolean;
   showTeam?: boolean;
   onNavigate: (section: CommunitySection) => void;
   onLogout: () => void;
@@ -220,11 +227,19 @@ export function CommunityAppShell({
   userEmail,
   activeSection,
   counts,
+  showQuizzes = true,
   showTeam = false,
   onNavigate,
   onLogout,
   children,
 }: CommunityAppShellProps) {
+  const managementItems = [
+    { id: "events" as const, icon: "events" as const, label: "Etkinlikler", count: counts.events },
+    { id: "coupons" as const, icon: "coupons" as const, label: "Kuponlar", count: counts.coupons },
+    ...(showQuizzes ? [{ id: "quizzes" as const, icon: "quizzes" as const, label: "Quizler", count: counts.quizzes }] : []),
+    ...(showTeam ? [{ id: "team" as const, icon: "team" as const, label: "Kapı görevlileri" }] : []),
+  ];
+
   return (
     <AppShell
       brandLabel="Good4"
@@ -236,11 +251,7 @@ export function CommunityAppShell({
       activeItem={activeSection}
       groups={[
         { items: [{ id: "overview", icon: "overview", label: "Genel Bakış" }] },
-        { label: "Yönetim", items: [
-          { id: "events", icon: "events", label: "Etkinlikler", count: counts.events },
-          { id: "coupons", icon: "coupons", label: "Kuponlar", count: counts.coupons },
-          ...(showTeam ? [{ id: "team", icon: "team" as const, label: "Kapı görevlileri" }] : []),
-        ] },
+        { label: "Yönetim", items: managementItems },
       ]}
       onNavigate={(itemId) => onNavigate(itemId as CommunitySection)}
       onLogout={onLogout}
@@ -294,7 +305,7 @@ export function BusinessAppShell({
 }
 
 export type AdminSection = "discounts" | "home" | "notifications" | "coupons" | "menu" | "kyk" | "suspended" | "ads" | "calendar" | "feedback"
-  | "businesses" | "communities" | "market" | "social" | "audit";
+  | "businesses" | "communities" | "market" | "social" | "audit" | "events";
 
 export function AdminAppShell({
   displayName,
@@ -338,6 +349,7 @@ export function AdminAppShell({
           { id: "kyk", icon: "dorm", label: "KYK Menüsü" },
           { id: "suspended", icon: "heart", label: "Askıda Yemek" },
           { id: "calendar", icon: "calendar", label: "Akademik Takvim" },
+          { id: "events", icon: "spark", label: "Kampüs Etkinlikleri" },
           { id: "ads", icon: "megaphone", label: "Ana Sayfa Reklamı" },
         ] },
         { label: "Kurumlar", items: [

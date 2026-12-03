@@ -211,7 +211,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 val access = repository.access()
                 val businesses = repository.businesses()
                 val blocked = loadBlockedCommunityIds()
-                val visibleCommunities = communities.filterNot { c -> c.id in blocked && c.id !in access.communityIds }
+                val visibleCommunities = filterVisibleCommunities(communities, access, blocked)
                 var couponFailure: String? = null
                 // One quiet retry covers a dropped connection right after the app comes to the front.
                 val coupons = (0..1).firstNotNullOfOrNull { attempt ->
@@ -760,11 +760,13 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         val community = mutable.value.selected ?: return
         if (mutable.value.followLoading) return
         val next = !mutable.value.isFollowing
+        val tracking = analytics.click(if (next) Interaction.COMMUNITY_FOLLOW else Interaction.COMMUNITY_UNFOLLOW, AnalyticsTarget.COMMUNITIES)
         val uid = repository.currentUserId
         viewModelScope.launch {
             mutable.update { it.copy(followLoading = true, error = null) }
             try {
                 repository.setFollowing(community.id, next)
+                analytics.result(tracking, InteractionStatus.SUCCESS)
                 if (repository.currentUserId == uid) {
                     mutable.update { state -> state.copy(
                         isFollowing = if (state.selected?.id == community.id) next else state.isFollowing,
@@ -775,6 +777,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
+                analytics.result(tracking, InteractionStatus.ERROR)
                 if (repository.currentUserId == uid) {
                     mutable.update { it.copy(followLoading = false, error = "Takip tercihi kaydedilemedi. Tekrar deneyin.") }
                 }
@@ -994,3 +997,18 @@ internal val communityServerMessages = mapOf(
     "STAFF_LIMIT_REACHED" to Res.string.staff_error_limit,
     "STAFF_NOT_FOUND" to Res.string.staff_error_not_found,
 )
+
+/**
+ * Production and staging test community visibility policy (AGENTS.md #14):
+ * - Unlisted communities (`listed == false`) are NEVER shown to ordinary students/users.
+ * - Only assigned managers/staff/admins whose `access.communityIds` contains the community ID can see and test it.
+ * - Blocked communities are hidden unless the user manages that community.
+ */
+internal fun filterVisibleCommunities(
+    communities: List<Community>,
+    access: CommunityAccessDto,
+    blockedCommunityIds: Set<String> = emptySet()
+): List<Community> = communities
+    .filter { c -> c.data.listed || c.id in access.communityIds }
+    .filterNot { c -> c.id in blockedCommunityIds && c.id !in access.communityIds }
+

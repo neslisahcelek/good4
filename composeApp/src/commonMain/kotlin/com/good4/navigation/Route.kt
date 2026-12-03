@@ -89,6 +89,9 @@ sealed class Route {
     data object Social : Route()
 
     @Serializable
+    data object CampusEvents : Route()
+
+    @Serializable
     data object SocialCreate : Route()
 
     @Serializable
@@ -126,4 +129,13 @@ sealed class Route {
 
     @Serializable
     data object AdminAccountSettings : Route()
+
+    @Serializable
+    data class QuizPlay(val sessionId: String) : Route()
+
+    @Serializable
+    data class QuizHost(val sessionId: String) : Route()
+
+    @Serializable
+    data class QuizReport(val sessionId: String) : Route()
 }

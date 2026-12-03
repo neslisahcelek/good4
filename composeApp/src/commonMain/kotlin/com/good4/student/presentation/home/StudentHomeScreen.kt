@@ -76,7 +76,10 @@ fun StudentHomeScreenRoot(
     onNavigateToDiscounts: () -> Unit = {},
     onNavigateToCampusCloset: () -> Unit = {},
     onNavigateToSocial: () -> Unit = {},
-    onNavigateToEditHome: (Boolean) -> Unit = {}
+    onNavigateToCampusEvents: () -> Unit = {},
+    onNavigateToEditHome: (Boolean) -> Unit = {},
+    onNavigateToQuizHost: (String) -> Unit = {},
+    onNavigateToQuizPlay: (String) -> Unit = {}
 ) {
     val analytics: AnalyticsInteractionViewModel = koinViewModel()
     val navItems = listOf(
@@ -105,7 +108,6 @@ fun StudentHomeScreenRoot(
     val uriHandler = LocalUriHandler.current
     var reservationsScrollRequestKey by rememberSaveable { mutableIntStateOf(0) }
     var pendingReservationFromHome by remember { mutableStateOf<ReservationUiModel?>(null) }
-    var managerEntryHandled by rememberSaveable { mutableStateOf(false) }
     val productListViewModel: ProductListViewModel = koinViewModel()
     val reservationsViewModel: StudentReservationsViewModel? = if (AppEnvironment.firebaseBackend != FirebaseBackend.V2) koinViewModel() else null
     val communityViewModel: CommunityViewModel = koinViewModel()
@@ -135,19 +137,6 @@ fun StudentHomeScreenRoot(
         analytics.click(Interaction.HOME_EDIT)
         menuOpen = false
         editHomeRequested = true
-    }
-
-    LaunchedEffect(communityState.loading, communityState.access, communityState.communities) {
-        if (!managerEntryHandled && !communityState.loading && communityState.access.active) {
-            val managedCommunity = communityState.communities.firstOrNull {
-                it.id in communityState.access.communityIds
-            }
-            managerEntryHandled = true
-            if (managedCommunity != null) {
-                communityViewModel.select(managedCommunity)
-                selectedItemIndex = 2
-            }
-        }
     }
 
     fun showReservationsTab() {
@@ -183,6 +172,7 @@ fun StudentHomeScreenRoot(
                         selected = if (index == 1) menuOpen else selectedItemIndex == 0 && !menuOpen,
                         onClick = {
                             analytics.click(if (index == 1) Interaction.MENU_OPEN else Interaction.HOME_OPEN)
+                            analytics.screenView(if (index == 1) AnalyticsScreen.STUDENT_MENU else AnalyticsScreen.STUDENT_HOME)
                             if (index == 1) {
                                 menuInitialShortcutId = null
                                 menuOpen = true
@@ -225,9 +215,10 @@ fun StudentHomeScreenRoot(
             when (selectedItemIndex) {
                 2 -> com.good4.community.CommunitiesScreen(
                     onBack = { selectedItemIndex = 0 },
-                    managerEntryMode = communityState.access.active && managerEntryHandled,
                     onSwitchToStudent = { selectedItemIndex = 0 },
-                    viewModel = communityViewModel
+                    viewModel = communityViewModel,
+                    onNavigateToQuizHost = onNavigateToQuizHost,
+                    onNavigateToQuizPlay = onNavigateToQuizPlay
                 )
                 0 -> {
                     ProductListScreenRoot(
@@ -258,6 +249,7 @@ fun StudentHomeScreenRoot(
                         onDiscountsClick = { analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.shortcut("discounts")); onNavigateToDiscounts() },
                         onCampusClosetClick = { analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.CAMPUS_CLOSET); onNavigateToCampusCloset() },
                         onSocialClick = { analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.SOCIAL_ACTIVITIES); onNavigateToSocial() },
+                        onCampusEventsClick = { analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.CAMPUS_EVENTS); onNavigateToCampusEvents() },
                         onCampusMapClick = { analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.CAMPUS_MAP); selectedItemIndex = 3 },
                         onDailyMenuClick = { meal ->
                             analytics.click(Interaction.DINING_SELECT, AnalyticsTarget.valueOf(meal.name))

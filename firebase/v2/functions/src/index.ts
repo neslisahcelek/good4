@@ -1,4 +1,21 @@
 import { saveBusinessDiscountService, endBusinessDiscountService, listBusinessDiscountsService, issueBusinessDiscountCodeService } from "./businessDiscounts.js";
+import {
+  saveQuizService,
+  listQuizzesService,
+  getQuizService,
+  deleteQuizService,
+  startQuizSessionService,
+  joinQuizSessionService,
+  setQuizLockService,
+  startQuizGameService,
+  submitQuizAnswerService,
+  revealQuizQuestionService,
+  nextQuizQuestionService,
+  kickQuizPlayerService,
+  cancelQuizSessionService,
+  getQuizReportService,
+  cleanupQuizDataService,
+} from "./quiz.js";
 import { disconnectCampusTestService } from "./campusAccess.js";
 import { saveCommunityCouponService, endCommunityCouponService, listCommunityCouponsService, reviewCommunityCouponService, issueCommunityCouponCodeService, redeemCommunityCouponCodeService, listBusinessRedemptionsService } from "./communityCoupons.js";
 import { brevoApiKey, isDemoMailEmulator } from "./verificationEmail.js";
@@ -12,7 +29,7 @@ import { getFunctions } from "firebase-admin/functions";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { resumeNotificationJobService, registerPushDeviceService as registerNotificationPushDeviceService, unregisterPushDeviceService as unregisterNotificationPushDeviceService, updateNotificationPreferencesService,
-  markNotificationsReadService, previewAnnouncementService, sendAnnouncementService,
+  markNotificationsReadService, deleteNotificationsService, previewAnnouncementService, sendAnnouncementService,
   notificationHistoryService, processNotificationPage, prepareEventReminders } from "./notifications.js";
 import { getAuth } from "firebase-admin/auth";
 import { randomUUID } from "node:crypto";
@@ -23,6 +40,7 @@ import {
   createCampaignService,
   endCampaignService,
   createOrganizationService,
+  setOrganizationListingService,
 } from "./admin.js";
 import {
   issueCampaignCodeService,
@@ -64,6 +82,10 @@ import {
   removeCommunityStaffService,
 } from "./communityStaff.js";
 import { uploadCommunityEventImageService } from "./communityImages.js";
+import {
+  clearCampusEventPosterService, importAkdenizEventsService, listCampusEventsForAdminService,
+  setCampusEventPosterService, type PosterStorage,
+} from "./akdenizEventsImport.js";
 import { getFollowingCommunityIdsService, setCommunityFollowingService } from "./communityFollowing.js";
 import {
   getMyCommunityApplicationService,
@@ -188,6 +210,9 @@ const socialDeps: SocialDeps = {
 
 const readOptions = { ...callableOptions, maxInstances: 3 };
 async function limitRequest(uid: string, group: string, limit: number) {
+  if (process.env.FUNCTIONS_EMULATOR === "true") {
+    limit = Math.max(limit, 120);
+  }
   await db.runTransaction((transaction) => assertRateLimit(db, transaction, { key: `${group}:${uid}`, limit, windowSeconds: 60 }));
 }
 export const billingBudgetNotification = onMessagePublished({ topic: "good4-billing-budget", region: "europe-west1", maxInstances: 1, retry: true }, async (event) => {
@@ -227,6 +252,11 @@ export const setCommunityFollowing = onCall(callableOptions, async (request) => 
 export const createOrganization = onCall(callableOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
   return createOrganizationService(db, uid, request.data);
+});
+
+export const setOrganizationListing = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  return setOrganizationListingService(db, uid, request.data);
 });
 
 export const assignOrganizationMember = onCall(callableOptions, async (request) => {
@@ -314,19 +344,19 @@ export const redeemLegacyTestCoupon = onCall(callableOptions, async (request) =>
 
 export const getBusinessContext = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "panel", 30);
   return getBusinessContextService(db, uid);
 });
 
 export const getPortalContext = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "panel", 30);
   return getPortalContextService(db, uid);
 });
 
 export const getAdminDashboard = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "panel", 30);
   return getAdminDashboardService(db, legacyTestDb, uid, request.data ?? {});
 });
 
@@ -435,7 +465,7 @@ export const uploadCommunityEventImage = onCall({
 
 export const getCommunityPortalDashboard = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "panel", 30);
   return getCommunityPortalDashboardService(db, legacyTestDb, uid, request.data ?? {});
 });
 
@@ -469,7 +499,7 @@ export const submitCommunityApplication = onCall(callableOptions, async (request
 
 export const listCommunityApplications = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "communityApplications", 30);
   return listCommunityApplicationsService(db, uid, request.data ?? {});
 });
 
@@ -495,7 +525,7 @@ export const submitBusinessApplication = onCall(callableOptions, async (request)
 
 export const listBusinessApplications = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
-  await limitRequest(uid, "panel", 6);
+  await limitRequest(uid, "businessApplications", 30);
   return listBusinessApplicationsService(db, uid, request.data ?? {});
 });
 
@@ -986,19 +1016,131 @@ export const importSksDiningMenu = onSchedule({
   });
 });
 
+/** Shrinks any poster to a phone-sized WebP so lists stay fast; the source can be several megabytes. */
+async function normalizePoster(bytes: Buffer, maxSide: number): Promise<Buffer> {
+  const { default: sharp } = await import("sharp");
+  let output = await sharp(bytes, { failOn: "error", limitInputPixels: 40_000_000 }).rotate()
+    .resize(maxSide, maxSide, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+  if (output.length > 400 * 1024) output = await sharp(output).webp({ quality: 55 }).toBuffer();
+  return output;
+}
+
+async function storePublicImage(objectName: string, bytes: Buffer): Promise<string> {
+  const downloadToken = randomUUID();
+  await storageBucket.file(objectName).save(bytes, {
+    resumable: false,
+    metadata: {
+      contentType: "image/webp",
+      cacheControl: "public,max-age=31536000,immutable",
+      metadata: { firebaseStorageDownloadTokens: downloadToken },
+    },
+  });
+  // Local emulator runs serve files from the storage emulator so the panel and simulators can show them.
+  const origin = process.env.FIREBASE_STORAGE_EMULATOR_HOST
+    ? `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}`
+    : "https://firebasestorage.googleapis.com";
+  return `${origin}/v0/b/${storageBucket.name}/o/${encodeURIComponent(objectName)}?alt=media&token=${downloadToken}`;
+}
+
+const AKDENIZ_EVENTS_HOST = "etkinlik.akdeniz.edu.tr";
+
+async function fetchAkdenizText(url: string): Promise<string> {
+  if (new URL(url).host !== AKDENIZ_EVENTS_HOST) throw new Error("AKDENIZ_EVENTS_HOST_INVALID");
+  // Redirects are refused so the host check above cannot be sidestepped.
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "Good4-EventImport/1.0" } });
+  if (!response.ok) throw new Error(`AKDENIZ_EVENTS_${response.status}`);
+  return response.text();
+}
+
+async function runAkdenizEventsImport() {
+  return importAkdenizEventsService(db, {
+    fetchText: fetchAkdenizText,
+    copySourceImage: async (sourceUrl, eventId) => {
+      // Only the university's own uploads are fetched, and never more than 15 MB.
+      if (new URL(sourceUrl).host !== AKDENIZ_EVENTS_HOST) throw new Error("AKDENIZ_IMAGE_HOST_INVALID");
+      const maxBytes = 15 * 1024 * 1024;
+      const response = await fetch(sourceUrl, { redirect: "error", signal: AbortSignal.timeout(30_000), headers: { "User-Agent": "Good4-EventImport/1.0" } });
+      if (!response.ok) throw new Error(`AKDENIZ_IMAGE_${response.status}`);
+      if (Number(response.headers.get("content-length") ?? 0) > maxBytes) throw new Error("AKDENIZ_IMAGE_TOO_LARGE");
+      const image = Buffer.from(await response.arrayBuffer());
+      if (image.length > maxBytes) throw new Error("AKDENIZ_IMAGE_TOO_LARGE");
+      return storePublicImage(`campus-events/source/${eventId}-${randomUUID()}.webp`, await normalizePoster(image, 1080));
+    },
+  });
+}
+
+const campusEventPosterStorage: PosterStorage = {
+  save: async (eventId, bytes) => {
+    let normalized: Buffer;
+    try {
+      normalized = await normalizePoster(bytes, 1440);
+    } catch {
+      throw new HttpsError("invalid-argument", "CAMPUS_EVENT_POSTER_CONTENT_INVALID");
+    }
+    const objectName = `campus-events/posters/${eventId}-${randomUUID()}.webp`;
+    return { url: await storePublicImage(objectName, normalized), objectName };
+  },
+  remove: async (objectName) => {
+    if (objectName.startsWith("campus-events/")) await storageBucket.file(objectName).delete({ ignoreNotFound: true });
+  },
+};
+
+// Student-community events published on etkinlik.akdeniz.edu.tr, refreshed through the day.
+export const importAkdenizEvents = onSchedule({
+  schedule: "15 7-23/3 * * *",
+  maxInstances: 1,
+  timeZone: "Europe/Istanbul",
+  region: "europe-west1",
+  memory: "1GiB",
+  timeoutSeconds: 300,
+  retryCount: 1,
+}, async () => {
+  if (!productionJobsEnabled()) return;
+  if (!(await optionalJobsAllowed(db))) return;
+  await runAkdenizEventsImport();
+});
+
+export const runCampusEventsImport = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 300 }, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await requireGood4Admin(db, uid);
+  await limitRequest(uid, "campusEventsImport", 3);
+  return runAkdenizEventsImport();
+});
+
+export const listCampusEvents = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "panel", 30);
+  return listCampusEventsForAdminService(db, uid);
+});
+
+export const setCampusEventPoster = onCall({ ...callableOptions, memory: "512MiB", timeoutSeconds: 60 }, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await requireGood4Admin(db, uid);
+  await limitRequest(uid, "campusEventPoster", 20);
+  return setCampusEventPosterService(db, uid, request.data ?? {}, campusEventPosterStorage);
+});
+
+export const clearCampusEventPoster = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusEventPoster", 20);
+  return clearCampusEventPosterService(db, uid, request.data ?? {}, campusEventPosterStorage);
+});
+
 // Push transport is intentionally disabled until NOTIFICATIONS_ENABLED=true is deployed.
 export const updateNotificationPreferences = onCall(callableOptions, async (request) =>
   updateNotificationPreferencesService(db, requireAuthenticatedUid(request.auth?.uid), request.data ?? {}));
 export const markNotificationsRead = onCall(callableOptions, async (request) =>
   markNotificationsReadService(db, requireAuthenticatedUid(request.auth?.uid), request.data ?? {}));
+export const deleteNotifications = onCall(callableOptions, async (request) =>
+  deleteNotificationsService(db, requireAuthenticatedUid(request.auth?.uid), request.data ?? {}));
 export const previewAnnouncement = onCall(readOptions, async (request) => {
-  const uid = requireAuthenticatedUid(request.auth?.uid); await limitRequest(uid, "panel", 6);
+  const uid = requireAuthenticatedUid(request.auth?.uid); await limitRequest(uid, "panel", 30);
   return previewAnnouncementService(db, uid, request.data ?? {});
 });
 export const sendAnnouncement = onCall(callableOptions, async (request) =>
   sendAnnouncementService(db, requireAuthenticatedUid(request.auth?.uid), request.data ?? {}));
 export const getNotificationHistory = onCall(readOptions, async (request) => {
-  const uid = requireAuthenticatedUid(request.auth?.uid); await limitRequest(uid, "panel", 6);
+  const uid = requireAuthenticatedUid(request.auth?.uid); await limitRequest(uid, "panel", 30);
   return notificationHistoryService(db, uid);
 });
 
@@ -1107,4 +1249,101 @@ export const issueBusinessDiscountCode = onCall(callableOptions, async (request)
   const uid = requireAuthenticatedUid(request.auth?.uid);
   await limitRequest(uid, "issueBusinessDiscountCode", 20);
   return issueBusinessDiscountCodeService(db, uid, request.data ?? {});
+});
+
+export const saveQuiz = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "saveQuiz", 20);
+  return saveQuizService(db, uid, request.data ?? {});
+});
+
+export const listQuizzes = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "listQuizzes", 30);
+  return listQuizzesService(db, uid, request.data ?? {});
+});
+
+export const getQuiz = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "getQuiz", 30);
+  return getQuizService(db, uid, request.data ?? {});
+});
+
+export const deleteQuiz = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "deleteQuiz", 10);
+  return deleteQuizService(db, uid, request.data ?? {});
+});
+
+export const startQuizSession = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "startQuizSession", 10);
+  return startQuizSessionService(db, uid, request.data ?? {});
+});
+
+export const joinQuizSession = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "joinQuizSession", 30);
+  return joinQuizSessionService(db, uid, request.data ?? {});
+});
+
+export const setQuizLock = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "setQuizLock", 30);
+  return setQuizLockService(db, uid, request.data ?? {});
+});
+
+export const startQuizGame = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "startQuizGame", 10);
+  return startQuizGameService(db, uid, request.data ?? {});
+});
+
+export const submitQuizAnswer = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "submitQuizAnswer", 60);
+  return submitQuizAnswerService(db, uid, request.data ?? {});
+});
+
+export const revealQuizQuestion = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "revealQuizQuestion", 60);
+  return revealQuizQuestionService(db, uid, request.data ?? {});
+});
+
+export const nextQuizQuestion = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "nextQuizQuestion", 60);
+  return nextQuizQuestionService(db, uid, request.data ?? {});
+});
+
+export const kickQuizPlayer = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "kickQuizPlayer", 30);
+  return kickQuizPlayerService(db, uid, request.data ?? {});
+});
+
+export const cancelQuizSession = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "cancelQuizSession", 10);
+  return cancelQuizSessionService(db, uid, request.data ?? {});
+});
+
+export const getQuizReport = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "getQuizReport", 20);
+  return getQuizReportService(db, uid, request.data ?? {});
+});
+
+export const cleanupQuizSessions = onSchedule({
+  schedule: "every 2 hours",
+  timeZone: "Europe/Istanbul",
+  region: "europe-west1",
+  memory: "512MiB",
+  timeoutSeconds: 300,
+  maxInstances: 1,
+}, async () => {
+  if (productionJobsEnabled() && !(await optionalJobsAllowed(db))) return;
+  const counts = await cleanupQuizDataService(db, Date.now());
+  console.log("quizData cleanup", counts);
 });

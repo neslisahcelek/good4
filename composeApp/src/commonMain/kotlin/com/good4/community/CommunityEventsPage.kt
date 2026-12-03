@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -90,6 +91,10 @@ internal fun CommunityEventsPage(
     onRetry: () -> Unit = {},
     /** Null for door helpers, who can't change the community's profile. */
     onEditProfile: (() -> Unit)? = null,
+    /** Opens the community web panel; null hides the action. */
+    onOpenWebPanel: (() -> Unit)? = null,
+    /** The live quiz card, shown under the header for managers. */
+    quizSection: (@Composable () -> Unit)? = null,
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     val listState = rememberLazyListState()
@@ -112,6 +117,7 @@ internal fun CommunityEventsPage(
             ) {
                 item(key = "top-space") { Spacer(Modifier.statusBarsPadding().height(60.dp)) }
                 item(key = "header") { Header(community, followerCount, monthlyArrivals) }
+                quizSection?.let { section -> item(key = "live-quiz") { Box(Modifier.padding(top = 16.dp)) { section() } } }
                 item(key = "tabs") { Box(Modifier.padding(top = 18.dp)) { EventsTabs(tab, tabCounts, onTab) } }
                 if (error != null) item(key = "error") {
                     Text(
@@ -139,7 +145,7 @@ internal fun CommunityEventsPage(
                     )
                 }
             }
-            ListTopBar(stringResource(Res.string.event_list_title), barScrim, barTitle, onBack, onPreviewStudent, onCreateEvent, onEditProfile)
+            ListTopBar(stringResource(Res.string.event_list_title), barScrim, barTitle, onBack, onPreviewStudent, onCreateEvent, onEditProfile, onOpenWebPanel)
         }
     }
 }
@@ -329,7 +335,7 @@ private fun EmptyTab(tab: EventsTab) {
 
 /** Back on the left; on the right Luma's capsule with the page's two actions. */
 @Composable
-private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: () -> Unit, onPreviewStudent: () -> Unit, onCreate: (() -> Unit)?, onEditProfile: (() -> Unit)?) {
+private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: () -> Unit, onPreviewStudent: () -> Unit, onCreate: (() -> Unit)?, onEditProfile: (() -> Unit)?, onOpenWebPanel: (() -> Unit)?) {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().alpha(scrim).background(GatePalette.background)) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(GatePalette.stroke))
@@ -346,6 +352,7 @@ private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: (
             ) {
                 if (onCreate != null) CapsuleAction(Icons.Rounded.Add, stringResource(Res.string.community_etkinlik_olustur), onCreate)
                 if (onEditProfile != null) CapsuleAction(Icons.Rounded.Edit, stringResource(Res.string.community_profile_edit_title), onEditProfile)
+                if (onOpenWebPanel != null) CapsuleAction(Icons.Rounded.OpenInBrowser, stringResource(Res.string.community_manager_web_panel_action), onOpenWebPanel)
                 CapsuleAction(Icons.Rounded.Visibility, stringResource(Res.string.community_ogrencilerin_gordugu_hali), onPreviewStudent)
             }
         }

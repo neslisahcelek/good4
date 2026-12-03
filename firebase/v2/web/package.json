@@ -6,15 +6,18 @@
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "dev": "vite",
+    "dev:test": "VITE_FIREBASE_PROJECT=test vite",
     "build": "tsc -b && vite build --config vite.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "firebase": "12.19.0",
+    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",

@@ -134,3 +134,32 @@ private val DarkGateColors = GateColors(
 
 val GatePalette: GateColors
     @Composable get() = if (LocalGood4Colors.current === DarkGood4Colors) DarkGateColors else LightGateColors
+// Live Quiz tokens
+val QuizAnswerRed = Color(0xFFE2383F)
+val QuizAnswerBlue = Color(0xFF1F6FE5)
+val QuizAnswerYellow = Color(0xFFF5B800)
+val QuizAnswerGreen = Color(0xFF26A142)
+
+// Live quiz game stage: a fixed dark scene in both themes so the answer colours stay vivid.
+val QuizStage = Color(0xFF0E2A1F)
+val QuizStageRaised = Color(0xFF173B2D)
+val QuizStageInk = Color(0xFF14201A)
+val QuizStageAccent = DeepGreen
+val QuizCorrectScene = Color(0xFF1E8C3A)
+val QuizWrongScene = Color(0xFFC7343A)
+val QuizGold = Color(0xFFFFC93C)
+val QuizSilver = Color(0xFFCBD3DA)
+val QuizBronze = Color(0xFFD9894B)
+
+
+// Logo-less communities get a stable tone from this set (picked by community id), all from the palette above.
+val CommunityAvatarPalette = listOf(
+    CommunityAccent,
+    ClosetElectronicsAccent,
+    ClosetBooksAccent,
+    ClosetOfferAccent,
+    ClosetClothingAccent,
+    DeepGreen,
+    ClosetHobbyAccent,
+    ClosetDormAccent
+)

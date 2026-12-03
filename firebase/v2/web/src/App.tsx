@@ -1,4 +1,6 @@
 import { BusinessDiscountsAdmin } from "./components/BusinessDiscountsAdmin";
+import { CommunityQuizAdmin } from "./components/CommunityQuizAdmin";
+import { QuizPresenterView } from "./components/QuizPresenterView";
 import { normalizeCouponCode as normalizeCode, couponCodeRoute, formatCommunityCouponDate } from "./communityCouponCode";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { createAccountRequestScope } from "./accountRequestScope";
@@ -19,6 +21,7 @@ import { NotificationAdmin } from "./NotificationAdmin";
 import { auth, functions, getFirestoreDb } from "./firebase";
 import { CampusClosetAdmin } from "./components/CampusClosetAdmin";
 import { SocialActivitiesAdmin } from "./components/SocialActivitiesAdmin";
+import { CampusEventsAdmin } from "./components/CampusEventsAdmin";
 import { socialText } from "./socialStrings";
 import { EVENT_CATEGORIES } from "../../functions/src/eventCategories";
 import { parseKykMenuText, type KykMenuDay } from "../../functions/src/kykMenuParser";
@@ -71,6 +74,7 @@ type PortalContext =
     university: string;
     legacyTestCommunityId: string;
     membershipRole: "manager" | "staff";
+    listed?: boolean;
   }
   | { portalRole: "admin"; displayName: string };
 
@@ -161,7 +165,14 @@ type CommunityEntry = {
   participants: GateParticipant[];
 };
 type CommunityDashboardData = {
-  community: { name: string; university: string; description: string; logoUrl: string; coverUrl: string };
+  community: {
+    name: string;
+    university: string;
+    description: string;
+    logoUrl: string;
+    coverUrl: string;
+    listed?: boolean;
+  };
   followerCount: number;
   businesses: Array<{ id: string; name: string }>;
   entries: CommunityEntry[];
@@ -171,7 +182,14 @@ type CommunityDashboardData = {
 type EventView = "list" | "form" | "detail";
 
 type AdminBusiness = { id: string; name: string; legacyTestBusinessId: string };
-type AdminCommunity = { id: string; name: string; university: string; legacyTestCommunityId: string };
+type AdminCommunity = {
+  id: string;
+  name: string;
+  university: string;
+  legacyTestCommunityId: string;
+  status?: string;
+  listed?: boolean;
+};
 type LegacyBusiness = { id: string; name: string; linked: boolean };
 type PendingCoupon = {
   communityId: string;
@@ -371,9 +389,13 @@ const saveAcademicCalendarEvent = httpsCallable<{
   active: boolean;
 }, AcademicCalendarEvent>(functions, "saveAcademicCalendarEvent");
 const createOrganization = httpsCallable<
-  { name: string; type: "business" | "community"; university?: string; legacyTestBusinessId?: string },
+  { name: string; type: "business" | "community"; university?: string; legacyTestBusinessId?: string; listed?: boolean },
   { organizationId: string }
 >(functions, "createOrganization");
+const setOrganizationListing = httpsCallable<
+  { organizationId: string; listed: boolean },
+  { organizationId: string; listed: boolean }
+>(functions, "setOrganizationListing");
 const assignOrganizationMemberByEmail = httpsCallable<
   { organizationId: string; email: string; displayName: string; role: "owner" | "manager" | "staff"; temporaryPassword?: string },
   { organizationId: string; userId: string; created: boolean }
@@ -782,7 +804,7 @@ function LoginScreen({ portal }: { portal: PortalEntrance }) {
   );
 }
 
-function AccessError({ message }: { message: string }) {
+function AccessError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <main className="centered-page">
       <div className="access-card">
@@ -790,7 +812,12 @@ function AccessError({ message }: { message: string }) {
         <div className="result-icon result-icon--error" aria-hidden="true">!</div>
         <h1>Panele erişilemiyor</h1>
         <p>{message}</p>
-        <button className="secondary-button" onClick={() => void signOut(auth)}>Farklı hesapla giriş yap</button>
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", width: "100%" }}>
+          {onRetry && (
+            <button className="primary-button" onClick={onRetry}>Tekrar dene</button>
+          )}
+          <button className="secondary-button" onClick={() => void signOut(auth)}>Farklı hesapla giriş yap</button>
+        </div>
       </div>
     </main>
   );
@@ -1150,6 +1177,7 @@ function CommunityPanel({
 }) {
   const [tab, setTab] = useState<CommunitySection>("overview");
   const [data, setData] = useState<CommunityDashboardData | null>(null);
+  const [quizCount, setQuizCount] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState("");
@@ -1462,7 +1490,9 @@ function CommunityPanel({
   const editingEvent = events.find((entry) => entry.id === editingId && entry.kind === "event") ?? null;
 
   function navigate(section: CommunitySection) {
-    if (section === "events" || section === "coupons") resetForm();
+    setError("");
+    setNotice("");
+    if (section === "events" || section === "coupons" || section === "quizzes") resetForm();
     if (section === "events") setEventView("list");
     setTab(section);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1501,7 +1531,8 @@ function CommunityPanel({
       logoUrl={data?.community.logoUrl ?? ""}
       userEmail={user.email ?? ""}
       activeSection={tab}
-      counts={{ events: events.length, coupons: coupons.length }}
+      counts={{ events: events.length, coupons: coupons.length, quizzes: quizCount }}
+      showQuizzes={true}
       showTeam={isManager}
       onNavigate={navigate}
       onLogout={() => void signOut(auth)}
@@ -1521,7 +1552,7 @@ function CommunityPanel({
             <PageHeader title="Kuponlar" description="Topluluğuna özel işletme kuponlarını oluştur ve yayın durumlarını yönet." />
           ) : null}
 
-          {error ? (
+          {error && tab !== "quizzes" ? (
             <div className="inline-message inline-message--error admin-message" role="alert">{error}</div>
           ) : null}
           {notice ? (
@@ -1871,6 +1902,15 @@ function CommunityPanel({
               )}
             </section>
           ) : null}
+
+          {tab === "quizzes" ? (
+            <CommunityQuizAdmin
+              organizationId={context.organizationId}
+              organizationName={context.organizationName}
+              canManage={context.membershipRole === "manager"}
+              onQuizCountChange={setQuizCount}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -2039,7 +2079,7 @@ function CommunityEntryCard({
   );
 }
 
-type AdminTab = "discounts" | "home" | "notifications" | "coupons" | "menu" | "kyk" | "suspended" | "ads" | "calendar" | "feedback" | "businesses" | "communities" | "market" | "social" | "audit";
+type AdminTab = "discounts" | "home" | "notifications" | "coupons" | "menu" | "kyk" | "suspended" | "ads" | "calendar" | "events" | "feedback" | "businesses" | "communities" | "market" | "social" | "audit";
 
 // "Load more" buttons belong to the tab that lists those records.
 const LOAD_MORE_TABS: Record<string, AdminTab[]> = {
@@ -2194,6 +2234,8 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
   const [communityName, setCommunityName] = useState("");
   const [communityUniversity, setCommunityUniversity] = useState("");
   const [creatingCommunity, setCreatingCommunity] = useState(false);
+  const [communityIsTest, setCommunityIsTest] = useState(false);
+  const [togglingCommunityId, setTogglingCommunityId] = useState<string | null>(null);
   const [communityOrganizationId, setCommunityOrganizationId] = useState("");
   const [communityEmail, setCommunityEmail] = useState("");
   const [communityManagerName, setCommunityManagerName] = useState("");
@@ -2286,7 +2328,13 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
       setMenuWeekEnd(response.data.diningMenu?.weekEnd ?? "");
       setMenuDays(diningDaysForForm(response.data.diningMenu));
       fillBannerForm(bannerForSlot(response.data, bannerSlot));
-      await Promise.all([loadCommunityApplications(false), loadBusinessApplications(false)]);
+      if (!data) {
+        await Promise.all([loadCommunityApplications(false), loadBusinessApplications(false)]);
+      } else if (tab === "communities") {
+        await loadCommunityApplications(false);
+      } else if (tab === "businesses") {
+        await loadBusinessApplications(false);
+      }
     } catch (requestError) {
       if (isCurrent()) setError(functionErrorMessage(requestError));
     } finally {
@@ -2357,6 +2405,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
     } finally {
       setReviewing("");
       await refresh(false, false);
+      await loadBusinessApplications(false);
     }
   }
 
@@ -2382,6 +2431,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
     } finally {
       setReviewing("");
       await refresh(false, false);
+      await loadCommunityApplications(false);
     }
   }
 
@@ -2510,15 +2560,37 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
         name: communityName.trim(),
         type: "community",
         university: communityUniversity.trim(),
+        listed: !communityIsTest,
       });
       setCommunityName("");
       setCommunityUniversity("");
+      setCommunityIsTest(false);
       setNotice("Topluluk oluşturuldu. Şimdi yönetici hesabını atayabilirsiniz.");
       await refresh(false);
     } catch (requestError) {
       setError(functionErrorMessage(requestError));
     } finally {
       setCreatingCommunity(false);
+    }
+  }
+
+  async function handleToggleCommunityListing(community: AdminCommunity) {
+    const isCurrentlyListed = community.listed !== false;
+    const nextListed = !isCurrentlyListed;
+    setTogglingCommunityId(community.id);
+    setError("");
+    setNotice("");
+    try {
+      await setOrganizationListing({
+        organizationId: community.id,
+        listed: nextListed,
+      });
+      setNotice(nextListed ? `“${community.name}” mobilde yayına alındı.` : `“${community.name}” mobilde gizlendi (yalnızca yetkili yöneticiler görebilir).`);
+      await refresh(false);
+    } catch (requestError) {
+      setError(functionErrorMessage(requestError));
+    } finally {
+      setTogglingCommunityId(null);
     }
   }
 
@@ -3409,6 +3481,10 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
                 <input id="community-name" value={communityName} onChange={(event) => setCommunityName(event.target.value)} placeholder="Örn. Kadın Girişimciler Topluluğu" required />
                 <label className="field-label field-label-spaced" htmlFor="community-university">Üniversite</label>
                 <input id="community-university" value={communityUniversity} onChange={(event) => setCommunityUniversity(event.target.value)} placeholder="Örn. Akdeniz Üniversitesi" required />
+                <label className="checkbox-field" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "12px", marginBottom: "8px", fontSize: "14px", cursor: "pointer" }}>
+                  <input type="checkbox" checked={communityIsTest} onChange={(event) => setCommunityIsTest(event.target.checked)} />
+                  <span>Liste dışı / Dahili test olarak oluştur (Öğrencilere gizli)</span>
+                </label>
                 <button className="primary-button" disabled={creatingCommunity || !communityName.trim() || !communityUniversity.trim()}>{creatingCommunity ? "Oluşturuluyor…" : "Topluluğu oluştur"}</button>
               </form>
             </div>
@@ -3436,7 +3512,35 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
               <div className="section-title-row"><div><h2>Aktif topluluklar</h2><p>{data.communities.length} topluluk</p></div></div>
               <div className="business-list">
                 {data.communities.length === 0 ? <div className="empty-state compact-empty"><h3>Henüz topluluk yok</h3></div> : data.communities.map((community) => (
-                  <div key={community.id}><span className="business-avatar">{community.name.slice(0, 1).toLocaleUpperCase("tr-TR")}</span><div><strong>{community.name}</strong><small>{community.university}{community.legacyTestCommunityId ? " · Good4Test bağlı" : ""}</small></div></div>
+                  (() => {
+                    const isListed = community.listed !== false;
+                    const isBusy = togglingCommunityId === community.id;
+                    return (
+                      <div key={community.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                          <span className="business-avatar">{community.name.slice(0, 1).toLocaleUpperCase("tr-TR")}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                              <strong>{community.name}</strong>
+                              <span className={`status-pill ${isListed ? "status-pill--published" : "status-pill--pending"}`}>
+                                {isListed ? "Mobilde Yayında" : "Gizli / Test"}
+                              </span>
+                            </div>
+                            <small>{community.university}{community.legacyTestCommunityId ? " · Good4Test bağlı" : ""}</small>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="quiet-button compact-button"
+                          style={{ flexShrink: 0 }}
+                          disabled={isBusy}
+                          onClick={() => void handleToggleCommunityListing(community)}
+                        >
+                          {isBusy ? "İşleniyor…" : isListed ? "Mobilde Gizle" : "Mobilde Listele"}
+                        </button>
+                      </div>
+                    );
+                  })()
                 ))}
               </div>
             </div>
@@ -3445,6 +3549,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
 
         {!loading && data && tab === "market" && <CampusClosetAdmin onPendingCountChange={setMarketPendingCount} />}
         {!loading && data && tab === "social" && <SocialActivitiesAdmin onPendingCountChange={setSocialPendingCount} />}
+        {!loading && data && tab === "events" && <CampusEventsAdmin />}
 
         {!loading && data && tab === "audit" && (
           <section className="admin-section" aria-labelledby="audit-title">
@@ -3493,31 +3598,36 @@ export default function App({ portal = "staff" }: { portal?: PortalEntrance }) {
   const [requestScope] = useState(createAccountRequestScope);
   const contextRequest = useRef<(() => boolean) | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-    requestScope.setAccount(nextUser?.uid ?? null);
-    contextRequest.current = null;
-    setUser(nextUser);
-    setContext(null);
-    setAccessError("");
-    setAuthReady(true);
-
-    if (!nextUser) {
-      setContextLoading(false);
-      return;
-    }
-
+  const loadContext = useCallback((targetUser: User) => {
     setContextLoading(true);
-    const requestIsCurrent = requestScope.start(nextUser.uid)!;
-    const isCurrent = () => requestIsCurrent() && auth.currentUser?.uid === nextUser.uid;
+    setAccessError("");
+    const requestIsCurrent = requestScope.start(targetUser.uid)!;
+    const isCurrent = () => requestIsCurrent() && auth.currentUser?.uid === targetUser.uid;
     contextRequest.current = isCurrent;
     void getPortalContext()
       .then((response) => { if (isCurrent()) setContext(response.data); })
       .catch((error) => { if (isCurrent()) setAccessError(functionErrorMessage(error)); })
       .finally(() => { if (isCurrent()) setContextLoading(false); });
+  }, [requestScope]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      requestScope.setAccount(nextUser?.uid ?? null);
+      contextRequest.current = null;
+      setUser(nextUser);
+      setContext(null);
+      setAccessError("");
+      setAuthReady(true);
+
+      if (!nextUser) {
+        setContextLoading(false);
+        return;
+      }
+
+      loadContext(nextUser);
     });
     return () => { unsubscribe(); requestScope.setAccount(null); contextRequest.current = null; };
-  }, [requestScope]);
+  }, [requestScope, loadContext]);
 
   if (!authReady || contextLoading) {
     return (
@@ -3534,7 +3644,35 @@ export default function App({ portal = "staff" }: { portal?: PortalEntrance }) {
   }
 
   if (accessError || !context) {
-    return <AccessError message={accessError || "İşletme bilgisi bulunamadı."} />;
+    return (
+      <AccessError
+        message={accessError || "İşletme bilgisi bulunamadı."}
+        onRetry={user ? () => loadContext(user) : undefined}
+      />
+    );
+  }
+
+  const quizSessionIdParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("quizSessionId") : null;
+  if (quizSessionIdParam && (context.portalRole === "community" || context.portalRole === "admin")) {
+    const orgId = context.portalRole === "community" ? context.organizationId : "";
+    const orgName = context.portalRole === "community" ? context.organizationName : "Good4 Canlı Quiz";
+    return (
+      <QuizPresenterView
+        sessionId={quizSessionIdParam}
+        organizationId={orgId}
+        organizationName={orgName}
+        onClose={() => {
+          if (typeof window !== "undefined" && window.opener) {
+            window.close();
+          } else if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("quizSessionId");
+            window.history.replaceState({}, "", url.toString());
+            window.location.reload();
+          }
+        }}
+      />
+    );
   }
 
   if (context.portalRole === "applicant") {

@@ -34,11 +34,14 @@ Yeni bir kullanıcı tipi eklerken aşağıdaki yapıları aynı kalıpla çoğa
 - `composeApp/src/commonMain/kotlin/com/good4/user/domain/UserRole.kt`
     - Yeni role ekle: ör. `ADMIN2("admin2")`
 
-### 2.2 Navigation
+### 2.2 Navigation & Analytics Screen Tracking
 - `composeApp/src/commonMain/kotlin/com/good4/navigation/Route.kt`
     - Yeni route ekle: `data object NewUserHome : Route()`
+- `composeApp/src/commonMain/kotlin/com/good4/analytics/AnalyticsTracker.kt`
+    - Yeni ekranı `AnalyticsScreen` enum'ına ekle: ör. `NEW_USER_HOME("new_user", "new_user_home")`
 - `composeApp/src/commonMain/kotlin/com/good4/navigation/NavGraph.kt`
     - `composable<Route.NewUserHome>` ekle
+    - `LaunchedEffect(currentEntry?.destination)` içindeki `when` bloğuna rota eşlemesini ekle: `dest.hasRoute<Route.NewUserHome>() -> AnalyticsScreen.NEW_USER_HOME`
     - `navigateToHome` içinde `when (userRole)` güncelle
 
 ### 2.3 Home Screen (Alt menü)
@@ -166,6 +169,7 @@ ProductFormFields(
 - **UI** sadece state’i tüketmeli.
 - Renk/strings hardcoded yapılmamalı.
 - Yeni role eklerken: Route + NavGraph + UserRole + HomeScreen eş zamanlı güncellenmeli.
+- **Analytics & Screen Tracking**: Yeni rota/ekran eklendiğinde `AnalyticsScreen` ve `NavGraph` ekran takibi güncellenmeli. ViewModel'da kritik aksiyonlar `Interaction` ve `AnalyticsTarget` katalog enum'larıyla (`analytics.click()`, `analytics.result()`) izlenmeli, ViewModel'a `analytics: AnalyticsTracker = NoOpAnalyticsTracker` verilip `Modules.kt`'de `analytics = get()` tanımlanmalı. KVKK gereği serbest metin veya ID kesinlikle gönderilmemeli.
 
 ## 8) Data / Repository / DTO kuralları
 - **DTO** modelleri Firestore/Network ham verisini temsil eder.
@@ -243,3 +247,20 @@ Firebase Console'da ilgili Android uygulamasının altına şu parmak izlerinin 
 - Gerçek edu kanıtı (`eduVerified`, `eduEmail`, `eduEmailClaims`) ile erişim kararını (`campusAccessAllowed`, `accessSource`) karıştırmayın. Admin testi gerçek okul doğrulaması alanlarını değiştirmez.
 - Mobil UI sunucudan gelen erişim/test durumunu tüketir; yerel role göre yetki üretmez. Bağlantı kaldırma ve doğrulama değişiminde UID/sürüm kontrollü önbellek geçersizleştirmesini koruyun.
 - Bu alanı değiştirmeden önce [merkezi politika dokümanını](docs/CAMPUS_ACCESS_POLICY.md) okuyun. Test yetkisi yönetimi, sessionId, kotalar, bağlantı kaldırma ve yayın kuralları burada tanımlıdır.
+
+## 13) App Store ve Google Play Store uyumluluk kuralları (`good4-store-compliance`)
+- **İki Mağaza Perspektifi**: Mağaza gönderim öncesi denetimler Apple App Store Review Guidelines ve Google Play Developer Program Policies'i birlikte ele almalıdır.
+- **Kritik Ret Engelleri**:
+  - **Gizlilik & Veri**: Canlı HTTPS gizlilik politikası (`https://good4tr-v2.web.app/gizlilik-politikasi`), in-app bağlantı, iOS `PrivacyInfo.xcprivacy` ve Google Play Data Safety form beyanlarının kodla tam uyumu.
+  - **Hesap Silme**: Hem iOS hem Android'de self-serve hesap silme (`Profile > AccountSettingsScreen > ProfileDeleteAccountButton`), iOS Sign in with Apple token iptali (`revokeAppleTokenIfNeeded()`) ve Google Play için harici web hesap silme bağlantısı.
+  - **İkinci El / Fiziksel Model (IAP İstisnası)**: Kampüs Dolabı elden teslim modelidir; Good4 ödeme almaz, komisyonsuzdur. İnceleme notlarında IAP atlatması sanılmaması için bu model açıkça belirtilmelidir.
+  - **UGC & Moderasyon**: Topluluk ve Kampüs Dolabı içeriklerinde şikayet et (report) ve kullanıcı engelle (block) işlevleri eksiksiz sunulmalıdır.
+  - **Reviewer Erişimi**: Kampüs Dolabı ve Sosyal'in incelenebilmesi için hem App Store Connect hem Google Play Console App Access alanında doğrulanmış `.edu.tr` demo hesabı sağlanmalıdır.
+
+
+## 14) Test Toplulukları ve Görünürlük Politikası (Production Test Communities)
+- **Gizlilik Kuralı**: Production (`good4tr-v2`) ortamında açılan test ve dahili topluluklar kesinlikle normal öğrencilere/kullanıcılara görünmemelidir.
+- **Standart Görünürlük Alanı**: Test veya dahili topluluk belgelerinde `listed: false` değeri tanımlanır (liste dışı). Kodda ayrı bir `isTest` bayrağı aranmaz, tek otorite `listed` alanıdır.
+- **İstemci Filtreleme**: Mobil uygulamada (`CommunityViewModel`), topluluk listelenirken `c.data.listed || c.id in access.communityIds` kuralı uygulanır; böylece normal kullanıcılar liste dışı toplulukları göremezken yalnızca atanmış yöneticiler (`manager`, `staff`) ve adminler kendi topluluklarına erişip test (Canlı Quiz, etkinlik vb.) yapabilir.
+- **Admin Panel Yönetimi**: Good4 Admin panelinde (`firebase/v2/web` -> Topluluklar sekmesi) her topluluğun listelenme durumu (`listed: true / false`) badge ile gösterilmeli ve tek tıkla ("Mobilde Listele" / "Mobilde Gizle") değiştirilebilmelidir. Yeni topluluk oluşturulurken "Liste dışı / Dahili test olarak oluştur" seçeneği sunulmalıdır.
+- **Yönetici Giriş Davranışı**: Bir kullanıcı topluluk yöneticisi olsa dahi uygulama açılışında zorla yönetici ekranına yönlendirilmez (ekran gaspı yapılmaz). Kullanıcı normal bir öğrenci gibi ana sayfayı kullanabilir ve istediğinde Topluluklar sekmesine tıklayarak kendi topluluğunu yönetir.

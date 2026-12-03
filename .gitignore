@@ -17,6 +17,7 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 # Kotlin/Compose Multiplatform
+.jdk/
 .konan/
 .kotlinc/
 .compose-cache/
@@ -71,6 +72,11 @@ skills-lock.json
 !.agents/skills/good4-pre-release/SKILL.md
 !.agents/skills/good4-pre-release/agents/
 !.agents/skills/good4-pre-release/agents/openai.yaml
+!.agents/skills/good4-store-compliance/
+!.agents/skills/good4-store-compliance/SKILL.md
+!.agents/skills/good4-store-compliance/agents/
+!.agents/skills/good4-store-compliance/agents/openai.yaml
+!.claude/skills/good4-store-compliance
 
 # CocoaPods
 iosApp/Pods/
@@ -86,6 +92,7 @@ iosApp/iosApp.xcworkspace/
 **/.firebase/
 /tmp/
 /output/
+firebase/v2/scripts/create-test-community.mjs
 
 # AI review status
 .ai_approved

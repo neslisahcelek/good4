@@ -17,7 +17,7 @@ Amaç, yayın adayını gerçekten denetlemek ve eksikleri somut kanıtla göste
 
 ## Store review öncesi: dar kapsam
 
-Bu modu diğer kontrollerden önce seç. Kullanıcı “store review öncesi”, “App Store'a göndermeden önce” veya “Google Play incelemesi öncesi” kontrol isterse yalnız [kaynak kodu inceleme rehberini](references/store-review.md) uygula ve o rehberin kısa raporuyla bitir.
+Bu modu diğer kontrollerden önce seç. Kullanıcı “store review öncesi”, “App Store'a göndermeden önce” veya “Google Play incelemesi öncesi” kontrol isterse [kaynak kodu inceleme rehberini](references/store-review.md) ve [good4-store-compliance](../good4-store-compliance/SKILL.md) standartlarını uygula ve o rehberin formatıyla bitir.
 
 - Bu modda aşağıdaki sürüm/ortam, derleme/paket, backend, cihaz, mağaza bilgileri ve kapsamlı yayın kararı bölümlerini çalıştırma. Build, archive, imza, test komutu, gizlilik politikası/beyan denetimi, canlı Firebase sorgusu, mağaza Console erişimi veya dış URL kontrolü yapma.
 - Başlangıç okumalarını repo talimatları, hedef diff, ilgili kaynaklar ve `good4-code-review` ile sınırla. Diğer skill'leri yalnız değişen kodu anlamak için gerektiğinde yükle; genel yayın denetimini başlatma.
@@ -33,6 +33,7 @@ Aşağıdaki bölümler genel “sürüm öncesi / yayına hazır mı” denetim
 - Android `composeApp/src/prod/google-services.json` ve varsa kök fallback'in project/package eşleşmesini doğrula. Google Services plugin'in seçtiği matching client'ta `client_type: 3` Web OAuth ID ve üretilen `default_web_client_id` bulunmalı. ID'yi uydurma veya eski V1 client'ını kullanma.
 - `composeApp/src/main/res/raw/keep.xml` içindeki `default_web_client_id` koruması ile `composeApp/proguard-rules.pro` Credential Manager / googleid keep kurallarını denetle. Debug Google girişinin çalışması küçültülmüş release'in çalıştığını kanıtlamaz.
 - iOS `GoogleService-Info-Prod.plist`, build phase'in pakete kopyaladığı plist, bundle ID ve URL scheme/reversed client ID eşleşmesini kontrol et. İzin açıklamaları, entitlements, Push ve App Attest capability/provisioning uyumunu doğrula.
+- iOS `Package.resolved` dosyasını denetle: dSYM sembol eksikliğini önlemek için Firestore kaynak paketleri (`abseil-cpp-SwiftPM`, `grpc-ios`, `boringSSL-SwiftPM`) kilitli olmalıdır; yerel Xcode açılışının ürettiği ikili (`abseil-cpp-binary`, `grpc-binary`) pinleri prod yayına karışmamalıdır.
 
 ## Derleme, test ve yayın paketi
 

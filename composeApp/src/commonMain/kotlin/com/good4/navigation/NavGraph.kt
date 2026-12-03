@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.good4.analytics.AnalyticsInteractionViewModel
+import com.good4.analytics.AnalyticsScreen
 import com.good4.notification.NotificationsViewModel
 import com.good4.notification.PushSignals
 import androidx.compose.ui.Modifier
@@ -17,6 +19,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.good4.auth.data.repository.AuthRepository
 import com.good4.campuscloset.CampusEmailVerificationLinks
+import com.good4.quiz.presentation.join.QuizJoinLinks
 import org.koin.compose.koinInject
 import com.good4.admin.presentation.home.AdminHomeScreenRoot
 import com.good4.admin.presentation.profile.AdminProfileScreen
@@ -71,11 +74,60 @@ fun Good4NavGraph(
     val primaryAuth: AuthRepository = koinInject()
     val primaryUser by primaryAuth.authStateFlow.collectAsStateWithLifecycle(initialValue = primaryAuth.currentUser)
     val campusLink by CampusEmailVerificationLinks.pending.collectAsStateWithLifecycle()
+    val quizJoinSessionId by QuizJoinLinks.pending.collectAsStateWithLifecycle()
     val currentEntry by navController.currentBackStackEntryAsState()
     val pushManager = androidx.compose.runtime.remember(primaryAuth) { com.good4.notification.PushRegistrationManager(primaryAuth) }
     val pushDestination by com.good4.notification.CampusPushNotifications.pending.collectAsStateWithLifecycle()
     val configRepo: AppConfigRepository = koinInject()
+    val analytics: AnalyticsInteractionViewModel = koinViewModel()
     val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(currentEntry?.destination) {
+        val dest = currentEntry?.destination ?: return@LaunchedEffect
+        val screen = when {
+            dest.hasRoute<Route.Splash>() -> AnalyticsScreen.SPLASH
+            dest.hasRoute<Route.ForceUpdate>() -> AnalyticsScreen.FORCE_UPDATE
+            dest.hasRoute<Route.Login>() -> AnalyticsScreen.LOGIN
+            dest.hasRoute<Route.StudentRegister>() -> AnalyticsScreen.STUDENT_REGISTER
+            dest.hasRoute<Route.BusinessRegister>() -> AnalyticsScreen.BUSINESS_REGISTER
+            dest.hasRoute<Route.EmailVerification>() -> AnalyticsScreen.EMAIL_VERIFICATION
+            dest.hasRoute<Route.SessionRestore>() -> AnalyticsScreen.SESSION_RESTORE
+            dest.hasRoute<Route.StudentHome>() -> AnalyticsScreen.STUDENT_HOME
+            dest.hasRoute<Route.EditHome>() -> AnalyticsScreen.EDIT_HOME
+            dest.hasRoute<Route.AcademicCalendar>() -> AnalyticsScreen.ACADEMIC_CALENDAR
+            dest.hasRoute<Route.ClassSchedule>() -> AnalyticsScreen.CLASS_SCHEDULE
+            dest.hasRoute<Route.StudentProfile>() -> AnalyticsScreen.STUDENT_PROFILE
+            dest.hasRoute<Route.StudentAccountSettings>() -> AnalyticsScreen.ACCOUNT_SETTINGS
+            dest.hasRoute<Route.Notifications>() -> AnalyticsScreen.NOTIFICATIONS
+            dest.hasRoute<Route.Discounts>() -> AnalyticsScreen.DISCOUNTS
+            dest.hasRoute<Route.CampusCloset>() -> AnalyticsScreen.CAMPUS_CLOSET
+            dest.hasRoute<Route.CampusClosetListing>() -> AnalyticsScreen.CAMPUS_CLOSET_LISTING
+            dest.hasRoute<Route.CampusClosetNewListing>() -> AnalyticsScreen.CAMPUS_CLOSET_NEW_LISTING
+            dest.hasRoute<Route.CampusClosetMyListings>() -> AnalyticsScreen.CAMPUS_CLOSET_MY_LISTINGS
+            dest.hasRoute<Route.CampusClosetInbox>() -> AnalyticsScreen.CAMPUS_CLOSET_INBOX
+            dest.hasRoute<Route.CampusClosetFavorites>() -> AnalyticsScreen.CAMPUS_CLOSET_FAVORITES
+            dest.hasRoute<Route.CampusClosetBlocked>() -> AnalyticsScreen.CAMPUS_CLOSET_BLOCKED
+            dest.hasRoute<Route.CampusClosetChat>() -> AnalyticsScreen.CAMPUS_CLOSET_CHAT
+            dest.hasRoute<Route.Social>() -> AnalyticsScreen.SOCIAL
+            dest.hasRoute<Route.CampusEvents>() -> AnalyticsScreen.CAMPUS_EVENTS
+            dest.hasRoute<Route.SocialCreate>() -> AnalyticsScreen.SOCIAL_CREATE
+            dest.hasRoute<Route.SocialActivity>() -> AnalyticsScreen.SOCIAL_ACTIVITY
+            dest.hasRoute<Route.SocialRequests>() -> AnalyticsScreen.SOCIAL_REQUESTS
+            dest.hasRoute<Route.SocialInbox>() -> AnalyticsScreen.SOCIAL_INBOX
+            dest.hasRoute<Route.SocialChat>() -> AnalyticsScreen.SOCIAL_CHAT
+            dest.hasRoute<Route.BusinessHome>() -> AnalyticsScreen.BUSINESS_HOME
+            dest.hasRoute<Route.BusinessProfile>() -> AnalyticsScreen.BUSINESS_PROFILE
+            dest.hasRoute<Route.BusinessAccountSettings>() -> AnalyticsScreen.BUSINESS_ACCOUNT_SETTINGS
+            dest.hasRoute<Route.AdminHome>() -> AnalyticsScreen.ADMIN_HOME
+            dest.hasRoute<Route.AdminProfile>() -> AnalyticsScreen.ADMIN_PROFILE
+            dest.hasRoute<Route.AdminAccountSettings>() -> AnalyticsScreen.ADMIN_ACCOUNT_SETTINGS
+            dest.hasRoute<Route.QuizPlay>() -> AnalyticsScreen.QUIZ_PLAY
+            dest.hasRoute<Route.QuizHost>() -> AnalyticsScreen.QUIZ_HOST
+            dest.hasRoute<Route.QuizReport>() -> AnalyticsScreen.QUIZ_REPORT
+            else -> null
+        }
+        screen?.let { analytics.screenView(it) }
+    }
 
     LifecycleResumeEffect(currentEntry?.destination) {
         val dest = currentEntry?.destination
@@ -127,6 +179,19 @@ fun Good4NavGraph(
             && !destination.hasRoute<Route.SocialActivity>()) {
             navController.navigate(Route.CampusCloset) { launchSingleTop = true }
         }
+    }
+    // Live quiz join link (web join page / host QR). Waits until the user is signed in and past
+    // startup and auth screens, so a link opened before login still lands on the quiz afterwards.
+    LaunchedEffect(quizJoinSessionId, primaryUser?.uid, currentEntry?.destination) {
+        val sessionId = quizJoinSessionId ?: return@LaunchedEffect
+        if (primaryUser == null) return@LaunchedEffect
+        val destination = currentEntry?.destination ?: return@LaunchedEffect
+        if (destination.hasRoute<Route.ForceUpdate>() || destination.hasRoute<Route.Splash>()
+            || destination.hasRoute<Route.SessionRestore>() || destination.hasRoute<Route.Login>()
+            || destination.hasRoute<Route.RegisterOptions>() || destination.hasRoute<Route.StudentRegister>()
+            || destination.hasRoute<Route.BusinessRegister>() || destination.hasRoute<Route.EmailVerification>()) return@LaunchedEffect
+        QuizJoinLinks.consume(sessionId)
+        navController.navigate(Route.QuizPlay(sessionId)) { launchSingleTop = true }
     }
     val notificationsViewModel: NotificationsViewModel = koinViewModel()
     LifecycleResumeEffect(notificationsViewModel) {
@@ -312,11 +377,20 @@ fun Good4NavGraph(
                 onNavigateToSocial = {
                     navController.navigate(Route.Social)
                 },
+                onNavigateToCampusEvents = {
+                    navController.navigate(Route.CampusEvents)
+                },
                 onNavigateToClassSchedule = {
                     navController.navigate(Route.ClassSchedule)
                 },
                 onNavigateToEditHome = { communityManager ->
                     navController.navigate(Route.EditHome(communityManager))
+                },
+                onNavigateToQuizHost = { sessionId ->
+                    navController.navigate(Route.QuizHost(sessionId))
+                },
+                onNavigateToQuizPlay = { sessionId ->
+                    navController.navigate(Route.QuizPlay(sessionId))
                 }
             )
         }
@@ -412,6 +486,13 @@ fun Good4NavGraph(
             )
         }
 
+        composable<Route.CampusEvents> {
+            com.good4.campusevents.CampusEventsRoute(
+                viewModel = koinViewModel(),
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         composable<Route.Social> {
             com.good4.social.SocialScreen(
                 onBack = { navController.popBackStack() },
@@ -470,8 +551,18 @@ fun Good4NavGraph(
 
         composable<Route.NotificationEvent> { backStackEntry ->
             val target = backStackEntry.toRoute<Route.NotificationEvent>()
-            com.good4.community.CommunitiesScreen(onBack = { navController.popBackStack() },
-                 initialOrganizationId = target.organizationId, initialEventId = target.eventId, initialShowTicket = target.showTicket)
+            com.good4.community.CommunitiesScreen(
+                onBack = { navController.popBackStack() },
+                initialOrganizationId = target.organizationId,
+                initialEventId = target.eventId,
+                initialShowTicket = target.showTicket,
+                onNavigateToQuizHost = { sessionId ->
+                    navController.navigate(Route.QuizHost(sessionId))
+                },
+                onNavigateToQuizPlay = { sessionId ->
+                    navController.navigate(Route.QuizPlay(sessionId))
+                }
+            )
         }
 
         composable<Route.Notifications> {
@@ -585,6 +676,37 @@ fun Good4NavGraph(
                 mode = AccountSettingsMode.ADMIN,
                 onBackClick = { navController.popBackStack() },
                 onLogout = { navController.navigateToLogin() }
+            )
+        }
+
+        composable<Route.QuizPlay> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.QuizPlay>()
+            val viewModel: com.good4.quiz.presentation.play.QuizPlayerViewModel =
+                koinViewModel(parameters = { org.koin.core.parameter.parametersOf(route.sessionId) })
+            com.good4.quiz.presentation.play.QuizPlayerScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable<Route.QuizHost> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.QuizHost>()
+            val viewModel: com.good4.quiz.presentation.host.QuizHostViewModel =
+                koinViewModel(parameters = { org.koin.core.parameter.parametersOf(route.sessionId) })
+            com.good4.quiz.presentation.host.QuizHostScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onViewReport = { sessionId -> navController.navigate(Route.QuizReport(sessionId)) }
+            )
+        }
+
+        composable<Route.QuizReport> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.QuizReport>()
+            val viewModel: com.good4.quiz.presentation.host.QuizReportViewModel =
+                koinViewModel(parameters = { org.koin.core.parameter.parametersOf(route.sessionId) })
+            com.good4.quiz.presentation.host.QuizReportScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
             )
         }
 

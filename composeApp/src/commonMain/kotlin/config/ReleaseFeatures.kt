@@ -25,10 +25,14 @@ object ReleaseFeatures {
     /** Sosyal etkinlikler use the V2 social callables; the server keeps them off until app_config enables them. */
     val socialActivities: Boolean get() = isV2
 
+    /** Kampüs etkinlikleri read the imported `campusEvents` collection, which exists only on V2 projects. */
+    val campusEvents: Boolean get() = isV2
+
     /** In-app staff panels still use legacy collections; V2 staff are sent to the web panel. */
     val inAppStaffPanels: Boolean get() = !isV2
 
     val WEB_PANEL_URL: String get() = if (AppEnvironment.useFirebaseEmulators) "http://${AppEnvironment.firebaseEmulatorHost}:5005/admin" else "https://${AppEnvironment.firebaseProjectId}.web.app/admin"
     /** The web form a club fills in to join Good4; an admin approves it and makes the applicant the manager. */
     val COMMUNITY_APPLY_URL: String get() = if (AppEnvironment.useFirebaseEmulators) "http://${AppEnvironment.firebaseEmulatorHost}:5005/topluluk-basvuru" else "https://${AppEnvironment.firebaseProjectId}.web.app/topluluk-basvuru"
+    val COMMUNITY_PANEL_URL: String get() = if (AppEnvironment.useFirebaseEmulators) "http://${AppEnvironment.firebaseEmulatorHost}:5005/topluluk-paneli" else "https://${AppEnvironment.firebaseProjectId}.web.app/topluluk-paneli"
 }

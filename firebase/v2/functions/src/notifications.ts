@@ -115,6 +115,44 @@ export async function markNotificationsReadService(database: Firestore, uid: str
   return { saved: true };
 }
 
+export async function deleteNotificationsService(database: Firestore, uid: string, input: Record<string, unknown>) {
+  await database.runTransaction((transaction) => requireActiveActor(database, transaction, uid));
+  const collection = database.collection(`users/${uid}/notifications`);
+  const all = input.all === true;
+  const now = Math.floor(Date.now() / 1000);
+
+  if (all) {
+    const docs = (await collection.limit(500).get()).docs.filter((doc) => (doc.get("deletedAt") ?? 0) === 0);
+    if (docs.length > 0) {
+      const batch = database.batch();
+      docs.forEach((doc) => batch.set(doc.ref, { deletedAt: now }, { merge: true }));
+      await batch.commit();
+    }
+    return { deletedCount: docs.length };
+  }
+
+  if (input.notificationIds !== undefined) {
+    if (!Array.isArray(input.notificationIds) || input.notificationIds.length > 100) {
+      throw new HttpsError("invalid-argument", "NOTIFICATION_IDS_INVALID");
+    }
+    const safeIds = [...new Set(input.notificationIds.map((value) => id(value, "notificationId", 256)))];
+    if (safeIds.length > 0) {
+      const batch = database.batch();
+      safeIds.forEach((notificationId) => batch.set(collection.doc(notificationId), { deletedAt: now }, { merge: true }));
+      await batch.commit();
+    }
+    return { deletedCount: safeIds.length };
+  }
+
+  if (input.notificationId !== undefined) {
+    const safeId = id(input.notificationId, "notificationId", 256);
+    await collection.doc(safeId).set({ deletedAt: now }, { merge: true });
+    return { deletedCount: 1 };
+  }
+
+  throw new HttpsError("invalid-argument", "INVALID_INPUT");
+}
+
 async function validateAnnouncement(database: Firestore, uid: string, input: Record<string, unknown>): Promise<NotificationJob> {
   await requireGood4Admin(database, uid);
   const title = requireNonEmptyString(input.title, "title", 120);
@@ -257,7 +295,7 @@ async function deliverToUser(database: Firestore, jobId: string, uid: string, jo
     if (user.get("status") !== "active") return false;
     transaction.set(delivery, { uid }, { merge: true });
     if (!existing.exists) transaction.create(inbox, { kind: job.kind, title: job.title, body: job.body,
-      organizationId: job.organizationId, eventId: job.eventId, createdAt: Math.floor(Date.now() / 1000), readAt: 0 });
+      organizationId: job.organizationId, eventId: job.eventId, createdAt: Math.floor(Date.now() / 1000), readAt: 0, deletedAt: 0 });
     return true;
   });
   if (!canDeliver) return;

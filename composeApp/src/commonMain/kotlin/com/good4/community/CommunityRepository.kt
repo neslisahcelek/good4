@@ -38,7 +38,8 @@ data class CommunityDto(
     val logoUrl: String = "",
     val coverUrl: String = "",
     /** Instagram username without "@", as `InstagramHandle.normalize` leaves it. */
-    val instagram: String = ""
+    val instagram: String = "",
+    val listed: Boolean = true
 )
 
 @Serializable
@@ -53,7 +54,8 @@ data class CommunityAccessDto(
 data class V2OrganizationDto(
     val name: String = "", val type: String = "", val status: String = "",
     val university: String = "", val description: String = "", val logoUrl: String = "", val coverUrl: String = "",
-    val instagram: String = ""
+    val instagram: String = "",
+    val listed: Boolean = true
 )
 
 @Serializable
@@ -215,7 +217,7 @@ class CommunityRepository(
             is Result.Success -> result.data.map {
                 Community(it.id, CommunityDto(it.data.name, it.data.university, it.data.description, it.data.logoUrl, it.data.coverUrl,
                     // Stored values may still be pasted links; keep only a username the page can link to safely.
-                    InstagramHandle.normalize(it.data.instagram).orEmpty()))
+                    instagram = InstagramHandle.normalize(it.data.instagram).orEmpty(), listed = it.data.listed))
             }.sortedBy { it.data.name }
             is Result.Error -> error("Topluluklar yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.")
         }
