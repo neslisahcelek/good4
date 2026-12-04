@@ -406,7 +406,10 @@ fun LoginScreen(
 private val LoginFeatures = listOf(
     HomeShortcut.COMMUNITIES, HomeShortcut.SOCIAL_ACTIVITIES, HomeShortcut.CAMPUS_CLOSET,
     HomeShortcut.DISCOUNTS, HomeShortcut.CLASS_SCHEDULE, HomeShortcut.CAMPUS_MAP,
-)
+).filter {
+    (it != HomeShortcut.SOCIAL_ACTIVITIES || config.ReleaseFeatures.socialActivities)
+        && (it != HomeShortcut.CAMPUS_CLOSET || config.ReleaseFeatures.campusCloset)
+}
 
 @Composable
 private fun EmailPasswordForm(

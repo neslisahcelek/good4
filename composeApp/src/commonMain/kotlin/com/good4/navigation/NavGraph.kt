@@ -161,16 +161,16 @@ fun Good4NavGraph(
             com.good4.notification.CampusPushNotifications.consume(notification)
             if (notification.recipientUid != uid) return@LaunchedEffect
             when (notification.type) {
-                "market_message" -> navController.navigate(Route.CampusClosetChat(notification.targetId)) { launchSingleTop = true }
-                "market_listing" -> navController.navigate(Route.CampusClosetMyListings) { launchSingleTop = true }
-                "social_request", "social_activity" -> navController.navigate(Route.SocialRequests(notification.targetId)) { launchSingleTop = true }
-                "social_conversation", "social_message" -> navController.navigate(Route.SocialChat(notification.targetId)) { launchSingleTop = true }
+                "market_message" -> if (config.ReleaseFeatures.campusCloset) navController.navigate(Route.CampusClosetChat(notification.targetId)) { launchSingleTop = true }
+                "market_listing" -> if (config.ReleaseFeatures.campusCloset) navController.navigate(Route.CampusClosetMyListings) { launchSingleTop = true }
+                "social_request", "social_activity" -> if (config.ReleaseFeatures.socialActivities) navController.navigate(Route.SocialRequests(notification.targetId)) { launchSingleTop = true }
+                "social_conversation", "social_message" -> if (config.ReleaseFeatures.socialActivities) navController.navigate(Route.SocialChat(notification.targetId)) { launchSingleTop = true }
             }
         }
     }
     LaunchedEffect(campusLink, primaryUser?.uid, currentEntry?.destination) {
         val destination = currentEntry?.destination
-        if (campusLink != null && primaryUser != null && destination != null
+        if (config.ReleaseFeatures.campusCloset && campusLink != null && primaryUser != null && destination != null
             && !destination.hasRoute<Route.ForceUpdate>()
             && !destination.hasRoute<Route.Splash>() && !destination.hasRoute<Route.SessionRestore>()
             && !destination.hasRoute<Route.Login>() && !destination.hasRoute<Route.EmailVerification>()

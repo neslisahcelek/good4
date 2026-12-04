@@ -19,11 +19,19 @@ object ReleaseFeatures {
     /** Local email/password login and registration UI; this does not control edu verification mail delivery. */
     val eduEmailAuth: Boolean get() = AppEnvironment.useFirebaseEmulators
 
-    /** Kampüs Dolabı uses V2 market callables and is available on V2 projects. */
-    val campusCloset: Boolean get() = isV2
+    /**
+     * Kampüs Dolabı is left out of the next release (product decision, 04.12.2026): every entry point
+     * (home shortcut, login pills, push taps, edu link landing) is hidden. Screens and V2 market
+     * callables are kept; set this back to `isV2` to bring it back.
+     */
+    val campusCloset: Boolean get() = false
 
-    /** Sosyal etkinlikler use the V2 social callables; the server keeps them off until app_config enables them. */
-    val socialActivities: Boolean get() = isV2
+    /**
+     * Sosyal etkinlikler are left out of the next release (product decision, 04.12.2026), hidden the
+     * same way as Kampüs Dolabı. Set this back to `isV2` to bring them back; the server still gates
+     * them through app_config.
+     */
+    val socialActivities: Boolean get() = false
 
     /** Kampüs etkinlikleri read the imported `campusEvents` collection, which exists only on V2 projects. */
     val campusEvents: Boolean get() = isV2
