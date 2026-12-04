@@ -1,6 +1,32 @@
 import { useEffect, useState } from "react";
 import { quizStrings as s } from "../quizStrings";
 
+// Player avatars use the stage palette (answer colours, lime, podium metals) with readable text.
+const AVATAR_TONES: Array<{ bg: string; fg: string }> = [
+  { bg: "#e2383f", fg: "#ffffff" },
+  { bg: "#1f6fe5", fg: "#ffffff" },
+  { bg: "#f5b800", fg: "#14201a" },
+  { bg: "#26a142", fg: "#ffffff" },
+  { bg: "#a7d80a", fg: "#14201a" },
+  { bg: "#d9894b", fg: "#14201a" },
+  { bg: "#cbd3da", fg: "#14201a" },
+  { bg: "#ffc93c", fg: "#14201a" },
+];
+
+export function getAvatarTone(key: string): { backgroundColor: string; color: string } {
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash << 5) - hash + key.charCodeAt(i);
+    hash |= 0;
+  }
+  const tone = AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+  return { backgroundColor: tone.bg, color: tone.fg };
+}
+
+export function avatarInitial(nickname: string): string {
+  return (nickname || "?").trim().charAt(0).toLocaleUpperCase("tr-TR") || "?";
+}
+
 export interface QuizPresenterTopBarProps {
   title?: string;
   organizationName?: string;
@@ -72,8 +98,8 @@ export function QuizPresenterTopBar({
     <header className="quiz-presenter__topbar">
       {/* Brand & Titles */}
       <div className="quiz-presenter__brand-wrap">
-        <div className="quiz-presenter__logo" title="Good4 Live Quiz">
-          G4
+        <div className="quiz-presenter__logo">
+          <img src="/good4-logo.png" alt="Good4" />
         </div>
         <div className="quiz-presenter__title-group">
           <h1 className="quiz-presenter__main-title">{title}</h1>

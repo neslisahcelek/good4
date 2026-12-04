@@ -421,11 +421,11 @@ export function QuizPresenterView({
   // Render Loading
   if (loading) {
     return (
-      <div className="quiz-presenter" style={{ display: "grid", placeItems: "center" }}>
-        <div style={{ textAlign: "center", color: "#ffffff" }}>
-          <div className="pulse-dot" style={{ width: 24, height: 24, margin: "0 auto 16px" }} />
-          <h2 style={{ fontSize: 22, fontWeight: 700 }}>{s.presenterTitle} hazırlanıyor…</h2>
-          <p style={{ color: "#9aa0a6" }}>Oturum verileri ve katılımcılar yükleniyor</p>
+      <div className="quiz-presenter quiz-presenter--center">
+        <div className="qp-scene" role="status">
+          <div className="qp-spinner" />
+          <h2 className="qp-scene__title">{s.presenterTitle} hazırlanıyor…</h2>
+          <p className="qp-scene__text">Oturum verileri ve katılımcılar yükleniyor</p>
         </div>
       </div>
     );
@@ -434,27 +434,13 @@ export function QuizPresenterView({
   // Render Error
   if (error || !session) {
     return (
-      <div className="quiz-presenter" style={{ display: "grid", placeItems: "center" }}>
-        <div
-          style={{
-            maxWidth: 480,
-            padding: 32,
-            background: "#181b20",
-            borderRadius: 16,
-            border: "1px solid rgba(255, 255, 255, 0.1)",
-            textAlign: "center",
-          }}
-        >
-          <div style={{ fontSize: 48, marginBottom: 16 }}>⚠️</div>
-          <h2 style={{ fontSize: 20, fontWeight: 700, color: "#ffffff", marginBottom: 8 }}>
-            {error || quizErrorMessage("QUIZ_SESSION_NOT_FOUND")}
-          </h2>
-          <button
-            type="button"
-            className="podium-exit-btn"
-            style={{ marginTop: 24 }}
-            onClick={onClose}
-          >
+      <div className="quiz-presenter quiz-presenter--center">
+        <div className="qp-scene" role="alert">
+          <div className="qp-scene__disc qp-scene__disc--error" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 6.5v7M12 17.5v.01" /></svg>
+          </div>
+          <h2 className="qp-scene__title">{error || quizErrorMessage("QUIZ_SESSION_NOT_FOUND")}</h2>
+          <button type="button" className="qp-btn qp-btn--secondary" onClick={onClose}>
             {s.exitPresentation}
           </button>
         </div>
@@ -465,35 +451,23 @@ export function QuizPresenterView({
   // Render Cancelled Phase
   if (session.status === "cancelled") {
     return (
-      <div className="quiz-presenter" style={{ display: "grid", placeItems: "center" }}>
-        <div
-          style={{
-            maxWidth: 480,
-            padding: 36,
-            background: "#181b20",
-            borderRadius: 16,
-            border: "1px solid rgba(211, 47, 47, 0.3)",
-            textAlign: "center",
-          }}
-        >
-          <div style={{ fontSize: 52, marginBottom: 16 }}>🚫</div>
-          <h2 style={{ fontSize: 24, fontWeight: 700, color: "#ef5350", marginBottom: 12 }}>
-            {s.sessionCancelledNotice}
-          </h2>
-          <p style={{ color: "#9aa0a6", marginBottom: 24 }}>
+      <div className="quiz-presenter quiz-presenter--center">
+        <div className="qp-scene">
+          <div className="qp-scene__disc qp-scene__disc--error" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><circle cx="12" cy="12" r="8" /><path d="M6.5 17.5l11-11" /></svg>
+          </div>
+          <h2 className="qp-scene__title">{s.sessionCancelledNotice}</h2>
+          <p className="qp-scene__text">
             Bu quiz oturumu sonlandırılmıştır. Dilediğiniz zaman panodan yeni bir oturum başlatabilirsiniz.
           </p>
-          <button
-            type="button"
-            className="podium-exit-btn"
-            onClick={onClose}
-          >
+          <button type="button" className="qp-btn qp-btn--secondary" onClick={onClose}>
             {s.exitPresentation}
           </button>
         </div>
       </div>
     );
   }
+
 
   const quizTitle = session.title || s.presenterTitle;
   const isLastQuestion =
@@ -503,63 +477,21 @@ export function QuizPresenterView({
     <>
       {/* Toast Notice Banner */}
       {toastNotice ? (
-        <div
-          style={{
-            position: "fixed",
-            top: 80,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 10001,
-            background: "rgba(46, 125, 50, 0.95)",
-            color: "#ffffff",
-            padding: "10px 24px",
-            borderRadius: 999,
-            fontWeight: 600,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-            backdropFilter: "blur(8px)",
-          }}
-        >
+        <div className="qp-toast" role="status">
           {toastNotice}
         </div>
       ) : null}
 
       {/* Action Error Banner */}
       {actionError ? (
-        <div
-          style={{
-            position: "fixed",
-            top: 80,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 10001,
-            background: "rgba(211, 47, 47, 0.95)",
-            color: "#ffffff",
-            padding: "10px 24px",
-            borderRadius: 999,
-            fontWeight: 600,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            backdropFilter: "blur(8px)",
-          }}
-        >
+        <div className="qp-toast qp-toast--error" role="alert">
           <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={() => setActionError("")}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "#ffffff",
-              cursor: "pointer",
-              fontWeight: 700,
-            }}
-          >
-            ✕
+          <button type="button" className="qp-dialog__close" onClick={() => setActionError("")} aria-label="Kapat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
       ) : null}
+
 
       {/* Phase 1: Lobby */}
       {session.status === "lobby" ? (
@@ -642,67 +574,17 @@ export function QuizPresenterView({
 
       {/* Exit Confirmation Dialog */}
       {exitConfirmOpen ? (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.75)",
-            backdropFilter: "blur(12px)",
-            zIndex: 10002,
-            display: "grid",
-            placeItems: "center",
-            padding: 24,
-          }}
-          onClick={() => setExitConfirmOpen(false)}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 480,
-              background: "#181b20",
-              border: "1px solid rgba(255, 255, 255, 0.15)",
-              borderRadius: 16,
-              padding: 28,
-              boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
-              color: "#ffffff",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ fontSize: 20, fontWeight: 700, margin: "0 0 12px" }}>
-              {s.exitConfirmTitle}
-            </h3>
-            <p style={{ color: "#9aa0a6", fontSize: 14, lineHeight: 1.5, margin: "0 0 24px" }}>
-              {s.exitConfirmDesc}
-            </p>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <button
-                type="button"
-                style={{
-                  height: 44,
-                  borderRadius: 10,
-                  border: "none",
-                  background: "#008556",
-                  color: "#ffffff",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-                onClick={onClose}
-              >
+        <div className="qp-overlay" onClick={() => setExitConfirmOpen(false)}>
+          <div className="qp-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3 className="qp-dialog__title">{s.exitConfirmTitle}</h3>
+            <p className="qp-dialog__text">{s.exitConfirmDesc}</p>
+            <div className="qp-dialog__actions">
+              <button type="button" className="qp-btn qp-btn--primary" onClick={onClose}>
                 {s.exitPresentation}
               </button>
-
               <button
                 type="button"
-                style={{
-                  height: 44,
-                  borderRadius: 10,
-                  border: "1px solid rgba(211, 47, 47, 0.5)",
-                  background: "rgba(211, 47, 47, 0.15)",
-                  color: "#ef5350",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className="qp-btn qp-btn--danger"
                 onClick={() => {
                   setExitConfirmOpen(false);
                   setCancelConfirmOpen(true);
@@ -710,20 +592,7 @@ export function QuizPresenterView({
               >
                 {s.cancelSession}
               </button>
-
-              <button
-                type="button"
-                style={{
-                  height: 44,
-                  borderRadius: 10,
-                  border: "1px solid rgba(255, 255, 255, 0.15)",
-                  background: "transparent",
-                  color: "#ffffff",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-                onClick={() => setExitConfirmOpen(false)}
-              >
+              <button type="button" className="qp-btn qp-btn--ghost" onClick={() => setExitConfirmOpen(false)}>
                 {s.cancelButton}
               </button>
             </div>
@@ -733,70 +602,22 @@ export function QuizPresenterView({
 
       {/* Cancel Session Confirmation Dialog */}
       {cancelConfirmOpen ? (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.8)",
-            backdropFilter: "blur(12px)",
-            zIndex: 10003,
-            display: "grid",
-            placeItems: "center",
-            padding: 24,
-          }}
-          onClick={() => setCancelConfirmOpen(false)}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 480,
-              background: "#181b20",
-              border: "1px solid rgba(211, 47, 47, 0.5)",
-              borderRadius: 16,
-              padding: 28,
-              boxShadow: "0 24px 60px rgba(0,0,0,0.7)",
-              color: "#ffffff",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ fontSize: 20, fontWeight: 700, margin: "0 0 12px", color: "#ef5350" }}>
-              {s.cancelSession}
-            </h3>
-            <p style={{ color: "#9aa0a6", fontSize: 14, lineHeight: 1.5, margin: "0 0 24px" }}>
-              {s.cancelConfirmDesc}
-            </p>
-
-            <div style={{ display: "flex", gap: 12 }}>
+        <div className="qp-overlay" onClick={() => setCancelConfirmOpen(false)}>
+          <div className="qp-dialog" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <h3 className="qp-dialog__title qp-dialog__title--danger">{s.cancelSession}</h3>
+            <p className="qp-dialog__text">{s.cancelConfirmDesc}</p>
+            <div className="qp-dialog__actions qp-dialog__actions--row">
               <button
                 type="button"
-                style={{
-                  flex: 1,
-                  height: 44,
-                  borderRadius: 10,
-                  border: "none",
-                  background: "#d32f2f",
-                  color: "#ffffff",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className="qp-btn qp-btn--danger"
                 disabled={busyAction}
                 onClick={() => void handleCancelSession()}
               >
                 {busyAction ? "İptal Ediliyor…" : s.cancelSession}
               </button>
-
               <button
                 type="button"
-                style={{
-                  flex: 1,
-                  height: 44,
-                  borderRadius: 10,
-                  border: "1px solid rgba(255, 255, 255, 0.15)",
-                  background: "transparent",
-                  color: "#ffffff",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
+                className="qp-btn qp-btn--secondary"
                 disabled={busyAction}
                 onClick={() => setCancelConfirmOpen(false)}
               >
@@ -809,104 +630,57 @@ export function QuizPresenterView({
 
       {/* Detailed Report Modal */}
       {reportData ? (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.8)",
-            backdropFilter: "blur(12px)",
-            zIndex: 10004,
-            display: "grid",
-            placeItems: "center",
-            padding: 24,
-          }}
-          onClick={() => setReportData(null)}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 720,
-              maxHeight: "85vh",
-              overflowY: "auto",
-              background: "#181b20",
-              border: "1px solid rgba(255, 255, 255, 0.15)",
-              borderRadius: 16,
-              padding: 28,
-              boxShadow: "0 24px 60px rgba(0,0,0,0.8)",
-              color: "#ffffff",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-              <h3 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>
-                📊 {reportData.title || s.presenterTitle} — Rapor
-              </h3>
-              <button
-                type="button"
-                onClick={() => setReportData(null)}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  color: "#9aa0a6",
-                  fontSize: 22,
-                  cursor: "pointer",
-                }}
-              >
-                ✕
+        <div className="qp-overlay" onClick={() => setReportData(null)}>
+          <div className="qp-dialog qp-dialog--wide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="qp-dialog__head">
+              <h3 className="qp-dialog__title">{reportData.title || s.presenterTitle} — Rapor</h3>
+              <button type="button" className="qp-dialog__close" onClick={() => setReportData(null)} aria-label="Kapat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
-              <div style={{ padding: 14, background: "#20242c", borderRadius: 10 }}>
-                <div style={{ fontSize: 13, color: "#9aa0a6" }}>Toplam Katılımcı</div>
-                <div style={{ fontSize: 24, fontWeight: 700 }}>{reportData.playerCount}</div>
+            <div className="qp-stat-grid">
+              <div className="qp-stat">
+                <span>Toplam Katılımcı</span>
+                <strong>{reportData.playerCount}</strong>
               </div>
-              <div style={{ padding: 14, background: "#20242c", borderRadius: 10 }}>
-                <div style={{ fontSize: 13, color: "#9aa0a6" }}>Toplam Soru</div>
-                <div style={{ fontSize: 24, fontWeight: 700 }}>{reportData.totalQuestions}</div>
+              <div className="qp-stat">
+                <span>Toplam Soru</span>
+                <strong>{reportData.totalQuestions}</strong>
               </div>
             </div>
 
-            <h4 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>Soru Başarı Oranları</h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24 }}>
-              {reportData.questions.map((q) => (
-                <div
-                  key={q.index}
-                  style={{
-                    padding: 12,
-                    background: "#20242c",
-                    borderRadius: 10,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <div style={{ flex: 1, paddingRight: 16 }}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      Soru {q.index + 1}: {q.text}
+            <h4 className="qp-section-title">Soru Başarı Oranları</h4>
+            <div className="qp-report-list">
+              {reportData.questions.map((q) => {
+                const low = q.correctPercent < 50;
+                return (
+                  <div key={q.index} className="qp-report-row">
+                    <div>
+                      <div className="qp-report-row__text">
+                        Soru {q.index + 1}: {q.text}
+                      </div>
+                      <div className="qp-report-row__meta">
+                        {q.answered} cevap · Ort. {Math.round(q.avgElapsedMs / 1000)} sn
+                      </div>
                     </div>
-                    <div style={{ fontSize: 12, color: "#9aa0a6" }}>
-                      {q.answered} cevap · Ort. {Math.round(q.avgElapsedMs / 1000)} sn
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontWeight: 700, color: q.correctPercent >= 50 ? "#81c784" : "#ef5350" }}>
+                    <div className={`qp-report-row__pct ${low ? "qp-report-row__pct--low" : ""}`}>
                       %{q.correctPercent}
+                      <small>Başarı</small>
                     </div>
-                    <div style={{ fontSize: 11, color: "#9aa0a6" }}>Başarı</div>
+                    <div className={`qp-report-row__bar ${low ? "qp-report-row__bar--low" : ""}`} aria-hidden="true">
+                      <i style={{ width: `${Math.max(0, Math.min(100, q.correctPercent))}%` }} />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
-            <button
-              type="button"
-              className="podium-exit-btn"
-              onClick={() => setReportData(null)}
-              style={{ width: "100%" }}
-            >
-              Kapat
-            </button>
+            <div className="qp-dialog__actions">
+              <button type="button" className="qp-btn qp-btn--secondary" onClick={() => setReportData(null)}>
+                Kapat
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

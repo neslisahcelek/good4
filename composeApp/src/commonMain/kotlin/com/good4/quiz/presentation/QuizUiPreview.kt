@@ -49,7 +49,7 @@ object QuizUiPreviewData {
     val stages = listOf(
         "nickname", "lobby", "getready", "question4", "questiontf", "questionlong",
         "submitted", "reveal-correct", "reveal-wrong", "reveal-missed", "finished", "cancelled", "kicked",
-        "characters", "podium-all"
+        "characters", "podium-all", "flow"
     )
 
     /** Sample characters for the design-only podium; real games only know the viewer's own. */
@@ -194,6 +194,7 @@ fun QuizUiPreview(stage: String) {
     var nickname by remember { mutableStateOf("") }
     var avatar by remember { mutableStateOf(QuizAvatar(QuizCharacter.FOX, QuizAccessory.PARTY_HAT)) }
     when (stage) {
+        "flow" -> QuizShowcaseFlow()
         "characters" -> CharacterSheet()
         "podium-all" -> QuizStageBackground {
             Column(
