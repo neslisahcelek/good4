@@ -26,6 +26,9 @@ import com.good4.auth.presentation.components.AuthOptionCard
 import com.good4.core.presentation.TextPrimary
 import com.good4.core.presentation.TextSecondary
 import com.good4.core.presentation.components.Good4Scaffold
+import com.good4.auth.presentation.components.AuthScaffold
+import com.good4.auth.presentation.components.AuthTextField
+import com.good4.core.presentation.GatePalette
 import com.good4.core.presentation.components.Good4TopBar
 import com.good4.core.util.singleClick
 import good4.composeapp.generated.resources.Res
@@ -50,22 +53,7 @@ fun RegisterOptionsScreen(
     val onStudentClick = remember { singleClick { onNavigateToStudentRegister() } }
     val onBusinessClick = remember { singleClick { onNavigateToBusinessRegister() } }
 
-    Good4Scaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.register_options_title),
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.back)
-                        )
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    AuthScaffold(title = stringResource(Res.string.register_options_title), onBack = onBackClick, modifier = modifier) { paddingValues ->
         AuthBackdrop(modifier = Modifier.padding(paddingValues), belowTopBar = true) {
             Column(
                 modifier = Modifier
@@ -80,7 +68,7 @@ fun RegisterOptionsScreen(
                     fontSize = 26.sp,
                     lineHeight = 32.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = GatePalette.textPrimary
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -89,7 +77,7 @@ fun RegisterOptionsScreen(
                     text = stringResource(Res.string.register_options_description),
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
-                    color = TextSecondary
+                    color = GatePalette.textSecondary
                 )
 
                 Spacer(modifier = Modifier.height(24.dp))

@@ -1,53 +1,44 @@
 package com.good4.social
 
-import com.good4.core.presentation.components.Good4LoadingState
-
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.good4.campuscloset.CenteredState
 import com.good4.campuscloset.formatRelativeTime
-import com.good4.core.presentation.AppBackground
-import com.good4.core.presentation.BorderMuted
-import com.good4.core.presentation.ErrorRed
-import com.good4.core.presentation.SurfaceDefault
-import com.good4.core.presentation.TextPrimary
-import com.good4.core.presentation.TextSecondary
-import com.good4.core.presentation.components.Good4Scaffold
-import com.good4.core.presentation.components.Good4TopBar
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.GateType
+import com.good4.community.GlassCircle
+import com.good4.community.LoadingLine
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
+import com.good4.core.presentation.components.SettingsGroup
+import com.good4.core.presentation.components.SettingsHairline
+import com.good4.core.presentation.components.SettingsSectionLabel
 import good4.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -64,6 +55,10 @@ fun SocialRequestsScreen(
     SocialRequestsContent(state, onBack, onOpenChat, viewModel::respond)
 }
 
+/**
+ * Who asked to join, in the event pages' language: the activity and how full it is on top, the waiting
+ * requests as one grouped list with quiet decline / ink accept buttons, then who is already in. Pure UI.
+ */
 @Composable
 internal fun SocialRequestsContent(
     state: SocialRequestsState,
@@ -72,103 +67,106 @@ internal fun SocialRequestsContent(
     onRespond: (String, Boolean) -> Unit
 ) {
     val list = state.list
-    Good4Scaffold(
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.social_requests_title),
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.social_back)) } }
-            )
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().background(AppBackground).padding(padding)) {
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(Modifier.fillMaxSize().background(GatePalette.background)) {
             when {
-                state.isLoading -> Good4LoadingState()
+                state.isLoading -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp)) { LoadingLine() }
                 list == null -> CenteredState(state.loadError?.asString() ?: stringResource(Res.string.social_yuklenemedi),
                     stringResource(Res.string.social_geri_don), onBack)
                 else -> {
+                    val activity = list.activity
                     val waiting = list.requests.filter { it.status == "pending" }
                     val accepted = list.requests.filter { it.status == "accepted" }
-                    LazyColumn(contentPadding = PaddingValues(16.dp), modifier = Modifier.fillMaxSize()) {
-                        item(key = "summary") {
-                            val activity = list.activity
-                            Surface(shape = RoundedCornerShape(14.dp), color = SurfaceDefault,
-                                border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp)) {
-                                    Text(activity.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(Res.string.social_joined_count, activity.acceptedCount, activity.capacity),
-                                        color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .statusBarsPadding().padding(top = 56.dp, bottom = 32.dp).padding(horizontal = 20.dp),
+                    ) {
+                        Text(activity.title, color = GatePalette.textPrimary, style = GateType.display.copy(fontSize = 26.sp, lineHeight = 31.sp),
+                            modifier = Modifier.padding(top = 8.dp))
+                        Fill(activity.acceptedCount, activity.capacity)
+                        state.error?.let { Text(it.asString(), color = GatePalette.error, style = GateType.caption, modifier = Modifier.padding(top = 10.dp)) }
+
+                        SettingsSectionLabel(stringResource(Res.string.social_requests_waiting, waiting.size))
+                        SettingsGroup {
+                            if (waiting.isEmpty()) {
+                                Text(stringResource(Res.string.social_requests_none), color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(16.dp))
+                            }
+                            waiting.forEachIndexed { index, request ->
+                                RequestRow(request, busy = state.busyUid == request.requesterUid, anyBusy = state.busyUid != null) { accept ->
+                                    onRespond(request.requesterUid, accept)
                                 }
-                            }
-                            state.error?.let { Text(it.asString(), color = ErrorRed, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
-                        }
-                        item(key = "waiting-title") { Heading(stringResource(Res.string.social_requests_waiting, waiting.size)) }
-                        if (waiting.isEmpty()) {
-                            item(key = "waiting-empty") {
-                                Text(stringResource(Res.string.social_requests_none), color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp))
+                                if (index < waiting.lastIndex) SettingsHairline(inset = 70.dp)
                             }
                         }
-                        items(waiting, key = { "w-${it.requesterUid}" }) { request ->
-                            RequestRow(request, busy = state.busyUid == request.requesterUid, anyBusy = state.busyUid != null) { accept ->
-                                onRespond(request.requesterUid, accept)
-                            }
-                        }
+
                         if (accepted.isNotEmpty()) {
-                            item(key = "accepted-title") { Heading(stringResource(Res.string.social_requests_accepted)) }
-                            items(accepted, key = { "a-${it.requesterUid}" }) { request ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    SocialAvatar(request.name, request.photoUrl, size = 40.dp)
-                                    Text(request.name, color = TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                    request.conversationId?.let { id ->
-                                        Surface(onClick = { onOpenChat(id) }, shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                                            Icon(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_write_message),
-                                                tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(9.dp).size(18.dp))
+                            SettingsSectionLabel(stringResource(Res.string.social_requests_accepted))
+                            SettingsGroup {
+                                accepted.forEachIndexed { index, request ->
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        SocialAvatar(request.name, request.photoUrl, size = 42.dp)
+                                        Spacer(Modifier.width(14.dp))
+                                        Text(request.name, color = GatePalette.textPrimary, style = GateType.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        request.conversationId?.let { id ->
+                                            GlassCircle(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_write_message), { onOpenChat(id) }, size = 36.dp)
                                         }
                                     }
+                                    if (index < accepted.lastIndex) SettingsHairline(inset = 70.dp)
                                 }
-                                HorizontalDivider(color = BorderMuted.copy(alpha = 0.35f))
                             }
                         }
-                        item(key = "hint") {
-                            Text(stringResource(Res.string.social_requests_hint), color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp,
-                                modifier = Modifier.padding(top = 16.dp))
-                        }
+                        Text(stringResource(Res.string.social_requests_hint), color = GatePalette.textSecondary,
+                            style = GateType.caption.copy(fontWeight = FontWeight.Normal, lineHeight = 17.sp), modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp))
                     }
                 }
+            }
+            Box(Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp)) {
+                GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.social_back), onBack, Modifier.align(Alignment.CenterStart), size = 40.dp)
+                Text(stringResource(Res.string.social_requests_title), color = GatePalette.textPrimary, style = GateType.headline, modifier = Modifier.align(Alignment.Center))
             }
         }
     }
 }
 
+/** "3/6 kişi katıldı" with a thin bar, so the organizer sees at a glance how many spots are left. */
 @Composable
-private fun Heading(text: String) {
-    Text(text, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
+private fun Fill(joined: Int, capacity: Int) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(stringResource(Res.string.social_joined_count, joined, capacity), color = GatePalette.textSecondary, style = GateType.meta)
+        Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(GatePalette.glassStrong)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((joined.toFloat() / capacity.coerceAtLeast(1)).coerceIn(0f, 1f)).clip(CircleShape).background(GatePalette.success))
+        }
+    }
 }
 
 @Composable
 private fun RequestRow(request: SocialJoinRequest, busy: Boolean, anyBusy: Boolean, onRespond: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SocialAvatar(request.name, request.photoUrl, size = 40.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.Top) {
+        SocialAvatar(request.name, request.photoUrl, size = 42.dp)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(request.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (request.note.isNotBlank()) Text(request.note, color = TextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
-            else Text(stringResource(Res.string.social_no_note), color = TextSecondary, fontSize = 13.sp)
-            Text(formatRelativeTime(request.createdAt), color = TextSecondary, fontSize = 11.sp)
-        }
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(onClick = { onRespond(false) }, enabled = !anyBusy, shape = CircleShape, color = SurfaceDefault,
-                    border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f))) {
-                    Icon(Icons.Outlined.Close, stringResource(Res.string.social_reddet), tint = TextSecondary, modifier = Modifier.padding(9.dp).size(18.dp))
-                }
-                Surface(onClick = { onRespond(true) }, enabled = !anyBusy, shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Icon(Icons.Outlined.Check, stringResource(Res.string.social_kabul_et), tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(9.dp).size(18.dp))
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(request.name, color = GatePalette.textPrimary, style = GateType.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text("  ${formatRelativeTime(request.createdAt)}", color = GatePalette.textSecondary, style = GateType.caption.copy(fontWeight = FontWeight.Normal))
             }
+            if (request.note.isNotBlank()) Text(request.note, color = GatePalette.textPrimary, style = GateType.meta.copy(lineHeight = 19.sp), modifier = Modifier.padding(top = 3.dp))
+            else Text(stringResource(Res.string.social_no_note), color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        if (busy) {
+            CircularProgressIndicator(color = GatePalette.textSecondary, strokeWidth = 2.dp, modifier = Modifier.padding(top = 6.dp).size(22.dp))
+        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AnswerButton(Icons.Rounded.Close, stringResource(Res.string.social_reddet), GatePalette.glassStrong, GatePalette.textPrimary, !anyBusy) { onRespond(false) }
+            AnswerButton(Icons.Rounded.Check, stringResource(Res.string.social_kabul_et), GatePalette.textPrimary, GatePalette.background, !anyBusy) { onRespond(true) }
         }
     }
-    HorizontalDivider(color = BorderMuted.copy(alpha = 0.35f))
+}
+
+@Composable
+private fun AnswerButton(icon: ImageVector, description: String, fill: Color, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(fill).clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp)) }
 }

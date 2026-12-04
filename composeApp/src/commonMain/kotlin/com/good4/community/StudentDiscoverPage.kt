@@ -216,7 +216,7 @@ internal fun StudentDiscoverPage(
 }
 
 @Composable
-private fun SearchPill(query: String, onQuery: (String) -> Unit) {
+internal fun SearchPill(query: String, onQuery: (String) -> Unit, hint: String? = null) {
     Row(
         Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(GatePalette.glass)
             .border(0.5.dp, GatePalette.stroke, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
@@ -225,7 +225,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
         Icon(Icons.Rounded.Search, null, tint = GatePalette.textSecondary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text(stringResource(Res.string.discover_search_hint), color = GatePalette.textSecondary, style = GateType.body.copy(fontWeight = FontWeight.Normal))
+            if (query.isEmpty()) Text(hint ?: stringResource(Res.string.discover_search_hint), color = GatePalette.textSecondary, style = GateType.body.copy(fontWeight = FontWeight.Normal))
             BasicTextField(
                 value = query, onValueChange = onQuery, singleLine = true,
                 textStyle = GateType.body.copy(color = GatePalette.textPrimary, fontWeight = FontWeight.Normal),

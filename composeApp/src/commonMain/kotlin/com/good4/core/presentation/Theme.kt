@@ -128,11 +128,12 @@ private fun good4Typography(): Typography {
 @Immutable
 data class ThemeController(
     val isDark: Boolean,
-    val setDark: (Boolean) -> Unit
+    val mode: ThemeMode,
+    val setMode: (ThemeMode) -> Unit
 )
 
 val LocalThemeController = staticCompositionLocalOf {
-    ThemeController(isDark = false, setDark = {})
+    ThemeController(isDark = false, mode = ThemeMode.AUTO, setMode = {})
 }
 
 @Composable

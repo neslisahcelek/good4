@@ -1,49 +1,32 @@
 package com.good4.campus.presentation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalAtm
 import androidx.compose.material.icons.outlined.LocalLibrary
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Mosque
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +37,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,18 +52,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.GateType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.good4.community.GlassCircle
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
+import com.good4.core.presentation.components.SettingsHairline
+import good4.composeapp.generated.resources.back
+import good4.composeapp.generated.resources.campus_map_all
+import good4.composeapp.generated.resources.campus_map_clear_search
+import good4.composeapp.generated.resources.campus_map_close
+import good4.composeapp.generated.resources.campus_map_directions
+import good4.composeapp.generated.resources.campus_map_feedback
+import good4.composeapp.generated.resources.campus_map_no_results
+import good4.composeapp.generated.resources.campus_map_points_here
+import good4.composeapp.generated.resources.campus_map_search_hint
+import org.jetbrains.compose.resources.stringResource
 import com.good4.campus.domain.CampusPoint
 import com.good4.campus.domain.CampusPointCategory
 import com.good4.campus.domain.CampusPoints
 import com.good4.campus.domain.search
-import com.good4.core.presentation.BorderMuted
 import com.good4.core.presentation.PrimaryGreen
 import com.good4.core.presentation.LocalThemeController
-import com.good4.core.presentation.SurfaceDefault
-import com.good4.core.presentation.TextPrimary
-import com.good4.core.presentation.TextSecondary
-import com.good4.core.presentation.components.Good4NestedScaffold
-import com.good4.core.presentation.components.Good4TopBar
 import com.good4.core.util.openWalkingDirections
 import good4.composeapp.generated.resources.Res
 import good4.composeapp.generated.resources.campus_academic_pin
@@ -227,41 +225,9 @@ fun CampusMapScreen(
         selectedPoints = selectedPoints.filter { it.category in categories }
     }
 
-    Good4NestedScaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = "Kampüs Haritası",
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Geri"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showFeedback = true }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Feedback,
-                            contentDescription = "Harita hakkında geri bildirim"
-                        )
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
-        if (showFeedback) {
-            CampusMapFeedbackDialog(
-                selectedPoint = selectedPoints.singleOrNull(),
-                onDismiss = { showFeedback = false }
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(modifier.fillMaxSize().background(GatePalette.background)) {
             val cardHeight = if (selectedPoints.isEmpty()) 0.dp else with(density) { bottomCardHeight.toDp() }
             val ornamentBottom = cardHeight + 20.dp
             MaplibreMap(
@@ -270,7 +236,7 @@ fun CampusMapScreen(
                 styleState = styleState,
                 options = MapOptions(
                     ornamentOptions = OrnamentOptions(
-                        padding = PaddingValues(start = 8.dp, top = 120.dp, end = 8.dp, bottom = ornamentBottom),
+                        padding = PaddingValues(start = 8.dp, top = 170.dp, end = 8.dp, bottom = ornamentBottom),
                         isScaleBarEnabled = false
                     )
                 ),
@@ -376,29 +342,24 @@ fun CampusMapScreen(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-            ) {
-                CampusSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
-                )
+            Column(Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MapCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), onBackClick)
+                    Spacer(Modifier.width(8.dp))
+                    CampusSearchField(query = query, onQueryChange = { query = it }, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    MapCircle(Icons.Outlined.Feedback, stringResource(Res.string.campus_map_feedback)) { showFeedback = true }
+                }
                 if (query.isBlank()) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         CampusFilterChip(
                             selected = allVisible,
                             onClick = { setVisibleCategories(CampusPointCategory.entries.toSet()) },
-                            label = "Tümü",
-                            icon = Icons.Outlined.Map,
-                            color = PrimaryGreen
+                            label = stringResource(Res.string.campus_map_all),
+                            color = GatePalette.success
                         )
                         CampusPointCategory.entries.forEach { category ->
                             val style = category.style()
@@ -413,8 +374,8 @@ fun CampusMapScreen(
                                     }
                                     setVisibleCategories(next.ifEmpty { CampusPointCategory.entries.toSet() })
                                 },
-                                label = "${style.chipLabel} · ${CampusPoints.all.count { it.category == category }}",
-                                icon = style.icon,
+                                label = style.chipLabel,
+                                count = CampusPoints.all.count { it.category == category },
                                 color = style.color
                             )
                         }
@@ -423,7 +384,7 @@ fun CampusMapScreen(
                     CampusSearchResults(
                         results = searchResults,
                         onPointClick = ::focusOn,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp)
                     )
                 }
             }
@@ -435,13 +396,35 @@ fun CampusMapScreen(
                     onClose = { selectedPoints = emptyList() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
                         .padding(16.dp)
                         .onSizeChanged { bottomCardHeight = it.height + with(density) { 16.dp.roundToPx() } }
                 )
             }
         }
     }
+    if (showFeedback) {
+        CampusMapFeedbackDialog(
+            selectedPoint = selectedPoints.singleOrNull(),
+            onDismiss = { showFeedback = false }
+        )
+    }
 }
+
+/** Controls float over the map: opaque dock surface, hairline and a soft shadow so they read on any tile. */
+/** Solid round control over the map: the translucent glass circle vanishes on map tiles. */
+@Composable
+private fun MapCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).floating(CircleShape).clip(CircleShape).background(GatePalette.dock)
+            .border(0.5.dp, GatePalette.stroke, CircleShape).clickable(onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = GatePalette.textPrimary, modifier = Modifier.size(20.dp)) }
+}
+
+private fun Modifier.floating(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.18f))
 
 @Composable
 private fun CampusSearchField(
@@ -449,28 +432,26 @@ private fun CampusSearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
-        placeholder = { Text("Fakülte, yemekhane, ATM ara", color = TextSecondary) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = TextSecondary) },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Aramayı temizle", tint = TextSecondary)
-                }
-            }
-        } else null,
-        singleLine = true,
-        shape = RoundedCornerShape(18.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = SurfaceDefault,
-            unfocusedContainerColor = SurfaceDefault,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = BorderMuted.copy(alpha = 0.35f)
-        )
-    )
+    Row(
+        modifier.height(44.dp).floating(CircleShape).clip(CircleShape).background(GatePalette.dock)
+            .border(0.5.dp, GatePalette.stroke, CircleShape).padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, contentDescription = null, tint = GatePalette.textSecondary, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(stringResource(Res.string.campus_map_search_hint), color = GatePalette.textSecondary, style = GateType.meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = query, onValueChange = onQueryChange, singleLine = true,
+                textStyle = GateType.meta.copy(color = GatePalette.textPrimary),
+                cursorBrush = SolidColor(GatePalette.textPrimary), modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) Box(
+            Modifier.size(32.dp).clip(CircleShape).background(GatePalette.glassStrong).clickable { onQueryChange("") },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Close, stringResource(Res.string.campus_map_clear_search), tint = GatePalette.textSecondary, modifier = Modifier.size(16.dp)) }
+    }
 }
 
 @Composable
@@ -479,26 +460,15 @@ private fun CampusSearchResults(
     onPointClick: (CampusPoint) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(modifier.fillMaxWidth().floating(shape).clip(shape).background(GatePalette.dock).border(0.5.dp, GatePalette.stroke, shape)) {
         if (results.isEmpty()) {
-            Text(
-                text = "Sonuç bulunamadı",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                modifier = Modifier.padding(16.dp)
-            )
+            Text(stringResource(Res.string.campus_map_no_results), style = GateType.meta, color = GatePalette.textSecondary, modifier = Modifier.padding(16.dp))
         } else {
-            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
                 items(results, key = { it.name }) { point ->
                     CampusPointRow(point = point, onClick = { onPointClick(point) })
-                    if (point != results.last()) {
-                        HorizontalDivider(color = BorderMuted.copy(alpha = 0.2f))
-                    }
+                    if (point != results.last()) SettingsHairline(inset = 62.dp)
                 }
             }
         }
@@ -511,61 +481,53 @@ private fun Color.onMapSurface(): Color =
     if (LocalThemeController.current.isDark) lerp(this, Color.White, 0.4f) else this
 
 @Composable
+private fun CategoryTile(category: CampusPointCategory, size: Int = 34) {
+    val style = category.style()
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3f).dp)).background(style.color.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) { Icon(style.icon, contentDescription = null, tint = style.color.onMapSurface(), modifier = Modifier.size((size * 0.55f).dp)) }
+}
+
+@Composable
 private fun CampusPointRow(point: CampusPoint, onClick: () -> Unit) {
-    val style = point.category.style()
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(style.icon, contentDescription = null, tint = style.color.onMapSurface(), modifier = Modifier.size(22.dp))
+        CategoryTile(point.category)
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = point.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(text = point.category.label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(point.name, style = GateType.body, color = GatePalette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(point.category.label, style = GateType.caption.copy(fontWeight = FontWeight.Normal), color = GatePalette.textSecondary)
         }
     }
 }
 
+/** Category pill over the map: dock surface, a dot in the pin's colour, ink when chosen. */
 @Composable
 private fun CampusFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     label: String,
-    icon: ImageVector,
-    color: Color
+    color: Color,
+    count: Int? = null,
 ) {
-    val contentColor = color.onMapSurface()
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-        shape = RoundedCornerShape(16.dp),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = SurfaceDefault,
-            labelColor = TextSecondary,
-            iconColor = contentColor,
-            selectedContainerColor = color.copy(alpha = 0.14f),
-            selectedLabelColor = TextPrimary,
-            selectedLeadingIconColor = contentColor
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = BorderMuted.copy(alpha = 0.35f),
-            selectedBorderColor = contentColor,
-            selectedBorderWidth = 1.5.dp
+    Row(
+        Modifier.height(36.dp).floating(CircleShape).clip(CircleShape)
+            .background(if (selected) GatePalette.textPrimary else GatePalette.dock)
+            .border(0.5.dp, if (selected) Color.Transparent else GatePalette.stroke, CircleShape)
+            .clickable(onClick = onClick).padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color.onMapSurface()))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = if (selected) GatePalette.background else GatePalette.textPrimary, style = GateType.label)
+        if (count != null) Text(
+            " $count", color = if (selected) GatePalette.background.copy(alpha = 0.6f) else GatePalette.textSecondary,
+            style = GateType.label.copy(fontWeight = FontWeight.Normal),
         )
-    )
+    }
 }
 
 private fun List<CampusPoint>.toGeoJson(): String {
@@ -600,65 +562,41 @@ private fun CampusPointInfoCard(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceDefault),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-    ) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(modifier.fillMaxWidth().floating(shape).clip(shape).background(GatePalette.dock).border(0.5.dp, GatePalette.stroke, shape)) {
         if (points.size == 1) {
             val point = points.single()
-            val style = point.category.style()
-            Column(modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Icon(imageVector = style.icon, contentDescription = null, tint = style.color.onMapSurface())
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = point.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(text = point.category.label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryTile(point.category, size = 44)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(point.name, style = GateType.title.copy(fontSize = 18.sp, lineHeight = 23.sp), color = GatePalette.textPrimary)
+                        Text(point.category.label, style = GateType.meta, color = GatePalette.textSecondary, modifier = Modifier.padding(top = 2.dp))
                     }
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = TextSecondary)
-                    }
+                    GlassCircle(Icons.Rounded.Close, stringResource(Res.string.campus_map_close), onClose, size = 34.dp)
                 }
-                Button(
-                    onClick = { openWalkingDirections(point.latitude, point.longitude) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, end = 8.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                Row(
+                    Modifier.padding(top = 14.dp).fillMaxWidth().height(48.dp).clip(CircleShape).background(GatePalette.textPrimary)
+                        .clickable { openWalkingDirections(point.latitude, point.longitude) },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("Yol tarifi al", modifier = Modifier.padding(start = 8.dp))
+                    Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, contentDescription = null, tint = GatePalette.background, modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.campus_map_directions), color = GatePalette.background, style = GateType.label.copy(fontSize = 15.sp))
                 }
             }
         } else {
             // Overlapping pins: let the user pick one instead of listing names without actions.
-            Column {
-                Row(
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Bu noktada ${points.size} yer var",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Filled.Close, contentDescription = "Kapat", tint = TextSecondary)
-                    }
-                }
-                points.forEach { point ->
-                    HorizontalDivider(color = BorderMuted.copy(alpha = 0.2f))
-                    CampusPointRow(point = point, onClick = { onPointClick(point) })
-                }
+            Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.campus_map_points_here, points.size), style = GateType.body, color = GatePalette.textPrimary, modifier = Modifier.weight(1f))
+                GlassCircle(Icons.Rounded.Close, stringResource(Res.string.campus_map_close), onClose, size = 34.dp)
             }
+            points.forEachIndexed { index, point ->
+                if (index > 0) SettingsHairline(inset = 62.dp)
+                CampusPointRow(point = point, onClick = { onPointClick(point) })
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
-

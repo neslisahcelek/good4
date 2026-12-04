@@ -17,6 +17,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.good4.community.GateType
+import com.good4.core.presentation.GatePalette
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +58,7 @@ internal fun SocialProfileSheet(
 ) {
     var picking by remember { mutableStateOf(false) }
     ModalBottomSheet(
-        onDismissRequest = onDismiss, containerColor = AppBackground,
+        onDismissRequest = onDismiss, containerColor = GatePalette.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
@@ -63,12 +69,16 @@ internal fun SocialProfileSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SocialAvatar(if (me.namesShown) me.shownName else me.maskedName, me.photoUrl, size = 80.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { picking = !picking }, enabled = !saving) {
-                        Text(stringResource(if (me.photoUrl == null) Res.string.social_photo_choose else Res.string.social_photo_change), fontWeight = FontWeight.Medium)
-                    }
-                    if (me.photoUrl != null) {
-                        TextButton(onClick = onRemovePhoto, enabled = !saving) { Text(stringResource(Res.string.social_photo_remove), color = ErrorRed) }
-                    }
+                    Text(
+                        stringResource(if (me.photoUrl == null) Res.string.social_photo_choose else Res.string.social_photo_change),
+                        color = GatePalette.background, style = GateType.label,
+                        modifier = Modifier.clip(CircleShape).background(GatePalette.textPrimary).clickable(enabled = !saving) { picking = !picking }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
+                    if (me.photoUrl != null) Text(
+                        stringResource(Res.string.social_photo_remove), color = GatePalette.error, style = GateType.label,
+                        modifier = Modifier.clip(CircleShape).clickable(enabled = !saving, onClick = onRemovePhoto).padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
                 }
             }
             if (picking) {
@@ -85,9 +95,9 @@ internal fun SocialProfileSheet(
                     )
                 )
             }
-            Text(stringResource(Res.string.social_photo_note), color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(stringResource(Res.string.social_photo_note), color = GatePalette.textSecondary, style = GateType.caption.copy(fontWeight = FontWeight.Normal, lineHeight = 17.sp))
             SocialNameChoice(me.namesShown, me.shownName, me.maskedName, onChange = onShowName, enabled = !saving)
-            error?.let { Text(it.asString(), color = ErrorRed, fontSize = 13.sp) }
+            error?.let { Text(it.asString(), color = GatePalette.error, style = GateType.caption) }
         }
     }
 }

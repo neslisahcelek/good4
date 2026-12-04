@@ -40,8 +40,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.good4.core.presentation.*
 import com.good4.core.presentation.components.Good4Scaffold
 import com.good4.core.presentation.components.Good4TopBar
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import org.koin.compose.viewmodel.koinViewModel
 
+/** The closet's list pages: solid bar with back, the page name and optional actions; content under it. */
 @Composable
 private fun ListScaffold(
     title: String,
@@ -49,12 +54,20 @@ private fun ListScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit
 ) {
-    Good4Scaffold(topBar = {
-        Good4TopBar(title = title, navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.campus_closet_back)) }
-        }, actions = actions)
-    }) { padding ->
-        Box(Modifier.fillMaxSize().background(AppBackground).padding(padding)) { content() }
+    if (GatePalette.isDark) com.good4.community.DarkPageSystemBars()
+    com.good4.community.ProvideGateType {
+        Box(Modifier.fillMaxSize().background(GatePalette.background)) {
+            Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp)) { content() }
+            Row(
+                Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.good4.community.GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.campus_closet_back), onBack, size = 40.dp)
+                Spacer(Modifier.width(14.dp))
+                Text(title, color = GatePalette.textPrimary, style = com.good4.community.GateType.title.copy(fontSize = 22.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                actions()
+            }
+        }
     }
 }
 
@@ -88,15 +101,14 @@ internal fun CampusClosetMyListingsContent(
     var listingToRemove by remember { mutableStateOf<MarketListing?>(null) }
     ListScaffold(stringResource(Res.string.campus_closet_ilanlarim), onBack) {
         when {
-            state.isLoading -> Good4LoadingState()
+            state.isLoading -> com.good4.community.LoadingLine()
             state.loadError != null -> CenteredState(state.loadError, stringResource(Res.string.campus_closet_retry), onRetry)
             state.listings.isEmpty() -> ClosetEmptyState(Icons.Outlined.Inventory2, stringResource(Res.string.campus_closet_dolabin_henuz_bos), stringResource(Res.string.campus_closet_ilk_ilanini_paylas_artik_kullanmadigin_urunler_kampuste_yeni_birine))
-            else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item {
-                    Text(stringResource(Res.string.campus_closet_ilanin_var, state.listings.size), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(Res.string.campus_closet_ilanlarinin_durumunu_buradan_takip_et), color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            else -> LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item(key = "header") {
+                    Text(stringResource(Res.string.campus_closet_ilanlarinin_durumunu_buradan_takip_et), color = GatePalette.textSecondary, style = com.good4.community.GateType.meta, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                 }
-                state.message?.let { message -> item { MarketNotice(message, color = ErrorRed) } }
+                state.message?.let { message -> item(key = "message") { MarketNotice(message, color = GatePalette.error) } }
                 items(state.listings, key = { it.id }) { listing ->
                     MyListingCard(listing, state.busyId == listing.id, { onOpenListing(listing.id) }) { action ->
                         when (action) {
@@ -128,60 +140,63 @@ internal fun CampusClosetMyListingsContent(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MyListingCard(listing: MarketListing, busy: Boolean, onOpen: () -> Unit, onAction: (String) -> Unit) {
-    ClosetCard {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ListingPhoto(listing.photos.firstOrNull()?.thumbUrl, Modifier.size(82.dp).clip(RoundedCornerShape(14.dp)), listing.category, iconSize = 30)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(listing.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(formatPrice(listing.price), color = MaterialTheme.colorScheme.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                ListingStatusChip(listing.status)
+    val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
+    com.good4.core.presentation.components.SettingsGroup {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            ListingPhoto(listing.photos.firstOrNull()?.thumbUrl, Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)), listing.category, iconSize = 28)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(listing.title, color = GatePalette.textPrimary, style = com.good4.community.GateType.body.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(formatPrice(listing.price), color = if (listing.price == 0) GatePalette.success else GatePalette.textPrimary, style = com.good4.community.GateType.meta.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 2.dp))
+                ListingStatusChip(listing.status, Modifier.padding(top = 6.dp).border(0.5.dp, GatePalette.stroke, CircleShape))
             }
+            Icon(Icons.Rounded.ChevronRight, null, tint = GatePalette.textSecondary, modifier = Modifier.size(20.dp))
         }
-        val now = kotlinx.datetime.Clock.System.now().toEpochMilliseconds()
-        when (listing.status) {
+        val note: Pair<String, androidx.compose.ui.graphics.Color>? = when (listing.status) {
             "published", "reserved" -> listing.daysLeft(now)?.let { days ->
-                Text(
-                    if (days == 0) stringResource(Res.string.campus_closet_bugun_yayindan_kalkacak) else stringResource(Res.string.campus_closet_gun_sonra_yayindan_kalkacak, days),
-                    fontSize = 12.sp, color = if (days <= 3) ErrorRed else TextSecondary
-                )
+                (if (days == 0) stringResource(Res.string.campus_closet_bugun_yayindan_kalkacak) else stringResource(Res.string.campus_closet_gun_sonra_yayindan_kalkacak, days)) to
+                    (if (days <= 3) GatePalette.error else GatePalette.textSecondary)
             }
-            "expired" -> Text(
-                if (listing.renewsLeft > 0) stringResource(Res.string.campus_closet_suresi_doldu_30_gun_daha_yayinda_tutabilirsin) else stringResource(Res.string.campus_closet_suresi_doldu_yeni_ilan_verebilirsin),
-                fontSize = 12.sp, color = ErrorRed
-            )
-            "inactive" -> Text(stringResource(Res.string.campus_closet_inactive_notice), fontSize = 12.sp, color = TextSecondary)
-            "pending" -> Text(stringResource(Res.string.campus_closet_inceleniyor_yaklasik_30_dakika_icinde_yayina_alinir), fontSize = 12.sp, lineHeight = 17.sp, color = TextSecondary)
-            "rejected" -> MarketNotice(listing.rejectReason ?: stringResource(Res.string.campus_closet_ilanin_yayinlanmadi_ayrintilar_icin_ilanini_acabilirsin), color = ErrorRed)
+            "expired" -> (if (listing.renewsLeft > 0) stringResource(Res.string.campus_closet_suresi_doldu_30_gun_daha_yayinda_tutabilirsin) else stringResource(Res.string.campus_closet_suresi_doldu_yeni_ilan_verebilirsin)) to GatePalette.error
+            "inactive" -> stringResource(Res.string.campus_closet_inactive_notice) to GatePalette.textSecondary
+            "pending" -> stringResource(Res.string.campus_closet_inceleniyor_yaklasik_30_dakika_icinde_yayina_alinir) to GatePalette.textSecondary
+            "rejected" -> (listing.rejectReason ?: stringResource(Res.string.campus_closet_ilanin_yayinlanmadi_ayrintilar_icin_ilanini_acabilirsin)) to GatePalette.error
+            else -> null
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            ListingAction(stringResource(Res.string.campus_closet_ilani_ac), enabled = !busy, onClick = onOpen)
-            if (listing.canRenew(kotlinx.datetime.Clock.System.now().toEpochMilliseconds())) {
-                ListingAction(stringResource(Res.string.campus_closet_30_gun_uzat), !busy) { onAction("renew") }
-            }
+        note?.let { (text, color) ->
+            Text(text, color = color, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 17.sp), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp))
+        }
+        com.good4.core.presentation.components.SettingsHairline(inset = 0.dp)
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (listing.canRenew(now)) ListingAction(stringResource(Res.string.campus_closet_30_gun_uzat), !busy) { onAction("renew") }
             if (listing.status in listOf("pending", "published", "reserved")) {
                 ListingAction(stringResource(Res.string.campus_closet_edit_price), !busy) { onAction("editPrice") }
             }
             when (listing.status) {
                 "published", "reserved" -> {
-                    ListingAction(stringResource(Res.string.campus_closet_yayindan_kaldir), !busy, destructive = true) { onAction("remove") }
                     ListingAction(stringResource(Res.string.campus_closet_satildi), !busy) { onAction("markSold") }
+                    ListingAction(stringResource(Res.string.campus_closet_yayindan_kaldir), !busy, destructive = true) { onAction("remove") }
                 }
                 "sold", "expired" -> ListingAction(stringResource(Res.string.campus_closet_yayindan_kaldir), !busy, destructive = true) { onAction("remove") }
                 "pending", "rejected" -> ListingAction(stringResource(Res.string.campus_closet_ilani_kaldir), !busy, destructive = true) { onAction("remove") }
             }
-            if (busy) CircularProgressIndicator(Modifier.padding(10.dp).size(18.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+            if (busy) CircularProgressIndicator(Modifier.padding(8.dp).size(16.dp), color = GatePalette.textSecondary, strokeWidth = 2.dp)
         }
     }
 }
 
 @Composable
 private fun ListingAction(label: String, enabled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (destructive) ErrorRed else MaterialTheme.colorScheme.primary)
-    ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+    Box(
+        Modifier.height(32.dp).clip(CircleShape).background(if (destructive) GatePalette.error.copy(alpha = 0.1f) else GatePalette.glassStrong)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = (if (destructive) GatePalette.error else GatePalette.textPrimary).copy(alpha = if (enabled) 1f else 0.45f), style = com.good4.community.GateType.label)
+    }
 }
 
 @Composable
@@ -205,55 +220,84 @@ internal fun CampusClosetInboxContent(
     onOpenBlocked: () -> Unit = {}
 ) {
     ListScaffold(stringResource(Res.string.campus_closet_mesajlar), onBack, actions = {
-        IconButton(onClick = onOpenBlocked) { Icon(Icons.Outlined.Block, stringResource(Res.string.campus_closet_engellediklerin), tint = TextSecondary) }
+        com.good4.community.GlassCircle(Icons.Outlined.Block, stringResource(Res.string.campus_closet_engellediklerin), onOpenBlocked, size = 40.dp)
     }) {
         when {
-            state.isLoading -> Good4LoadingState()
+            state.isLoading -> com.good4.community.LoadingLine()
             state.loadError != null -> CenteredState(state.loadError, stringResource(Res.string.campus_closet_retry), onRetry)
             state.conversations.isEmpty() -> ClosetEmptyState(Icons.AutoMirrored.Outlined.Chat, stringResource(Res.string.campus_closet_konusma_burada_baslar), stringResource(Res.string.campus_closet_begendigin_bir_ilanin_saticisina_yaz_urun_ve_bulusma_ayrintilarini))
-            else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Text(stringResource(Res.string.campus_closet_kampusteki_konusmalarin), color = TextSecondary, fontSize = 13.sp) }
-                items(state.conversations, key = { it.id }) { conversation ->
-                    ConversationCard(conversation) { onOpenChat(conversation.id) }
+            else -> LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp)) {
+                item(key = "header") {
+                    Text(stringResource(Res.string.campus_closet_kampusteki_konusmalarin), color = GatePalette.textSecondary, style = com.good4.community.GateType.meta, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+                }
+                item(key = "group") {
+                    com.good4.core.presentation.components.SettingsGroup {
+                        state.conversations.forEachIndexed { index, conversation ->
+                            ConversationCard(conversation) { onOpenChat(conversation.id) }
+                            if (index < state.conversations.lastIndex) com.good4.core.presentation.components.SettingsHairline(inset = 72.dp)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** One conversation as a list row: who, when, the last line, and which listing it is about. */
 @Composable
 private fun ConversationCard(conversation: MarketConversation, onClick: () -> Unit) {
-    ClosetCard(Modifier.clickable(onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val unread = conversation.unread > 0
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Box {
             ClosetAvatar(conversation.otherName)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(conversation.otherName.ifBlank { stringResource(Res.string.campus_closet_student) }, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (conversation.isSeller) stringResource(Res.string.campus_closet_alici) else stringResource(Res.string.campus_closet_satici), color = TextSecondary, fontSize = 12.sp)
+            ListingPhoto(
+                conversation.listingThumbUrl,
+                Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(22.dp).clip(RoundedCornerShape(6.dp))
+                    .border(1.5.dp, GatePalette.dock, RoundedCornerShape(6.dp)),
+                iconSize = 12,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    conversation.otherName.ifBlank { stringResource(Res.string.campus_closet_student) }, color = GatePalette.textPrimary,
+                    style = com.good4.community.GateType.body.copy(fontSize = 15.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Medium),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    "  ·  " + stringResource(if (conversation.isSeller) Res.string.campus_closet_alici else Res.string.campus_closet_satici),
+                    color = GatePalette.textSecondary, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal), maxLines = 1,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(formatMarketTime(conversation.lastMessageAt), color = GatePalette.textSecondary, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal))
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(formatMarketTime(conversation.lastMessageAt), fontSize = 11.sp, color = TextSecondary)
-                if (conversation.unread > 0) {
-                    Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                        Text(if (conversation.unread > 99) stringResource(Res.string.campus_closet_99) else conversation.unread.toString(), modifier = Modifier.padding(horizontal = 3.dp))
-                    }
+            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (conversation.lastMessageMine) stringResource(Res.string.campus_closet_sen) else "") + conversation.lastMessageText,
+                    color = if (unread) GatePalette.textPrimary else GatePalette.textSecondary,
+                    style = com.good4.community.GateType.meta.copy(fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (unread) Box(
+                    Modifier.padding(start = 8.dp).heightIn(min = 18.dp).widthIn(min = 18.dp).clip(CircleShape).background(GatePalette.success).padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (conversation.unread > 99) stringResource(Res.string.campus_closet_99) else conversation.unread.toString(), color = androidx.compose.ui.graphics.Color.White, style = com.good4.community.GateType.caption.copy(fontSize = 10.5.sp, lineHeight = 12.sp))
                 }
             }
-        }
-        Text(
-            (if (conversation.lastMessageMine) stringResource(Res.string.campus_closet_sen) else "") + conversation.lastMessageText,
-            color = if (conversation.unread > 0) TextPrimary else TextSecondary, fontSize = 14.sp, lineHeight = 19.sp,
-            fontWeight = if (conversation.unread > 0) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 2, overflow = TextOverflow.Ellipsis
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ListingPhoto(conversation.listingThumbUrl, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)), iconSize = 20)
-            Text(conversation.listingTitle, color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-        if (conversation.offer?.status == "pending") {
-            Surface(shape = RoundedCornerShape(8.dp), color = ClosetOfferAccent.copy(alpha = 0.12f)) {
-                Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.LocalOffer, null, tint = ClosetOfferAccent, modifier = Modifier.size(14.dp))
-                    Text(stringResource(Res.string.campus_closet_teklif_bekliyor), color = ClosetOfferAccent, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(conversation.listingTitle, color = GatePalette.textSecondary, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (conversation.offer?.status == "pending") {
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        Modifier.clip(CircleShape).background(GatePalette.warning.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.LocalOffer, null, tint = GatePalette.warning, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(Res.string.campus_closet_teklif_bekliyor), color = GatePalette.warning, style = com.good4.community.GateType.caption.copy(fontSize = 11.sp))
+                    }
                 }
             }
         }
@@ -270,7 +314,7 @@ fun CampusClosetFavoritesScreen(
     LifecycleResumeEffect(Unit) { viewModel.load(); onPauseOrDispose { } }
     ListScaffold(stringResource(Res.string.campus_closet_kaydedilenler), onBack) {
         when {
-            state.isLoading -> Good4LoadingState()
+            state.isLoading -> com.good4.community.LoadingLine()
             state.loadError != null -> CenteredState(state.loadError!!, stringResource(Res.string.campus_closet_retry), viewModel::load)
             state.listings.isEmpty() -> ClosetEmptyState(
                 Icons.Outlined.FavoriteBorder, stringResource(Res.string.campus_closet_kaydettigin_ilan_yok),
@@ -278,12 +322,12 @@ fun CampusClosetFavoritesScreen(
             )
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                state.message?.let { message -> item(span = { GridItemSpan(2) }) { MarketNotice(message, color = ErrorRed) } }
+                state.message?.let { message -> item(span = { GridItemSpan(2) }) { MarketNotice(message, color = GatePalette.error) } }
                 items(state.listings, key = { it.id }) { listing ->
                     ListingGridCard(listing, showUniversity = false, onToggleFavorite = { viewModel.remove(listing) }) {
                         onOpenListing(listing.id)
@@ -303,18 +347,18 @@ fun CampusClosetBlockedScreen(
     LifecycleResumeEffect(Unit) { viewModel.load(); onPauseOrDispose { } }
     ListScaffold(stringResource(Res.string.campus_closet_engellediklerin), onBack) {
         when {
-            state.isLoading -> Good4LoadingState()
+            state.isLoading -> com.good4.community.LoadingLine()
             state.loadError != null -> CenteredState(state.loadError!!, stringResource(Res.string.campus_closet_retry), viewModel::load)
             state.blocked.isEmpty() -> ClosetEmptyState(Icons.Outlined.Block, stringResource(Res.string.campus_closet_engelledigin_kimse_yok), stringResource(Res.string.campus_closet_bir_konusmada_kullaniciyi_engellersen_burada_gorunur_ve_engeli_buradan))
-            else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                state.message?.let { message -> item { MarketNotice(message, color = ErrorRed) } }
+            else -> LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.message?.let { message -> item { MarketNotice(message, color = GatePalette.error) } }
                 items(state.blocked, key = { it.conversationId }) { entry ->
-                    ClosetCard {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ClosetAvatar(entry.otherName)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(entry.otherName.ifBlank { stringResource(Res.string.campus_closet_student) }, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(entry.listingTitle, color = TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    com.good4.core.presentation.components.SettingsGroup {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ClosetAvatar(entry.otherName, Modifier.size(42.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.otherName.ifBlank { stringResource(Res.string.campus_closet_student) }, color = GatePalette.textPrimary, style = com.good4.community.GateType.body.copy(fontSize = 15.sp))
+                                Text(entry.listingTitle, color = GatePalette.textSecondary, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             val busy = state.busyId == entry.conversationId
                             ListingAction(if (busy) stringResource(Res.string.campus_closet_kaldiriliyor) else stringResource(Res.string.campus_closet_engeli_kaldir), enabled = state.busyId == null) {

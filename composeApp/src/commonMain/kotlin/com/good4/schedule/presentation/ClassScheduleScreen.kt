@@ -1,35 +1,24 @@
 package com.good4.schedule.presentation
 
-import com.good4.core.presentation.components.Good4LoadingState
-
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,38 +28,43 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.good4.core.presentation.SurfaceCanvasWarm
-import com.good4.core.presentation.PrimaryGreen
-import com.good4.core.presentation.SurfaceDefault
-import com.good4.core.presentation.TextPrimary
-import com.good4.core.presentation.TextSecondary
-import com.good4.core.presentation.components.Good4NestedScaffold
-import com.good4.core.presentation.components.Good4TopBar
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.FilterPill
+import com.good4.community.GateType
+import com.good4.community.GlassCircle
+import com.good4.community.LoadingLine
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
+import com.good4.core.presentation.components.SettingsGroup
+import com.good4.core.presentation.components.SettingsHairline
+import com.good4.core.presentation.components.SettingsLinkRow
+import com.good4.core.presentation.components.SettingsPrimaryButton
 import com.good4.schedule.domain.ClassSchedule
 import com.good4.schedule.domain.ScheduleDay
 import com.good4.schedule.domain.ScheduleEntry
+import good4.composeapp.generated.resources.*
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
-import good4.composeapp.generated.resources.Res
-import good4.composeapp.generated.resources.back
-import good4.composeapp.generated.resources.schedule_select_profile
-import good4.composeapp.generated.resources.schedule_title
-import good4.composeapp.generated.resources.schedule_unavailable_fallback
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+
+private const val ALL_SECTIONS = "Tümü"
 
 @Composable
 fun ClassScheduleScreen(
@@ -82,19 +76,16 @@ fun ClassScheduleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val today = rememberSaveable { Clock.System.todayIn(TimeZone.currentSystemDefault()).toString() }
     var selectedDateValue by rememberSaveable { mutableStateOf(today) }
-    val selectedDate = LocalDate.parse(selectedDateValue)
-    val selectedDay = selectedDate.toScheduleDay()
     val uriHandler = LocalUriHandler.current
-    val reviewListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = rememberLazyListState()
     val schedule = state.schedule
     com.good4.review.ReviewFeaturePrompt(
         feature = com.good4.review.ReviewFeature.CLASS_SCHEDULE,
         contentReady = !state.isLoading && state.errorMessage == null && !schedule?.entries.isNullOrEmpty(),
-        isScrolling = reviewListState.isScrollInProgress,
+        isScrolling = listState.isScrollInProgress,
         canPrompt = !state.isAcademicSelectionSheetVisible
     )
-    val availableSections = schedule?.entries.orEmpty().mapNotNull { it.section }.distinct()
-    var selectedSection by rememberSaveable { mutableStateOf("Tümü") }
+    var selectedSection by rememberSaveable { mutableStateOf(ALL_SECTIONS) }
     var awaitingProfileUpdate by rememberSaveable { mutableStateOf(false) }
     val openAcademicProfile = {
         viewModel.dismissAcademicSelectionSheet()
@@ -120,377 +111,238 @@ fun ClassScheduleScreen(
         )
     }
 
-    Good4NestedScaffold(
+    ClassSchedulePage(
+        schedule = schedule,
+        isLoading = state.isLoading,
+        today = LocalDate.parse(today),
+        selectedDate = LocalDate.parse(selectedDateValue),
+        onSelectDate = { selectedDateValue = it.toString() },
+        selectedSection = selectedSection,
+        onSelectSection = { selectedSection = it },
+        showProfileHint = !state.isLoading && !state.isProfileSelectionComplete && !state.isAcademicProfileMissing,
+        showProfileButton = !state.isLoading && state.isAcademicProfileMissing,
+        onOpenProfile = openAcademicProfile,
+        onSelectProfile = viewModel::showAcademicSelectionSheet,
+        onOpenSource = { schedule?.let { uriHandler.openUri(it.sourceUrl) } },
+        onBack = onBackClick,
+        listState = listState,
         modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.schedule_title),
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.back))
+    )
+}
+
+/**
+ * The week's classes in the event pages' language: who the schedule is for as a plain title, a week
+ * strip with a dot on days that have classes, then the chosen day as one timeline with the class that
+ * is on right now marked. Pure UI.
+ */
+@Composable
+internal fun ClassSchedulePage(
+    schedule: ClassSchedule?,
+    isLoading: Boolean,
+    today: LocalDate,
+    selectedDate: LocalDate,
+    onSelectDate: (LocalDate) -> Unit,
+    selectedSection: String,
+    onSelectSection: (String) -> Unit,
+    showProfileHint: Boolean,
+    showProfileButton: Boolean,
+    onOpenProfile: () -> Unit,
+    onSelectProfile: () -> Unit,
+    onOpenSource: () -> Unit,
+    onBack: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+    modifier: Modifier = Modifier,
+) {
+    val sections = schedule?.entries.orEmpty().mapNotNull { it.section }.distinct()
+    val inSection = { entry: ScheduleEntry -> selectedSection == ALL_SECTIONS || entry.section == null || entry.section == selectedSection }
+    val classDays = schedule?.entries.orEmpty().filter(inSection).map { it.day }.toSet()
+    val entries = selectedDate.toScheduleDay()?.let { day ->
+        schedule?.entries.orEmpty().filter { it.day == day && inSection(it) }.sortedBy { it.startTime }
+    }.orEmpty()
+    val nowTime = remember(selectedDate) {
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time.toString().take(5)
+    }
+    val isToday = selectedDate == today
+    val nowIndex = if (isToday) entries.indexOfFirst { nowTime >= it.startTime && nowTime < it.endTime } else -1
+    val nextIndex = if (isToday && nowIndex < 0) entries.indexOfFirst { it.startTime > nowTime } else -1
+
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(modifier.fillMaxSize().background(GatePalette.background)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+            ) {
+                item(key = "header") {
+                    if (schedule != null) {
+                        Text(schedule.department, color = GatePalette.textPrimary, style = GateType.display.copy(fontSize = 28.sp, lineHeight = 33.sp))
+                        Text(
+                            "${schedule.classYear} · ${schedule.academicYear} ${schedule.term}", color = GatePalette.textSecondary, style = GateType.meta,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Text(schedule.faculty, color = GatePalette.textSecondary, style = GateType.caption.copy(fontWeight = FontWeight.Normal), modifier = Modifier.padding(top = 2.dp))
+                    } else if (!isLoading) {
+                        Text(stringResource(Res.string.schedule_title), color = GatePalette.textPrimary, style = GateType.display.copy(fontSize = 28.sp, lineHeight = 33.sp))
                     }
                 }
-            )
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            state = reviewListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(SurfaceCanvasWarm)
-                .padding(paddingValues),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                schedule?.let { ScheduleHeader(it) }
-            }
-
-            val emptyScheduleWarning = schedule
-                ?.takeIf { !state.isLoading && it.entries.isEmpty() && it.sourceWarning == null }
-                ?.let { "Bölümün yayımladığı programda ${it.classYear} için ders bulunmuyor." }
-            (schedule?.sourceWarning ?: emptyScheduleWarning)?.let { warning ->
-                item {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(16.dp)
+                val warning = schedule?.sourceWarning
+                    ?: schedule?.takeIf { !isLoading && it.entries.isEmpty() }?.let { "__empty__" }
+                if (warning != null) item(key = "warning") {
+                    Note(if (warning == "__empty__") stringResource(Res.string.schedule_empty_year, schedule?.classYear.orEmpty()) else warning, GatePalette.warning)
+                }
+                if (showProfileHint) item(key = "profile-hint") {
+                    Column(
+                        Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GatePalette.warning.copy(alpha = 0.12f))
+                            .clickable(onClick = onOpenProfile).padding(14.dp),
                     ) {
+                        Text(stringResource(Res.string.schedule_unavailable_fallback), color = GatePalette.textPrimary, style = GateType.meta)
+                        Text(stringResource(Res.string.schedule_select_profile), color = GatePalette.textPrimary, style = GateType.label, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                item(key = "week") { WeekStrip(selectedDate, today, classDays, onSelectDate) }
+                if (sections.isNotEmpty()) item(key = "sections") {
+                    Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf(ALL_SECTIONS) + sections).forEach { section ->
+                            FilterPill(if (section == ALL_SECTIONS) stringResource(Res.string.schedule_all_sections) else section, section == selectedSection) { onSelectSection(section) }
+                        }
+                    }
+                }
+                item(key = "day") {
+                    Row(Modifier.padding(top = 24.dp, bottom = 10.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.Bottom) {
                         Text(
-                            text = warning,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(14.dp)
+                            "${selectedDate.dayOfWeek.turkishLabel()}, ${selectedDate.formatForSchedule()}", color = GatePalette.textPrimary,
+                            style = GateType.title, modifier = Modifier.weight(1f),
+                        )
+                        if (!isLoading && entries.isNotEmpty()) Text(
+                            stringResource(Res.string.schedule_lesson_count, entries.size), color = GatePalette.textSecondary, style = GateType.meta,
                         )
                     }
                 }
-            }
-
-            if (!state.isLoading && !state.isProfileSelectionComplete && !state.isAcademicProfileMissing) {
-                item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickableWithoutRipple(openAcademicProfile),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = stringResource(Res.string.schedule_unavailable_fallback),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = stringResource(Res.string.schedule_select_profile),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                ScheduleWeekPicker(
-                    selectedDate = selectedDate,
-                    today = LocalDate.parse(today),
-                    onDateSelected = { selectedDateValue = it.toString() }
-                )
-            }
-
-            if (availableSections.isNotEmpty()) {
-                item {
-                    ScheduleSectionPicker(
-                        sections = availableSections,
-                        selectedSection = selectedSection,
-                        onSectionSelected = { selectedSection = it }
-                    )
-                }
-            }
-
-            item {
-                Text(
-                    text = "${selectedDate.dayOfWeek.turkishLabel()} · ${selectedDate.formatForSchedule()}",
-                    color = TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            if (state.isLoading) {
-                item(key = "loading") {
-                    Good4LoadingState(modifier = Modifier.fillMaxWidth().height(160.dp))
-                }
-            } else {
-                val entries = selectedDay?.let { day ->
-                    schedule?.entries.orEmpty().filter { entry ->
-                        entry.day == day && (selectedSection == "Tümü" || entry.section == null || entry.section == selectedSection)
-                    }
-                }.orEmpty()
-                if (entries.isEmpty()) {
-                    item { EmptyScheduleMessage() }
-                } else {
-                    items(entries, key = { "${it.day}-${it.startTime}-${it.endTime}-${it.courseCode}-${it.courseName}-${it.classroom}-${it.section}" }) { entry ->
-                        ScheduleEntryCard(entry)
-                    }
-                }
-            }
-
-            item {
-                schedule?.let { currentSchedule ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickableWithoutRipple { uriHandler.openUri(currentSchedule.sourceUrl) },
-                        color = SurfaceDefault,
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                when {
+                    isLoading -> item(key = "loading") { LoadingLine() }
+                    entries.isEmpty() -> item(key = "empty") {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(GatePalette.glass).padding(vertical = 28.dp, horizontal = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            Icon(if (selectedDate.toScheduleDay() == null) Icons.Outlined.WbSunny else Icons.Outlined.School, null, tint = GatePalette.textSecondary, modifier = Modifier.size(26.dp))
                             Text(
-                                text = "Resmî ders programını aç",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
+                                stringResource(if (selectedDate.toScheduleDay() == null) Res.string.schedule_weekend else Res.string.schedule_empty_day),
+                                color = GatePalette.textSecondary, style = GateType.meta, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
                             )
-                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    else -> item(key = "entries") {
+                        SettingsGroup {
+                            entries.forEachIndexed { index, entry ->
+                                EntryRow(entry, now = index == nowIndex, next = index == nextIndex)
+                                if (index < entries.lastIndex) SettingsHairline(inset = 92.dp)
+                            }
                         }
                     }
                 }
-            }
-            if (!state.isLoading && state.isAcademicProfileMissing) {
-                item(key = "academicSelectionButton") {
-                    AcademicProfileSelectionButton(
-                        onSelect = viewModel::showAcademicSelectionSheet,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                if (schedule != null) item(key = "source") {
+                    SettingsGroup(Modifier.padding(top = 20.dp)) {
+                        SettingsLinkRow(
+                            stringResource(Res.string.schedule_open_source), onOpenSource, Icons.Outlined.School, chevron = false,
+                            trailing = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = GatePalette.textSecondary, modifier = Modifier.size(18.dp)) },
+                        )
+                    }
                 }
+                if (showProfileButton) item(key = "select-profile") {
+                    SettingsPrimaryButton(stringResource(Res.string.schedule_select_action), enabled = true, busy = false, onClick = onSelectProfile, modifier = Modifier.padding(top = 16.dp))
+                }
+            }
+            Box(Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp)) {
+                GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.CenterStart), size = 40.dp)
+                Text(stringResource(Res.string.schedule_title), color = GatePalette.textPrimary, style = GateType.headline, modifier = Modifier.align(Alignment.Center))
             }
         }
     }
 }
 
 @Composable
-private fun ScheduleSectionPicker(
-    sections: List<String>,
-    selectedSection: String,
-    onSectionSelected: (String) -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SurfaceDefault,
-        shape = RoundedCornerShape(16.dp),
-        shadowElevation = 0.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            (listOf("Tümü") + sections).forEach { section ->
-                Surface(
-                    modifier = Modifier.clickableWithoutRipple { onSectionSelected(section) },
-                    color = if (section == selectedSection) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = .08f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = section,
-                        color = if (section == selectedSection) MaterialTheme.colorScheme.onPrimary else TextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-                    )
-                }
-            }
-        }
-    }
+private fun Note(text: String, tint: Color) {
+    Text(
+        text, color = GatePalette.textPrimary, style = GateType.meta,
+        modifier = Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(tint.copy(alpha = 0.12f)).padding(14.dp),
+    )
 }
 
+/** Monday–Friday of the chosen week; ink for the chosen day, a ring for today, a dot where there are classes. */
 @Composable
-private fun ScheduleWeekPicker(
-    selectedDate: LocalDate,
-    today: LocalDate,
-    onDateSelected: (LocalDate) -> Unit
-) {
+private fun WeekStrip(selectedDate: LocalDate, today: LocalDate, classDays: Set<ScheduleDay>, onSelectDate: (LocalDate) -> Unit) {
     val weekStart = selectedDate.startOfWeek()
     val weekEnd = weekStart.plus(DatePeriod(days = 4))
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SurfaceDefault,
-        shape = RoundedCornerShape(18.dp),
-        shadowElevation = 0.dp
-    ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = {
-                    onDateSelected(selectedDate.plus(DatePeriod(days = -7)))
-                }) {
-                    Icon(Icons.Outlined.ChevronLeft, contentDescription = "Önceki hafta")
-                }
-                Text(
-                    text = "${weekStart.formatForSchedule()} – ${weekEnd.formatForSchedule()}",
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                IconButton(onClick = {
-                    onDateSelected(selectedDate.plus(DatePeriod(days = 7)))
-                }) {
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = "Sonraki hafta")
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                repeat(5) { offset ->
-                    val date = weekStart.plus(DatePeriod(days = offset))
-                    val selected = date == selectedDate
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickableWithoutRipple { onDateSelected(date) },
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = .07f),
-                        shape = RoundedCornerShape(13.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = date.dayOfWeek.shortLabel(),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else TextSecondary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.sp
-                            )
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
+    Column(Modifier.padding(top = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Bugün",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 8.dp, bottom = 2.dp)
-                    .clickableWithoutRipple { onDateSelected(today) }
+                "${weekStart.formatForSchedule()} – ${weekEnd.formatForSchedule()}", color = GatePalette.textPrimary,
+                style = GateType.body.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
+            if (today.startOfWeek() != weekStart) Text(
+                stringResource(Res.string.schedule_today), color = GatePalette.textPrimary, style = GateType.label,
+                modifier = Modifier.padding(end = 8.dp).clip(CircleShape).background(GatePalette.glassStrong).clickable { onSelectDate(today) }.padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+            GlassCircle(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(Res.string.schedule_prev_week), { onSelectDate(selectedDate.plus(DatePeriod(days = -7))) }, size = 34.dp)
+            Spacer(Modifier.width(6.dp))
+            GlassCircle(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.schedule_next_week), { onSelectDate(selectedDate.plus(DatePeriod(days = 7))) }, size = 34.dp)
         }
-    }
-}
-
-@Composable
-private fun ScheduleHeader(schedule: ClassSchedule) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = PrimaryGreen,
-        shape = RoundedCornerShape(22.dp)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.School, contentDescription = null, tint = Color.White)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "${schedule.department} · ${schedule.classYear}",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text(
-                text = "${schedule.faculty} · ${schedule.academicYear} ${schedule.term}",
-                color = Color.White.copy(alpha = .86f),
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            Text(
-                text = "Son güncelleme: ${schedule.updatedAt}",
-                color = Color.White.copy(alpha = .75f),
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun ScheduleEntryCard(entry: ScheduleEntry) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = SurfaceDefault,
-        shape = RoundedCornerShape(18.dp),
-        shadowElevation = 0.dp
-    ) {
-        Row(modifier = Modifier.padding(15.dp), verticalAlignment = Alignment.Top) {
-            Column(modifier = Modifier.width(92.dp)) {
-                val periods = entry.periods()
-                if (periods != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        periods.forEach { period ->
-                            Text(
-                                text = "${period.start}–${period.end}",
-                                color = if (period == periods.first()) MaterialTheme.colorScheme.primary else TextSecondary,
-                                fontWeight = if (period == periods.first()) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 10.sp
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        text = "${entry.startTime}–${entry.endTime}",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(5) { offset ->
+                val date = weekStart.plus(DatePeriod(days = offset))
+                val selected = date == selectedDate
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    Modifier.weight(1f).clip(shape).background(if (selected) GatePalette.textPrimary else GatePalette.glass)
+                        .then(if (date == today && !selected) Modifier.border(1.dp, GatePalette.textPrimary.copy(alpha = 0.5f), shape) else Modifier)
+                        .clickable { onSelectDate(date) }.padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(date.dayOfWeek.shortLabel(), color = if (selected) GatePalette.background.copy(alpha = 0.75f) else GatePalette.textSecondary, style = GateType.caption)
+                    Text(date.dayOfMonth.toString(), color = if (selected) GatePalette.background else GatePalette.textPrimary, style = GateType.figure(19.sp), modifier = Modifier.padding(top = 2.dp))
+                    Box(
+                        Modifier.padding(top = 5.dp).size(5.dp).clip(CircleShape)
+                            .background(if (date.toScheduleDay() in classDays) (if (selected) GatePalette.background else GatePalette.success) else Color.Transparent),
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                if (entry.courseCode.isNotBlank()) {
-                    Text(entry.courseCode, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+        }
+    }
+}
+
+/** Time on the left, the class on the right; the class on now gets a green bar and a "Şimdi" pill. */
+@Composable
+private fun EntryRow(entry: ScheduleEntry, now: Boolean, next: Boolean) {
+    val periods = entry.periods()
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (now) GatePalette.success.copy(alpha = 0.08f) else Color.Transparent)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(if (now) GatePalette.success else Color.Transparent))
+        Column(Modifier.width(72.dp).padding(start = 13.dp, top = 14.dp, bottom = 14.dp)) {
+            Text(entry.startTime, color = GatePalette.textPrimary, style = GateType.figure(16.sp))
+            Text(entry.endTime, color = GatePalette.textSecondary, style = GateType.caption.copy(fontWeight = FontWeight.Normal))
+            if (periods != null && periods.size > 1) Text(
+                stringResource(Res.string.schedule_period_count, periods.size), color = GatePalette.textSecondary,
+                style = GateType.caption.copy(fontWeight = FontWeight.Normal, fontSize = 11.sp), modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 4.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    entry.courseName,
-                    color = TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = if (entry.courseCode.isBlank()) 0.dp else 3.dp)
+                    listOfNotNull(entry.courseCode.takeIf { it.isNotBlank() }, entry.courseType.takeIf { it.isNotBlank() }, entry.section).joinToString(" · "),
+                    color = GatePalette.textSecondary, style = GateType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                if (entry.classroom.isNotBlank()) {
-                    Text(entry.classroom, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                }
-                if (entry.instructor.isNotBlank()) {
-                    Text(entry.instructor, color = TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
-                }
-                Row(modifier = Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ScheduleTag(entry.courseType)
-                    entry.note?.let { ScheduleTag(it) }
-                    entry.section?.let { ScheduleTag(it) }
-                }
+                if (now || next) Text(
+                    stringResource(if (now) Res.string.schedule_now else Res.string.schedule_next),
+                    color = if (now) Color.White else GatePalette.textPrimary, style = GateType.caption,
+                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(if (now) GatePalette.success else GatePalette.glassStrong)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
+            Text(entry.courseName, color = GatePalette.textPrimary, style = GateType.body, modifier = Modifier.padding(top = 3.dp))
+            val place = listOfNotNull(entry.classroom.takeIf { it.isNotBlank() }, entry.instructor.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (place.isNotBlank()) Text(place, color = GatePalette.textSecondary, style = GateType.meta.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 4.dp))
+            entry.note?.let { Text(it, color = GatePalette.warning, style = GateType.caption, modifier = Modifier.padding(top = 4.dp)) }
         }
     }
 }
@@ -569,24 +421,6 @@ private fun ScheduleEntry.periods(): List<StandardPeriod>? {
         ?: findPeriods(foodPeriods)
 }
 
-@Composable
-private fun ScheduleTag(text: String) {
-    Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = .1f), shape = RoundedCornerShape(50)) {
-        Text(text, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-    }
-}
-
-@Composable
-private fun EmptyScheduleMessage() {
-    Surface(color = SurfaceDefault, shape = RoundedCornerShape(18.dp)) {
-        Text(
-            text = "Bu tarih için ders bulunmuyor.",
-            color = TextSecondary,
-            modifier = Modifier.fillMaxWidth().padding(24.dp)
-        )
-    }
-}
-
 private fun LocalDate.startOfWeek(): LocalDate = plus(DatePeriod(days = -dayOfWeek.ordinal))
 
 private fun LocalDate.toScheduleDay(): ScheduleDay? = when (dayOfWeek) {
@@ -626,4 +460,3 @@ private val scheduleMonthNames = listOf(
     "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
 )
 
-private fun Modifier.clickableWithoutRipple(onClick: () -> Unit): Modifier = clickable(onClick = onClick)

@@ -1,9 +1,34 @@
 package com.good4.auth.presentation.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.GlassCircle
+import good4.composeapp.generated.resources.back
+import good4.composeapp.generated.resources.auth_signing_in
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,120 +46,92 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.good4.core.presentation.AppBackground
-import com.good4.core.presentation.BorderMuted
-import com.good4.core.presentation.DeepGreen
-import com.good4.core.presentation.ErrorRed
-import com.good4.core.presentation.SurfaceDefault
-import com.good4.core.presentation.TextPrimary
-import com.good4.core.presentation.TextSecondary
+import com.good4.community.GateType
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
 import good4.composeapp.generated.resources.Res
 import good4.composeapp.generated.resources.app_name
 import good4.composeapp.generated.resources.splash_logo
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-internal val AuthFieldShape = RoundedCornerShape(14.dp)
-internal val AuthButtonHeight = 52.dp
-private val AuthCardShape = RoundedCornerShape(24.dp)
+/*
+ * Sign-in, sign-up and verification in the event pages' language: a plain page colour, grouped
+ * surfaces with a hairline stroke, ink pill for the main action and a quiet pill for the rest.
+ */
 
-/** Brand green of the current theme (lighter in dark mode for contrast). */
-internal val AuthAccent: Color @Composable get() = MaterialTheme.colorScheme.primary
-internal val AuthOnAccent: Color @Composable get() = MaterialTheme.colorScheme.onPrimary
+internal val AuthFieldShape = RoundedCornerShape(14.dp)
+internal val AuthButtonHeight = 54.dp
+private val AuthCardShape = RoundedCornerShape(22.dp)
+
+/** Accent for links and small highlights; the main action itself is ink, not green. */
+internal val AuthAccent: Color @Composable get() = GatePalette.success
+internal val AuthOnAccent: Color @Composable get() = GatePalette.background
 
 @Composable
 internal fun authTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = AuthAccent,
-    focusedLabelColor = AuthAccent,
-    cursorColor = AuthAccent,
-    unfocusedBorderColor = BorderMuted,
-    focusedContainerColor = SurfaceDefault,
-    unfocusedContainerColor = SurfaceDefault
+    focusedBorderColor = GatePalette.textPrimary,
+    unfocusedBorderColor = GatePalette.stroke,
+    disabledBorderColor = GatePalette.stroke,
+    focusedLabelColor = GatePalette.textPrimary,
+    unfocusedLabelColor = GatePalette.textSecondary,
+    cursorColor = GatePalette.textPrimary,
+    focusedTextColor = GatePalette.textPrimary,
+    unfocusedTextColor = GatePalette.textPrimary,
+    focusedPlaceholderColor = GatePalette.textSecondary,
+    unfocusedPlaceholderColor = GatePalette.textSecondary,
+    focusedLeadingIconColor = GatePalette.textSecondary,
+    unfocusedLeadingIconColor = GatePalette.textSecondary,
+    focusedTrailingIconColor = GatePalette.textSecondary,
+    unfocusedTrailingIconColor = GatePalette.textSecondary,
+    focusedContainerColor = GatePalette.dock,
+    unfocusedContainerColor = GatePalette.dock,
+    disabledContainerColor = GatePalette.glass,
+    errorContainerColor = GatePalette.dock,
 )
 
-/** Soft brand gradient with two blurred-looking circles behind auth screens. */
+/** Plain page colour behind the auth screens; also provides the Gate type family. */
 @Composable
 internal fun AuthBackdrop(
     modifier: Modifier = Modifier,
-    belowTopBar: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") belowTopBar: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val accent = AuthAccent
-    val lime = DeepGreen
-    val background = AppBackground
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(background)
-            .drawBehind {
-                // Under an opaque top bar the gradient must start from the plain
-                // background, otherwise a hard edge shows below the bar.
-                drawRect(
-                    brush = if (belowTopBar) {
-                        Brush.verticalGradient(
-                            0f to background,
-                            0.25f to accent.copy(alpha = 0.06f),
-                            1f to background
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            0f to accent.copy(alpha = 0.16f),
-                            0.45f to accent.copy(alpha = 0.04f),
-                            1f to background
-                        )
-                    }
-                )
-                drawCircle(
-                    color = accent.copy(alpha = if (belowTopBar) 0.07f else 0.10f),
-                    radius = size.width * if (belowTopBar) 0.3f else 0.42f,
-                    center = Offset(size.width * 0.98f, size.height * if (belowTopBar) 0.16f else 0.02f)
-                )
-                drawCircle(
-                    color = lime.copy(alpha = 0.12f),
-                    radius = size.width * 0.28f,
-                    center = Offset(-size.width * 0.05f, size.height * 0.22f)
-                )
-            },
-        content = content
-    )
+    ProvideGateType {
+        Box(modifier = modifier.fillMaxSize().background(GatePalette.background), content = content)
+    }
 }
 
 @Composable
-internal fun AuthLogoBadge(modifier: Modifier = Modifier, size: Dp = 92.dp) {
-    Surface(
-        modifier = modifier.size(size),
-        shape = RoundedCornerShape(size * 0.3f),
-        color = Color.White,
-        shadowElevation = 8.dp
+internal fun AuthLogoBadge(modifier: Modifier = Modifier, size: Dp = 72.dp) {
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        modifier.size(size).shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f))
+            .clip(shape).background(Color.White).border(0.5.dp, GatePalette.stroke, shape),
+        contentAlignment = Alignment.Center,
     ) {
         Image(
             painter = painterResource(Res.drawable.splash_logo),
@@ -149,15 +146,11 @@ internal fun AuthCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = AuthCardShape,
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.5f)),
-        shadowElevation = 0.dp
-    ) {
-        Column(modifier = Modifier.padding(20.dp), content = content)
-    }
+    Column(
+        modifier.fillMaxWidth().clip(AuthCardShape).background(GatePalette.dock)
+            .border(0.5.dp, GatePalette.stroke, AuthCardShape).padding(18.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -168,23 +161,17 @@ internal fun AuthPrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(AuthButtonHeight),
-        enabled = enabled && !loading,
-        shape = AuthFieldShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = AuthAccent,
-            contentColor = AuthOnAccent,
-            disabledContainerColor = AuthAccent.copy(alpha = if (loading) 0.85f else 0.4f),
-            disabledContentColor = AuthOnAccent.copy(alpha = 0.8f)
-        ),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+    val active = enabled || loading
+    Box(
+        modifier.fillMaxWidth().height(AuthButtonHeight).clip(CircleShape)
+            .background(if (active) GatePalette.textPrimary else GatePalette.glassStrong)
+            .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = AuthOnAccent, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(20.dp), color = GatePalette.background, strokeWidth = 2.dp)
         } else {
-            Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(text, color = if (active) GatePalette.background else GatePalette.textSecondary, style = GateType.body)
         }
     }
 }
@@ -198,40 +185,59 @@ internal fun AuthSecondaryButton(
     loading: Boolean = false,
     leading: (@Composable () -> Unit)? = null
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(AuthButtonHeight),
-        enabled = enabled && !loading,
-        shape = AuthFieldShape,
-        border = BorderStroke(0.5.dp, BorderMuted),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = SurfaceDefault,
-            contentColor = TextPrimary,
-            disabledContainerColor = if (loading) SurfaceDefault else Color.Transparent
-        )
+    Box(
+        modifier.fillMaxWidth().height(AuthButtonHeight).clip(CircleShape).background(GatePalette.dock)
+            .border(0.5.dp, GatePalette.stroke, CircleShape)
+            .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = TextPrimary, strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp))
-        } else if (leading != null) {
-            leading()
-            Spacer(Modifier.width(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = GatePalette.textPrimary, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+            } else if (leading != null) {
+                leading()
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text = if (loading) AuthSigningInText else text,
+                color = if (enabled || loading) GatePalette.textPrimary else GatePalette.textSecondary,
+                style = GateType.body,
+            )
         }
-        Text(
-            text = if (loading) AuthSigningInText else text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextPrimary
-        )
+    }
+}
+
+/** Ink pill with the Apple mark, shared by the iOS sign-in button. */
+@Composable
+fun AppleButtonContent(text: String, enabled: Boolean, loading: Boolean, onClick: () -> Unit) {
+    ProvideGateType {
+        Box(
+            Modifier.fillMaxWidth().padding(top = 10.dp).height(AuthButtonHeight).clip(CircleShape)
+                .background(GatePalette.textPrimary.copy(alpha = if (enabled || loading) 1f else 0.5f))
+                .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = GatePalette.background, strokeWidth = 2.dp)
+                } else {
+                    Text("\uF8FF", color = GatePalette.background, fontSize = 20.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Default)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(if (loading) AuthSigningInText else text, color = GatePalette.background, style = GateType.body)
+            }
+        }
     }
 }
 
 /** Shown on a sign-in button while the account is being signed in after the provider sheet closes. */
-const val AuthSigningInText = "Giriş yapılıyor…"
+internal val AuthSigningInText: String @Composable get() = stringResource(Res.string.auth_signing_in)
 
 /** Shared look for the platform Google buttons; the platforms only own the sign-in call. */
 @Composable
 fun GoogleButtonContent(text: String, enabled: Boolean, loading: Boolean = false, onClick: () -> Unit) {
+    ProvideGateType {
     AuthSecondaryButton(
         text = text,
         onClick = onClick,
@@ -239,6 +245,7 @@ fun GoogleButtonContent(text: String, enabled: Boolean, loading: Boolean = false
         loading = loading,
         leading = { GoogleGMark(Modifier.size(20.dp)) }
     )
+    }
 }
 
 /** Simplified four-colour Google "G" drawn with arcs, so no bitmap asset is needed. */
@@ -273,9 +280,9 @@ internal fun GoogleGMark(modifier: Modifier = Modifier) {
 @Composable
 internal fun AuthDivider(text: String, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f).height(1.dp).background(BorderMuted))
-        Text(text, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 14.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(BorderMuted))
+        Box(Modifier.weight(1f).height(0.5.dp).background(GatePalette.stroke))
+        Text(text, color = GatePalette.textSecondary, style = GateType.caption, modifier = Modifier.padding(horizontal = 14.dp))
+        Box(Modifier.weight(1f).height(0.5.dp).background(GatePalette.stroke))
     }
 }
 
@@ -287,22 +294,15 @@ internal fun AuthFormHeader(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(AuthAccent.copy(alpha = 0.12f)),
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(GatePalette.success.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = AuthAccent, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = GatePalette.success, modifier = Modifier.size(22.dp))
         }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Spacer(Modifier.height(2.dp))
-            Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = TextSecondary)
-        }
+        Text(title, color = GatePalette.textPrimary, style = GateType.display, modifier = Modifier.padding(top = 14.dp))
+        Text(subtitle, color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -316,10 +316,7 @@ internal fun AuthSection(
     Column(modifier = modifier.fillMaxWidth()) {
         // Plain case on purpose: uppercase() is locale-invariant and would turn "i" into "I" in Turkish.
         Text(
-            text = title,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextSecondary,
+            text = title, color = GatePalette.textSecondary, style = GateType.label,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
         AuthCard {
@@ -338,59 +335,154 @@ internal fun AuthOptionCard(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth().clip(AuthCardShape).clickable(onClick = onClick),
-        shape = AuthCardShape,
-        color = if (highlighted) AuthAccent.copy(alpha = 0.08f) else SurfaceDefault,
-        border = BorderStroke(if (highlighted) 1.5.dp else 1.dp, if (highlighted) AuthAccent.copy(alpha = 0.55f) else BorderMuted),
-        shadowElevation = if (highlighted) 0.dp else 1.dp
+    Row(
+        modifier.fillMaxWidth().clip(AuthCardShape).background(GatePalette.dock)
+            .border(if (highlighted) 1.dp else 0.5.dp, if (highlighted) GatePalette.textPrimary else GatePalette.stroke, AuthCardShape)
+            .clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(52.dp).clip(CircleShape).background(AuthAccent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = AuthAccent, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(3.dp))
-                Text(description, fontSize = 13.sp, lineHeight = 18.sp, color = TextSecondary)
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = TextSecondary
-            )
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(GatePalette.success.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = GatePalette.success, modifier = Modifier.size(22.dp))
         }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = GatePalette.textPrimary, style = GateType.headline)
+            Text(description, color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 2.dp))
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = GatePalette.textSecondary)
     }
 }
 
 @Composable
 internal fun AuthFootnote(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        color = TextSecondary,
-        textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth()
+        text = text, color = GatePalette.textSecondary, style = GateType.caption.copy(lineHeight = 16.sp),
+        textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth()
     )
 }
 
 @Composable
 internal fun AuthErrorBanner(text: String, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ErrorRed.copy(alpha = 0.10f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(GatePalette.error.copy(alpha = 0.10f)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = GatePalette.error, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(text, color = ErrorRed, fontSize = 14.sp, lineHeight = 19.sp)
+        Text(text, color = GatePalette.error, style = GateType.meta)
+    }
+}
+
+/**
+ * Solid Gate bar (round back button, centred title) over a plain page. [content] gets the bar's
+ * height as top padding so it scrolls under it, as on the other redesigned pages.
+ */
+@Composable
+internal fun AuthScaffold(
+    title: String,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(modifier.fillMaxSize().background(GatePalette.background)) {
+            val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp
+            content(PaddingValues(top = top))
+            Box(Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp)) {
+                if (onBack != null) GlassCircle(
+                    Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), onBack,
+                    Modifier.align(Alignment.CenterStart), size = 40.dp,
+                )
+                Text(title, color = GatePalette.textPrimary, style = GateType.headline, modifier = Modifier.align(Alignment.Center))
+            }
+        }
+    }
+}
+
+/**
+ * Drop-in for the Material outlined field: label above, a quiet surface with a hairline that turns
+ * ink on focus, and slots that take the same Text/Icon content the screens already pass.
+ */
+@Composable
+internal fun AuthTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    supportingText: (@Composable () -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    /** Applied to the editable node itself, e.g. autofill content type; [modifier] sizes the whole block. */
+    fieldModifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") colors: TextFieldColors? = null,
+    @Suppress("UNUSED_PARAMETER") shape: Shape? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val borderColor = when {
+        isError -> GatePalette.error
+        focused -> GatePalette.textPrimary
+        else -> GatePalette.stroke
+    }
+    ProvideGateType {
+        Column(modifier) {
+            if (label != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides if (isError) GatePalette.error else GatePalette.textSecondary,
+                    LocalTextStyle provides GateType.label.copy(color = if (isError) GatePalette.error else GatePalette.textSecondary),
+                ) { Box(Modifier.padding(start = 4.dp, bottom = 6.dp)) { label() } }
+            }
+            BasicTextField(
+                value = value, onValueChange = onValueChange, enabled = enabled, readOnly = readOnly,
+                singleLine = singleLine, minLines = minLines, maxLines = maxLines,
+                visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+                interactionSource = interaction,
+                textStyle = GateType.body.copy(color = GatePalette.textPrimary, fontWeight = FontWeight.Normal),
+                cursorBrush = SolidColor(GatePalette.textPrimary),
+                modifier = Modifier.fillMaxWidth().then(fieldModifier),
+                decorationBox = { inner ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(AuthFieldShape)
+                            .background(if (enabled) GatePalette.dock else GatePalette.glass)
+                            .border(if (focused || isError) 1.dp else 0.5.dp, borderColor, AuthFieldShape)
+                            .padding(start = if (leadingIcon != null) 4.dp else 16.dp, end = if (trailingIcon != null) 4.dp else 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides GatePalette.textSecondary) {
+                            if (leadingIcon != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { leadingIcon() }
+                            Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                                if (value.isEmpty() && placeholder != null) {
+                                    CompositionLocalProvider(
+                                        LocalTextStyle provides GateType.body.copy(color = GatePalette.textSecondary.copy(alpha = 0.6f), fontWeight = FontWeight.Normal),
+                                    ) { placeholder() }
+                                }
+                                inner()
+                            }
+                            if (trailingIcon != null) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { trailingIcon() }
+                        }
+                    }
+                },
+            )
+            if (supportingText != null) {
+                CompositionLocalProvider(LocalTextStyle provides GateType.caption.copy(color = GatePalette.textSecondary, fontWeight = FontWeight.Normal)) {
+                    Box(Modifier.padding(start = 4.dp, top = 6.dp)) { supportingText() }
+                }
+            }
+        }
     }
 }

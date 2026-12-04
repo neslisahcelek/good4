@@ -74,6 +74,27 @@ import com.good4.core.presentation.components.Good4Scaffold
 import com.good4.core.presentation.components.Good4TopBar
 import good4.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.draw.clip
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.ErrorLine
+import com.good4.community.FilterPill
+import com.good4.community.GateType
+import com.good4.community.GlassCircle
+import com.good4.community.LoadingLine
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
+import com.good4.core.presentation.components.SettingsGroup
+import com.good4.core.presentation.components.SettingsHairline
+import com.good4.core.presentation.components.SettingsSectionLabel
 import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,7 +153,7 @@ fun SocialScreen(
         ModalBottomSheet(
             onDismissRequest = { showVerification = false; createAfterVerification = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = AppBackground
+            containerColor = GatePalette.background
         ) {
             // Sheets sit above the app root, so they need their own tap-to-dismiss.
             Column(Modifier.fillMaxWidth().dismissKeyboardOnTap().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
@@ -149,6 +170,11 @@ fun SocialScreen(
     }
 }
 
+/**
+ * Sosyal in the event pages' language: a solid bar with your profile and messages, a big title, the
+ * Keşfet / Etkinliklerim switch, then posters in two columns or your activities in grouped lists.
+ * Opening one is a single ink pill at the bottom. Pure UI.
+ */
 @Composable
 internal fun SocialContent(
     state: SocialHomeState,
@@ -171,79 +197,65 @@ internal fun SocialContent(
     var showProfile by rememberSaveable { mutableStateOf(false) }
     // Browsing is open to every student; creating needs the school address and the rules.
     val needsTerms = me != null && me.enabled && me.campusAccessAllowed && !me.termsAccepted
-    Good4Scaffold(
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.social_title),
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.social_back)) } },
-                actions = {
-                    if (me?.campusAccessAllowed == true && me.termsAccepted) {
-                        Surface(
-                            modifier = Modifier.padding(end = 8.dp), shape = RoundedCornerShape(50), color = SurfaceDefault,
-                            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 0.dp
-                        ) {
-                            IconButton(onClick = { showProfile = true }) {
-                                Icon(Icons.Outlined.AccountCircle, stringResource(Res.string.social_profile_open), tint = TextPrimary)
-                            }
+    val canCreate = me != null && me.enabled && !needsTerms && me.suspendedUntil == null
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(Modifier.fillMaxSize().background(GatePalette.background)) {
+            Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp)) {
+                when {
+                    me == null && state.isLoading -> LoadingLine()
+                    me == null -> CenteredState(state.loadError?.asString() ?: stringResource(Res.string.social_yuklenemedi),
+                        stringResource(Res.string.social_retry), onRetry)
+                    !me.enabled -> CenteredState(stringResource(Res.string.social_error_disabled))
+                    needsTerms -> SocialTermsContent(
+                        state.acceptingTerms, state.termsError?.asString(), me.shownName, me.maskedName,
+                        onAccept = { showName -> onAcceptTerms(me.termsVersion, showName) }
+                    )
+                    else -> Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(horizontal = 20.dp)) {
+                            Text(stringResource(Res.string.social_title), color = GatePalette.textPrimary, style = GateType.display)
+                            SocialSegmented(
+                                listOf(stringResource(Res.string.social_tab_discover), stringResource(Res.string.social_tab_mine)),
+                                tab, onTab, Modifier.padding(top = 16.dp, bottom = 12.dp)
+                            )
+                        }
+                        if (tab == 0) FeedGrid(state, onOpenActivity, onSelectKind, onLoadMore, onRetry)
+                        else Column(Modifier.fillMaxSize()) {
+                            if (state.mineRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = GatePalette.textSecondary, trackColor = GatePalette.glass)
+                            if (state.mineError != null && state.mine != null) SocialLoadError(state.mineError, onRetryMine)
+                            MineList(state, onOpenActivity, onOpenChat, onRetryMine)
                         }
                     }
-                    if (me?.campusAccessAllowed == true) {
-                        Surface(
-                            modifier = Modifier.padding(end = 8.dp), shape = RoundedCornerShape(50), color = SurfaceDefault,
-                            border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)), shadowElevation = 0.dp
-                        ) {
-                            IconButton(onClick = onOpenInbox) {
-                                BadgedBox(badge = {
-                                    if (me.unreadCount > 0) Badge(containerColor = MaterialTheme.colorScheme.primary) { Text(me.unreadCount.coerceAtMost(99).toString()) }
-                                }) {
-                                    Icon(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_mesajlar), tint = TextPrimary)
-                                }
-                            }
-                        }
-                    }
-                }
-            )
-        },
-        bottomBar = {
-            if (me != null && me.enabled && !needsTerms && me.suspendedUntil == null) {
-                Row(
-                    Modifier.fillMaxWidth().background(AppBackground).navigationBarsPadding()
-                        .padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                ExtendedFloatingActionButton(
-                    onClick = onCreate,
-                    containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = RoundedCornerShape(18.dp),
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(stringResource(Res.string.social_create), fontWeight = FontWeight.SemiBold) }
-                )
                 }
             }
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().background(AppBackground).padding(padding)) {
-            when {
-                me == null && state.isLoading -> Good4LoadingState()
-                me == null -> CenteredState(state.loadError?.asString() ?: stringResource(Res.string.social_yuklenemedi),
-                    stringResource(Res.string.social_retry), onRetry)
-                !me.enabled -> CenteredState(stringResource(Res.string.social_error_disabled))
-                needsTerms -> SocialTermsContent(
-                    state.acceptingTerms, state.termsError?.asString(), me.shownName, me.maskedName,
-                    onAccept = { showName -> onAcceptTerms(me.termsVersion, showName) }
-                )
-                else -> Column(Modifier.fillMaxSize()) {
-                    SocialSegmented(
-                        listOf(stringResource(Res.string.social_tab_discover), stringResource(Res.string.social_tab_mine)),
-                        tab, onTab, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                    if (tab == 0) FeedGrid(state, onOpenActivity, onSelectKind, onLoadMore, onRetry)
-                    else Column(Modifier.fillMaxSize()) {
-                        if (state.mineRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (state.mineError != null && state.mine != null) SocialLoadError(state.mineError, onRetryMine)
-                        MineList(state, onOpenActivity, onOpenChat, onRetryMine)
-                    }
+            Row(
+                Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.social_back), onBack, size = 40.dp)
+                Spacer(Modifier.weight(1f))
+                if (me?.campusAccessAllowed == true && me.termsAccepted) {
+                    GlassCircle(Icons.Outlined.AccountCircle, stringResource(Res.string.social_profile_open), { showProfile = true }, size = 40.dp)
+                    Spacer(Modifier.width(8.dp))
                 }
+                if (me?.campusAccessAllowed == true) Box {
+                    GlassCircle(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_mesajlar), onOpenInbox, size = 40.dp)
+                    if (me.unreadCount > 0) Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
+                            .clip(CircleShape).background(GatePalette.success).padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(me.unreadCount.coerceAtMost(99).toString(), color = Color.White, style = GateType.caption.copy(fontSize = 10.5.sp, lineHeight = 12.sp)) }
+                }
+            }
+            if (canCreate) Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
+                    .clip(CircleShape).background(GatePalette.textPrimary).clickable(onClick = onCreate)
+                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Add, null, tint = GatePalette.background, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(Res.string.social_create), color = GatePalette.background, style = GateType.body.copy(fontWeight = FontWeight.SemiBold))
             }
         }
     }
@@ -267,62 +279,37 @@ private fun FeedGrid(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit
 ) {
-    if (!state.isLoading && state.loadError == null && state.activities.isEmpty() &&
-        state.nextAfter == null && state.loadMoreError == null
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp)) {
-                FeedFilters(state, onSelectKind, onRetry)
-            }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                ClosetEmptyState(
-                    Icons.Outlined.EventAvailable,
-                    stringResource(Res.string.social_empty_title),
-                    stringResource(Res.string.social_empty_text)
-                )
-            }
-        }
-        return
-    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
             FeedFilters(state, onSelectKind, onRetry)
         }
         when {
-            state.isLoading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
-                Good4LoadingState(modifier = Modifier.fillMaxWidth().padding(48.dp))
-            }
+            state.isLoading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LoadingLine() }
             state.loadError != null && state.activities.isEmpty() -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
-                CenteredState(state.loadError.asString(), stringResource(Res.string.social_retry), onRetry)
+                ErrorLine(state.loadError.asString(), onRetry)
             }
             state.activities.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                ClosetEmptyState(
-                    Icons.Outlined.EventAvailable,
-                    stringResource(Res.string.social_empty_title),
-                    stringResource(Res.string.social_empty_text)
-                )
+                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    ClosetEmptyState(Icons.Outlined.EventAvailable, stringResource(Res.string.social_empty_title), stringResource(Res.string.social_empty_text))
+                }
             }
             else -> items(state.activities, key = { it.id }) { activity ->
                 SocialPosterCard(activity, onClick = { onOpenActivity(activity.id) })
             }
         }
         if (state.loadMoreError != null) {
-            item(key = "more-error", span = { GridItemSpan(maxLineSpan) }) {
-                SocialLoadError(state.loadMoreError, onLoadMore)
-            }
+            item(key = "more-error", span = { GridItemSpan(maxLineSpan) }) { SocialLoadError(state.loadMoreError, onLoadMore) }
         }
         if (state.nextAfter != null && !state.isLoading && state.loadMoreError == null) {
             item(key = "more", span = { GridItemSpan(maxLineSpan) }) {
-                TextButton(onClick = onLoadMore, enabled = !state.isLoadingMore && !state.isRefreshing) {
-                    Text(stringResource(if (state.isLoadingMore) Res.string.social_admin_loading else Res.string.social_load_more),
-                        color = MaterialTheme.colorScheme.primary)
-                }
+                if (state.isLoadingMore) LoadingLine()
+                else com.good4.community.ShowMoreLine(stringResource(Res.string.social_load_more)) { if (!state.isRefreshing) onLoadMore() }
             }
         }
     }
@@ -336,11 +323,11 @@ private fun FeedFilters(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallToggle(stringResource(Res.string.social_all), state.kind == null) { onSelectKind(null) }
-            SmallToggle(stringResource(Res.string.social_kind_social), state.kind == "social") { onSelectKind("social") }
-            SmallToggle(stringResource(Res.string.social_kind_sport), state.kind == "sport") { onSelectKind("sport") }
+            FilterPill(stringResource(Res.string.social_all), state.kind == null) { onSelectKind(null) }
+            FilterPill(stringResource(Res.string.social_kind_social), state.kind == "social") { onSelectKind("social") }
+            FilterPill(stringResource(Res.string.social_kind_sport), state.kind == "sport") { onSelectKind("sport") }
         }
-        if (state.isRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.isRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = GatePalette.textSecondary, trackColor = GatePalette.glass)
         if (state.loadError != null && state.activities.isNotEmpty()) SocialLoadError(state.loadError, onRetry)
     }
 }
@@ -354,7 +341,7 @@ private fun MineList(
 ) {
     val mine = state.mine
     when {
-        mine == null && state.mineLoading -> Good4LoadingState()
+        mine == null && state.mineLoading -> LoadingLine()
         mine == null -> CenteredState(state.mineError?.asString() ?: stringResource(Res.string.social_yuklenemedi),
             stringResource(Res.string.social_retry), onRetry)
         mine.organized.isEmpty() && mine.joined.isEmpty() -> ClosetEmptyState(
@@ -367,47 +354,62 @@ private fun MineList(
             val past = mine.organized.filterNot { it.isUpcoming }.map { it to null } +
                 mine.joined.filterNot { it.activity.isUpcoming }.map { it.activity to it }
             var showPast by rememberSaveable { mutableStateOf(false) }
-            LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 110.dp), modifier = Modifier.fillMaxSize()) {
                 if (opened.isNotEmpty()) {
-                    item(key = "h-opened") { SectionTitle(stringResource(Res.string.social_mine_opened)) }
-                    items(opened, key = { "o-${it.id}" }) { activity ->
-                        SocialActivityRow(
-                            activity,
-                            status = if (activity.pendingCount > 0) stringResource(Res.string.social_new_requests, activity.pendingCount)
-                            else stringResource(Res.string.social_joined_count, activity.acceptedCount, activity.capacity),
-                            statusColor = MaterialTheme.colorScheme.primary,
-                            onClick = { onOpenActivity(activity.id) }
-                        )
+                    item(key = "h-opened") { SettingsSectionLabel(stringResource(Res.string.social_mine_opened), Modifier.padding(top = 0.dp)) }
+                    item(key = "g-opened") {
+                        SettingsGroup {
+                            opened.forEachIndexed { index, activity ->
+                                SocialActivityRow(
+                                    activity,
+                                    status = if (activity.pendingCount > 0) stringResource(Res.string.social_new_requests, activity.pendingCount)
+                                    else stringResource(Res.string.social_joined_count, activity.acceptedCount, activity.capacity),
+                                    statusColor = if (activity.pendingCount > 0) GatePalette.warning else GatePalette.success,
+                                    onClick = { onOpenActivity(activity.id) }
+                                ) { Icon(Icons.Rounded.ChevronRight, null, tint = GatePalette.textSecondary, modifier = Modifier.size(20.dp)) }
+                                if (index < opened.lastIndex) SettingsHairline(inset = 68.dp)
+                            }
+                        }
                     }
                 }
                 if (going.isNotEmpty()) {
-                    item(key = "h-going") { SectionTitle(stringResource(Res.string.social_mine_going)) }
-                    items(going, key = { "g-${it.activity.id}" }) { joined ->
-                        SocialActivityRow(joined.activity, status = null, statusColor = TextSecondary, onClick = { onOpenActivity(joined.activity.id) }) {
-                            joined.conversationId?.let { id ->
-                                Surface(onClick = { onOpenChat(id) }, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
-                                    Icon(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_write_message),
-                                        tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(9.dp))
+                    item(key = "h-going") { SettingsSectionLabel(stringResource(Res.string.social_mine_going)) }
+                    item(key = "g-going") {
+                        SettingsGroup {
+                            going.forEachIndexed { index, joined ->
+                                SocialActivityRow(joined.activity, status = null, statusColor = GatePalette.textSecondary, onClick = { onOpenActivity(joined.activity.id) }) {
+                                    joined.conversationId?.let { id ->
+                                        GlassCircle(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.social_write_message), { onOpenChat(id) }, size = 36.dp)
+                                    }
                                 }
+                                if (index < going.lastIndex) SettingsHairline(inset = 68.dp)
                             }
                         }
                     }
                 }
                 if (asked.isNotEmpty()) {
-                    item(key = "h-asked") { SectionTitle(stringResource(Res.string.social_mine_requests)) }
-                    items(asked, key = { "r-${it.activity.id}" }) { joined ->
-                        val (label, color) = requestStatus(joined.status)
-                        SocialActivityRow(joined.activity, label, color, onClick = { onOpenActivity(joined.activity.id) })
+                    item(key = "h-asked") { SettingsSectionLabel(stringResource(Res.string.social_mine_requests)) }
+                    item(key = "g-asked") {
+                        SettingsGroup {
+                            asked.forEachIndexed { index, joined ->
+                                val (label, color) = requestStatus(joined.status)
+                                SocialActivityRow(joined.activity, label, color, onClick = { onOpenActivity(joined.activity.id) })
+                                if (index < asked.lastIndex) SettingsHairline(inset = 68.dp)
+                            }
+                        }
                     }
                 }
                 if (past.isNotEmpty()) {
                     item(key = "past") {
-                        TextButton(onClick = { showPast = !showPast }) {
-                            Text(stringResource(if (showPast) Res.string.social_hide_past else Res.string.social_show_past), color = MaterialTheme.colorScheme.primary)
-                        }
+                        com.good4.community.ShowMoreLine(stringResource(if (showPast) Res.string.social_hide_past else Res.string.social_show_past)) { showPast = !showPast }
                     }
-                    if (showPast) items(past, key = { "p-${it.first.id}" }) { (activity, _) ->
-                        SocialActivityRow(activity, activityStatus(activity.status), TextSecondary, onClick = { onOpenActivity(activity.id) })
+                    if (showPast) item(key = "g-past") {
+                        SettingsGroup {
+                            past.forEachIndexed { index, (activity, _) ->
+                                SocialActivityRow(activity, activityStatus(activity.status), GatePalette.textSecondary, onClick = { onOpenActivity(activity.id) })
+                                if (index < past.lastIndex) SettingsHairline(inset = 68.dp)
+                            }
+                        }
                     }
                 }
             }
@@ -417,23 +419,15 @@ private fun MineList(
 
 @Composable
 private fun SocialLoadError(error: UiText, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(error.asString(), color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onRetry) { Text(stringResource(Res.string.social_retry)) }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
+    Box(Modifier.padding(horizontal = 20.dp)) { ErrorLine(error.asString(), onRetry) }
 }
 
 @Composable
 internal fun requestStatus(status: String): Pair<String, Color> = when (status) {
-    "pending" -> stringResource(Res.string.social_waiting_answer) to ClosetOfferAccent
-    "accepted" -> stringResource(Res.string.social_accepted) to MaterialTheme.colorScheme.primary
-    "withdrawn" -> stringResource(Res.string.social_withdrawn) to TextSecondary
-    else -> stringResource(Res.string.social_no_spot) to TextSecondary
+    "pending" -> stringResource(Res.string.social_waiting_answer) to GatePalette.warning
+    "accepted" -> stringResource(Res.string.social_accepted) to GatePalette.success
+    "withdrawn" -> stringResource(Res.string.social_withdrawn) to GatePalette.textSecondary
+    else -> stringResource(Res.string.social_no_spot) to GatePalette.textSecondary
 }
 
 @Composable

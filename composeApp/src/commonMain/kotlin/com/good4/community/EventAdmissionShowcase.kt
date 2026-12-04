@@ -1,5 +1,6 @@
 package com.good4.community
 
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.material.icons.outlined.BakeryDining
 import androidx.compose.material.icons.outlined.DinnerDining
 import androidx.compose.material.icons.outlined.Restaurant
@@ -340,6 +341,369 @@ fun EventAdmissionShowcase(stage: String) {
                         onRetryEvents = {}, onApply = {},
                     )
                 }
+                "settings", "settings-dark", "settings-prompt" -> {
+                    var themeMode by remember { mutableStateOf(if (stage.endsWith("dark")) com.good4.core.presentation.ThemeMode.DARK else com.good4.core.presentation.ThemeMode.AUTO) }
+                    Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    var name by remember { mutableStateOf("Ahmet Can Kılınç") }
+                    var faculty by remember { mutableStateOf("Mühendislik Fakültesi") }
+                    var major by remember { mutableStateOf(if (stage == "settings-prompt") "" else "Bilgisayar Mühendisliği") }
+                    var year by remember { mutableStateOf(if (stage == "settings-prompt") "" else "3. Sınıf") }
+                    var analyticsOn by remember { mutableStateOf(true) }
+                    com.good4.user.presentation.accountsettings.AccountSettingsPage(
+                        themeMode = themeMode, onThemeMode = { themeMode = it }, profileTitle = "Profil Bilgileri",
+                        nameField = com.good4.user.presentation.accountsettings.SettingsFieldUi("Ad Soyad", name, { name = it }),
+                        choices = listOf(
+                            com.good4.user.presentation.accountsettings.SettingsChoiceUi("Üniversite", "Akdeniz Üniversitesi", "Üniversite seç", listOf("Akdeniz Üniversitesi"), {}),
+                            com.good4.user.presentation.accountsettings.SettingsChoiceUi("Fakülte", faculty, "Fakülte seç", listOf("Mühendislik Fakültesi", "Fen Fakültesi", "Hukuk Fakültesi"), { faculty = it }),
+                            com.good4.user.presentation.accountsettings.SettingsChoiceUi("Bölüm", major, "Bölüm seç", listOf("Bilgisayar Mühendisliği", "Makine Mühendisliği"), { major = it }),
+                            com.good4.user.presentation.accountsettings.SettingsChoiceUi("Sınıf", year, "Sınıf seç", listOf("1. Sınıf", "2. Sınıf", "3. Sınıf", "4. Sınıf"), { year = it }),
+                        ),
+                        academicHint = if (stage == "settings-prompt") "Ders programını görmek için fakülte, bölüm ve sınıfını seçip kaydet." else null,
+                        phoneField = null, editable = true, saving = false, onSave = {}, campusTest = null,
+                        passwordReset = com.good4.user.presentation.accountsettings.PasswordResetUi(true, false, 0, {}),
+                        analytics = com.good4.user.presentation.accountsettings.AnalyticsSettingUi(analyticsOn, { analyticsOn = it }, null),
+                        onTerms = {}, onPrivacyPolicy = {}, onKvkk = {}, onDeleteAccount = {}, onBack = {},
+                    )
+                    }
+                }
+                "profile", "profile-dark", "profile-manager", "profile-manager-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val manager = stage.startsWith("profile-manager")
+                    com.good4.student.presentation.profile.StudentProfilePage(
+                        loading = false, name = "Ahmet Can Kılınç", email = "ahmet.kilinc@ogr.akdeniz.edu.tr", communityManager = manager,
+                        facts = if (manager) listOf(
+                            com.good4.student.presentation.profile.ProfileFactUi("Topluluk", "Yazılım Topluluğu"),
+                            com.good4.student.presentation.profile.ProfileFactUi("Üniversite", "Akdeniz Üniversitesi"),
+                        ) else listOf(
+                            com.good4.student.presentation.profile.ProfileFactUi("Üniversite", "Akdeniz Üniversitesi"),
+                            com.good4.student.presentation.profile.ProfileFactUi("Fakülte", "Mühendislik Fakültesi"),
+                            com.good4.student.presentation.profile.ProfileFactUi("Bölüm", "Bilgisayar Mühendisliği"),
+                            com.good4.student.presentation.profile.ProfileFactUi("Sınıf", "3. sınıf"),
+                        ),
+                        onBack = {}, onMyEvents = {}, onStaffCode = {}, onAccountSettings = {},
+                        onWebPanel = if (manager) ({}) else null, onLogout = {},
+                    )
+                }
+                "closet", "closet-dark", "closet-listing", "closet-listing-dark", "closet-listing-mine", "closet-offer",
+                "closet-new", "closet-new-dark", "closet-chat", "closet-chat-dark", "closet-inbox", "closet-mine" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val iso = { ago: Long -> kotlinx.datetime.Instant.fromEpochSeconds(kotlinx.datetime.Clock.System.now().epochSeconds - ago).toString() }
+                    val me = com.good4.campuscloset.MarketMe(eduVerified = true, campusAccessAllowed = true, termsAccepted = true, universityName = "Akdeniz Üniversitesi", unreadCount = 2)
+                    fun l(id: String, title: String, price: Int, cat: String, cond: String, ago: Long, status: String = "published", mine: Boolean = false, fav: Boolean = false) =
+                        com.good4.campuscloset.MarketListing(id = id, title = title, price = price, category = cat, condition = cond, sellerName = "Elif Yıldız", universityName = "Akdeniz Üniversitesi", status = status, publishedAt = iso(ago), createdAt = iso(ago), isMine = mine, isFavorite = fav,
+                            description = "İki dönem kullandım, temiz ve çalışıyor. Kampüste elden teslim ederim; Merkez Kütüphane önünde buluşabiliriz.", expiresAt = iso(-12 * 86400), renewsLeft = 2)
+                    val listings = listOf(
+                        l("1", "Kışlık mont, M beden", 450, "clothing", "likeNew", 40 * 60, fav = true),
+                        l("2", "Calculus kitabı (Thomas)", 200, "books", "good", 3 * 3600),
+                        l("3", "Masa lambası", 0, "dorm", "good", 26 * 3600),
+                        l("4", "Kablosuz kulaklık", 900, "electronics", "likeNew", 2 * 86400, status = "reserved"),
+                        l("5", "Basketbol topu", 150, "sports", "fair", 3 * 86400),
+                        l("6", "Akustik gitar", 1800, "hobby", "good", 4 * 86400),
+                    )
+                    when (stage.removeSuffix("-dark")) {
+                        "closet" -> com.good4.campuscloset.CampusClosetFeedPage(
+                            state = com.good4.campuscloset.CampusClosetFeedState(isLoading = false, me = me, listings = listings),
+                            codeSentTo = null, pushCard = {}, onBack = {}, onOpenFavorites = {}, onOpenMyListings = {}, onOpenInbox = {}, onNewListing = {},
+                            onOpenListing = {}, onVerify = {}, onSelectCategory = {}, onQueryChange = {}, onToggleFavorite = {}, onLoadMore = {}, onRetry = {}, onAcceptTerms = {},
+                        )
+                        "closet-listing", "closet-listing-mine", "closet-offer" -> {
+                            val mine = stage == "closet-listing-mine"
+                            com.good4.campuscloset.CampusClosetListingPage(
+                                state = com.good4.campuscloset.CampusClosetListingState(isLoading = false, detail = com.good4.campuscloset.MarketListingDetail(me = me, listing = listings[0].copy(isMine = mine, expiresAt = if (mine) iso(-5 * 86400) else null), sameCampus = true)),
+                                onBack = {}, onToggleFavorite = {}, onReport = { _, _ -> }, onVerify = {}, onMessage = {}, onOffer = {}, onStatus = {}, onRenew = {},
+                                onBeginPriceEdit = {}, onEditPrice = {}, onEditFree = {}, onDismissPriceEdit = {}, onSavePriceEdit = {},
+                                initialSheet = if (stage == "closet-offer") "offer" else null,
+                            )
+                        }
+                        "closet-new" -> {
+                            var state by remember { mutableStateOf(com.good4.campuscloset.CampusClosetNewListingState(category = "books", condition = "good", title = "Calculus kitabı", priceText = "200")) }
+                            com.good4.campuscloset.CampusClosetNewListingContent(
+                                state = state, onBack = {}, onOpenMyListings = {}, onCategory = { state = state.copy(category = it) }, onCondition = { state = state.copy(condition = it) },
+                                onTitle = { state = state.copy(title = it) }, onDescription = { state = state.copy(description = it) }, onPrice = { state = state.copy(priceText = it) },
+                                onFree = { state = state.copy(isFree = it) }, onAddPhoto = {}, onRemovePhoto = {}, onError = {}, onSubmit = {},
+                            )
+                        }
+                        "closet-chat" -> {
+                            val conversation = com.good4.campuscloset.MarketConversation(id = "1_x", listingId = "1", listingTitle = "Kışlık mont, M beden", listingPrice = 450, role = "seller", otherName = "Mert Aydın", status = "open",
+                                offer = com.good4.campuscloset.MarketOffer(15, 383, "pending"))
+                            fun m(id: String, mine: Boolean, text: String, ago: Long, type: String = "text", pct: Int? = null, price: Int? = null) =
+                                com.good4.campuscloset.MarketMessage(id, mine, type, text, pct, price, iso(ago))
+                            com.good4.campuscloset.CampusClosetChatContent(
+                                conversationId = "1_x",
+                                state = com.good4.campuscloset.CampusClosetChatState(isLoading = false, conversation = conversation, messages = listOf(
+                                    m("a", false, "Merhaba, mont hâlâ satılık mı?", 50 * 60),
+                                    m("b", true, "Merhaba, evet duruyor.", 48 * 60),
+                                    m("c", true, "Yarın öğlen kütüphane önünde buluşabiliriz.", 47 * 60),
+                                    m("d", false, "Süper, bir de fiyatta biraz esneyebilir misin?", 20 * 60),
+                                    m("e", false, "", 19 * 60, type = "offer", pct = 15, price = 383),
+                                )),
+                                onBack = {}, onOpenListing = {}, onDraftChange = {}, onMeetingPoint = {}, onSend = {}, onOffer = {}, onRespondOffer = {}, onReport = { _, _ -> }, onBlock = {},
+                            )
+                        }
+                        "closet-inbox" -> com.good4.campuscloset.CampusClosetInboxContent(
+                            com.good4.campuscloset.CampusClosetInboxState(isLoading = false, conversations = listOf(
+                                com.good4.campuscloset.MarketConversation("1_x", "1", "Kışlık mont, M beden", "", 450, "seller", "Mert Aydın", "Süper, bir de fiyatta biraz esneyebilir misin?", iso(19 * 60), false, 2, offer = com.good4.campuscloset.MarketOffer(15, 383, "pending")),
+                                com.good4.campuscloset.MarketConversation("2_y", "2", "Calculus kitabı (Thomas)", "", 200, "buyer", "Zeynep Kaya", "Tamam, yarın 12.00'de görüşürüz.", iso(5 * 3600), true, 0),
+                                com.good4.campuscloset.MarketConversation("3_z", "3", "Masa lambası", "", 0, "seller", "Can Demir", "Hâlâ duruyor mu?", iso(2 * 86400), false, 0),
+                            )),
+                            onBack = {}, onOpenChat = {}, onRetry = {},
+                        )
+                        "closet-mine" -> com.good4.campuscloset.CampusClosetMyListingsContent(
+                            com.good4.campuscloset.CampusClosetMyListingsState(isLoading = false, listings = listOf(
+                                listings[0].copy(isMine = true, expiresAt = iso(-2 * 86400)),
+                                listings[1].copy(isMine = true, status = "pending"),
+                                listings[2].copy(isMine = true, status = "rejected", rejectReason = "Fotoğraf ürünü net göstermiyor."),
+                            )),
+                            onBack = {}, onOpenListing = {}, onRetry = {}, onUpdateStatus = { _, _ -> },
+                        )
+                    }
+                }
+                "discounts", "discounts-dark", "discounts-detail", "discounts-code", "discounts-empty" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val now = kotlinx.datetime.Clock.System.now().epochSeconds
+                    fun d(id: String, biz: String, title: String, pct: Int, days: Int, cond: String) = com.good4.discounts.Discount(id, com.good4.discounts.BusinessDiscountDto(
+                        businessName = biz, title = title, conditions = cond, discountValue = pct, startsAt = now - 5 * 86400, endsAt = now + days * 86400, mapsUrl = "https://maps.example.com"))
+                    val list = if (stage == "discounts-empty") emptyList() else listOf(
+                        d("1", "b'bowl", "Tüm bowl menülerde", 15, 12, "Öğrenci kimliği ile, menü ve içeceklerde geçerlidir. Başka kampanyalarla birleştirilemez."),
+                        d("2", "Kampüs Kahve", "Sıcak kahvelerde", 20, 3, "Sıcak kahvelerde geçerlidir."),
+                        d("3", "Kitap Durağı", "Ders kitapları ve kırtasiye", 10, 30, "Kırtasiye ve ders kitaplarında geçerlidir."),
+                        d("4", "FitLife Spor Salonu", "Aylık üyelikte öğrenci indirimi", 25, 45, "Aylık üyelikte geçerlidir."),
+                    )
+                    val selected = if (stage == "discounts-detail" || stage == "discounts-code") list.first() else null
+                    com.good4.discounts.DiscountsContent(
+                        com.good4.discounts.DiscountState(discounts = list, selected = selected,
+                            code = if (stage == "discounts-code") "4827" else null, seconds = if (stage == "discounts-code") 562 else 0),
+                        {}, {}, {}, {}, {}, {},
+                    )
+                }
+                "schedule", "schedule-dark", "schedule-empty", "calendar", "calendar-dark", "menu", "menu-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val today = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+                    when (stage.removeSuffix("-dark")) {
+                        "schedule", "schedule-empty" -> {
+                            fun e(day: com.good4.schedule.domain.ScheduleDay, s: String, en: String, code: String, name: String, room: String, who: String, type: String = "Teorik") =
+                                com.good4.schedule.domain.ScheduleEntry(day, s, en, code, name, who, room, type)
+                            val entries = if (stage == "schedule-empty") emptyList() else com.good4.schedule.domain.ScheduleDay.entries.take(5).flatMapIndexed { i, d ->
+                                listOf(
+                                    e(d, "08:30", "10:20", "BİL 30${i + 1}", listOf("Veritabanı Sistemleri", "İşletim Sistemleri", "Bilgisayar Ağları", "Yazılım Mühendisliği", "Algoritma Analizi")[i], "D-20${i + 1}", "Dr. Öğr. Üyesi Ayşe Demir"),
+                                    e(d, "10:30", "12:20", "BİL 31${i + 1}", listOf("Mobil Programlama", "Makine Öğrenmesi", "Bilgisayar Grafiği", "Web Programlama", "Sayısal Analiz")[i], "Lab-${i + 1}", "Doç. Dr. Mehmet Kaya", "Uygulama"),
+                                    e(d, "13:30", "16:20", "BİL 32${i + 1}", listOf("Gömülü Sistemler", "Veri Madenciliği", "Bilgi Güvenliği", "Proje Yönetimi", "Mesleki İngilizce")[i], "Amfi 2", "Prof. Dr. Ali Yılmaz"),
+                                )
+                            }
+                            com.good4.schedule.presentation.ClassSchedulePage(
+                                schedule = com.good4.schedule.domain.ClassSchedule("Mühendislik Fakültesi", "Bilgisayar Mühendisliği", "3. sınıf", "2026–2027", "Güz", "", 1, "https://example.com", entries),
+                                isLoading = false, today = today, selectedDate = today, onSelectDate = {}, selectedSection = "Tümü", onSelectSection = {},
+                                showProfileHint = false, showProfileButton = false, onOpenProfile = {}, onSelectProfile = {}, onOpenSource = {}, onBack = {},
+                            )
+                        }
+                        "calendar" -> {
+                            val m = "${today.year}-${today.monthNumber.toString().padStart(2, '0')}"
+                            fun c(id: String, title: String, s: Int, e: Int, fac: String = "Genel", desc: String = "") =
+                                com.good4.calendar.AcademicCalendarEvent(id, title, desc, "$m-${s.toString().padStart(2, '0')}", "$m-${e.toString().padStart(2, '0')}", fac, "Akademik", "2026-2027")
+                            com.good4.calendar.AcademicCalendarPage(
+                                com.good4.calendar.AcademicCalendarState(loading = false, events = listOf(
+                                    c("1", "Ders ekleme-bırakma haftası", 1, 5),
+                                    c("2", "Ara sınav notlarının ilanı", 7, 7, desc = "Notlar OBS üzerinden ilan edilir."),
+                                    c("3", "Mazeret sınavı başvuruları", 9, 11, fac = "Mühendislik Fakültesi"),
+                                    c("4", "Güz yarıyılı derslerinin sonu", 25, 25),
+                                    c("5", "Yarıyıl sonu sınavları", 28, 31, desc = "Sınav programı bölüm sayfalarında yayımlanır."),
+                                )),
+                                today = today, onRetry = {}, onBack = {},
+                            )
+                        }
+                        "menu" -> {
+                            val d = today.toString()
+                            com.good4.dining.presentation.DailyMenuScreen(
+                                state = com.good4.dining.presentation.AkdenizDiningMenuState(
+                                    loadedDate = d, isLoading = false,
+                                    menu = com.good4.dining.domain.AkdenizDiningMenu("", d, d, listOf(com.good4.dining.domain.AkdenizDiningMenuDay(d, "", listOf("Mercimek çorbası", "Tavuk sote", "Bulgur pilavı", "Cacık"), 1120))),
+                                    kykDay = com.good4.dining.domain.KykMenuDay(d, listOf("Haşlanmış yumurta", "Beyaz peynir, zeytin", "Domates, salatalık", "Çay"), listOf("Ezogelin çorbası", "Fırında köfte", "Pirinç pilavı", "Ayran")),
+                                    ratings = mapOf(com.good4.dining.domain.DailyMeal.CAFETERIA to com.good4.dining.domain.MealRating(good = 64, okay = 22, bad = 9, myVote = com.good4.dining.domain.MealVote.GOOD)),
+                                ),
+                                initialMeal = com.good4.dining.domain.DailyMeal.KYK_BREAKFAST, onRefreshIfDayChanged = {}, onRate = { _, _ -> },
+                                onDismissRatingError = {}, onRetryRatings = {}, onBackClick = {},
+                            )
+                        }
+                    }
+                }
+                "social", "social-dark", "social-mine", "social-detail", "social-detail-dark", "social-detail-mine", "social-create-type", "social-create",
+                "social-create-dark", "social-requests", "social-inbox", "social-chat", "social-chat-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val now = kotlinx.datetime.Clock.System.now()
+                    val at = { hours: Int -> (now + kotlin.time.Duration.parse("${hours}h")).toString() }
+                    val ago = { minutes: Int -> (now - kotlin.time.Duration.parse("${minutes}m")).toString() }
+                    val me = com.good4.social.SocialMe(enabled = true, eduVerified = true, termsAccepted = true, universityName = "Akdeniz Üniversitesi",
+                        shownName = "Can K.", maskedName = "C.. K..", unreadCount = 2, pendingRequestCount = 2)
+                    fun a(id: String, kind: String, type: String, title: String, inHours: Int, cap: Int, joined: Int, mine: Boolean = false, level: String? = null, game: String? = null) =
+                        com.good4.social.SocialActivity(id = id, kind = kind, type = type, title = title, startsAt = at(inHours), capacity = cap, acceptedCount = joined,
+                            spotsLeft = cap - joined, organizerName = "Elif Y.", universityName = "Akdeniz Üniversitesi", status = "open", isMine = mine, level = level, game = game,
+                            note = "Kortu ayırttım, raketin yoksa bende yedek var. Maçtan sonra kafede oturabiliriz.", pendingCount = if (mine) 2 else 0)
+                    val acts = listOf(
+                        a("1", "sport", "tennis", "Cumartesi akşamı tenis", 30, 3, 1, level = "beginner"),
+                        a("2", "social", "coffee", "Sınav sonrası kahve", 3, 4, 2),
+                        a("3", "sport", "basketball", "3'e 3 basket", 6, 5, 4),
+                        a("4", "social", "board-games", "Perşembe akşamı okey", 50, 3, 1, game = "okey"),
+                        a("5", "sport", "running", "Sahilde sabah koşusu", 64, 6, 2),
+                        a("6", "social", "cinema", "Pazar sineması", 80, 3, 0),
+                    )
+                    val conv = com.good4.social.SocialConversation(id = "c1", activityId = "1", activityTitle = "Cumartesi akşamı tenis", activityKind = "sport", activityType = "tennis",
+                        otherName = "Elif Y.", lastMessageText = "Tamam, 18.45'te kortun önündeyim", lastMessageAt = ago(4), unread = 2)
+                    when (stage.removeSuffix("-dark")) {
+                        "social", "social-mine" -> com.good4.social.SocialContent(
+                            state = com.good4.social.SocialHomeState(isLoading = false, me = me, activities = acts,
+                                mine = com.good4.social.SocialMine(
+                                    organized = listOf(acts[0].copy(isMine = true, pendingCount = 2)),
+                                    joined = listOf(com.good4.social.SocialJoined(acts[1], "accepted", "c2"), com.good4.social.SocialJoined(acts[3], "pending")),
+                                )),
+                            tab = if (stage == "social-mine") 1 else 0, onTab = {}, onBack = {}, onOpenActivity = {}, onCreate = {}, onOpenInbox = {}, onOpenChat = {},
+                            onSelectKind = {}, onLoadMore = {}, onRetry = {}, onRetryMine = {}, onAcceptTerms = { _, _ -> },
+                            onUpdateProfile = { _, _, _ -> }, onProfilePhotoError = {},
+                        )
+                        "social-detail", "social-detail-mine" -> {
+                            val mine = stage == "social-detail-mine"
+                            com.good4.social.SocialActivityContent(
+                                state = com.good4.social.SocialActivityState(isLoading = false, detail = com.good4.social.SocialActivityDetail(
+                                    me = me, activity = acts[0].copy(isMine = mine, pendingCount = if (mine) 2 else 0), sameCampus = true)),
+                                onBack = {}, onNote = {}, onJoin = {}, onWithdraw = {}, onOpenRequests = {}, onOpenChat = {}, onCancel = {}, onReport = { _, _ -> },
+                            )
+                        }
+                        "social-create-type", "social-create" -> {
+                            val start = (now + kotlin.time.Duration.parse("30h")).toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault())
+                            val today = now.toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
+                            com.good4.social.SocialCreateContent(
+                                state = com.good4.social.SocialCreateState(kind = "sport", type = if (stage == "social-create-type") null else "tennis",
+                                    date = start.date, hour = 18, minute = 30, level = "beginner", capacity = 3),
+                                generatedTitle = com.good4.social.generatedTitle(start.date, 18, "tennis"),
+                                quickDates = listOf(today, today.plus(kotlinx.datetime.DatePeriod(days = 1))),
+                                onBack = {}, onClose = {}, onSelectKind = {}, onSelectType = {}, onTitle = {}, onNote = {}, onDate = {},
+                                onTime = { _, _ -> }, onLevel = {}, onGame = {}, onCapacity = {}, onSubmit = {},
+                            )
+                        }
+                        "social-requests" -> com.good4.social.SocialRequestsContent(
+                            com.good4.social.SocialRequestsState(isLoading = false, list = com.good4.social.SocialRequestList(acts[0].copy(isMine = true), listOf(
+                                com.good4.social.SocialJoinRequest("u1", "Mert A.", note = "Haftada iki oynuyorum, seviye olarak uyarım.", status = "pending", createdAt = ago(35)),
+                                com.good4.social.SocialJoinRequest("u2", "Zeynep K.", status = "pending", createdAt = ago(180)),
+                                com.good4.social.SocialJoinRequest("u3", "Elif Y.", status = "accepted", createdAt = ago(600), conversationId = "c1"),
+                            ))),
+                            onBack = {}, onOpenChat = {}, onRespond = { _, _ -> },
+                        )
+                        "social-inbox" -> com.good4.social.SocialInboxContent(
+                            com.good4.social.SocialInboxState(isLoading = false, inbox = com.good4.social.SocialInbox(2, listOf(
+                                conv,
+                                conv.copy(id = "c2", activityTitle = "Sınav sonrası kahve", activityKind = "social", activityType = "coffee", otherName = "Mert A.",
+                                    lastMessageText = "Kütüphane kafede görüşürüz", lastMessageAt = ago(180), unread = 0),
+                                conv.copy(id = "c3", activityTitle = "Perşembe akşamı okey", activityKind = "social", activityType = "board-games", otherName = "Zeynep K.",
+                                    lastMessageText = "Taşları ben getiririm", lastMessageAt = ago(1600), unread = 0),
+                            ))),
+                            onBack = {}, onOpenChat = {}, onRetry = {},
+                        )
+                        "social-chat" -> com.good4.social.SocialChatContent(
+                            com.good4.social.SocialChatState(isLoading = false, conversation = conv, messages = listOf(
+                                com.good4.social.SocialMessage("m0", type = "system", text = "İsteğin kabul edildi", createdAt = ago(90)),
+                                com.good4.social.SocialMessage("m1", mine = false, text = "Selam! Cumartesi için kortu ayırttım 🎾", createdAt = ago(80)),
+                                com.good4.social.SocialMessage("m2", mine = false, text = "Raketin var mı?", createdAt = ago(79)),
+                                com.good4.social.SocialMessage("m3", mine = true, text = "Var, top da getiririm", createdAt = ago(40)),
+                                com.good4.social.SocialMessage("m4", mine = true, text = "Kaçta buluşalım?", createdAt = ago(39)),
+                                com.good4.social.SocialMessage("m5", mine = false, text = "Tamam, 18.45'te kortun önündeyim", createdAt = ago(4)),
+                            ), draft = ""),
+                            onBack = {}, onOpenActivity = {}, onDraftChange = {}, onSend = {}, onReport = { _, _ -> }, onBlock = {}, onUnblock = {},
+                        )
+                    }
+                }
+                "notifications", "notifications-dark", "notifications-empty", "notifications-detail", "notifications-prefs" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val now = kotlinx.datetime.Clock.System.now().epochSeconds
+                    fun n(id: String, kind: String, title: String, body: String, ago: Long, read: Boolean) =
+                        com.good4.notification.StudentNotification(id, com.good4.notification.NotificationDto(kind = kind, title = title, body = body, eventId = "e-$id", createdAt = now - ago, readAt = if (read) now else 0L))
+                    val items = if (stage == "notifications-empty") emptyList() else listOf(
+                        n("1", "eventReminder", "Yarın: Kariyer Sohbetleri", "Kayıtlı olduğun etkinlik yarın 19.00'da Mühendislik Amfi 2'de. Biletin uygulamada hazır.", 20 * 60, false),
+                        n("2", "eventSeatOpened", "Yer açıldı", "Bekleme listesinde olduğun Satranç Turnuvası'nda sana yer ayrıldı. 2 saat içinde onayla.", 3 * 3600, false),
+                        n("3", "event", "Yazılım Topluluğu yeni etkinlik paylaştı", "Kotlin Multiplatform atölyesi: 12 Aralık Cumartesi, 14.00.", 26 * 3600, true),
+                        n("4", "eventCancelled", "Etkinlik iptal edildi", "Fotoğraf yürüyüşü hava koşulları nedeniyle iptal edildi.", 28 * 3600, true),
+                        n("5", "announcement", "Good4 duyurusu", "Askıda yemek bu hafta 3 kampüste daha başladı.", 4 * 86400, true),
+                        n("6", "coupon", "Yeni topluluk kuponu", "b'bowl'da topluluk üyelerine %15 indirim.", 5 * 86400, true),
+                    )
+                    var selected by remember { mutableStateOf(if (stage == "notifications-detail") items.firstOrNull() else null) }
+                    var prefs by remember { mutableStateOf(stage == "notifications-prefs") }
+                    var preferences by remember { mutableStateOf(com.good4.notification.NotificationPreferencesDto()) }
+                    com.good4.notification.NotificationsPage(
+                        supported = true, loading = false, permission = stage == "notifications-empty",
+                        notifications = items, error = null, pageError = null, loadingMore = false, hasMore = false,
+                        onBack = {}, onSelect = { selected = it }, onMarkAllRead = {}, onDeleteAll = {}, onPreferences = { prefs = true },
+                        onSystemSettings = {}, onRetry = {}, onLoadMore = {},
+                    )
+                    com.good4.notification.NotificationPreferencesSheet(prefs, preferences, true, false, null, { preferences = it }, {}, { prefs = false })
+                    com.good4.notification.NotificationDetailSheet(selected, {}, { selected = null }, { selected = null })
+                }
+                "login", "login-dark", "login-legal" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    com.good4.auth.presentation.login.LoginScreen(
+                        state = com.good4.auth.presentation.login.LoginState(
+                            isLegalAcknowledgementRequired = stage == "login-legal", isUserAgreementAccepted = stage == "login-legal",
+                        ),
+                        onAction = {},
+                    )
+                }
+                "verify", "verify-dark", "verify-code", "verify-code-dark", "verify-done" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    var code by remember { mutableStateOf(if (stage.startsWith("verify-code")) "4827" else "") }
+                    val state = com.good4.campuscloset.CampusEmailVerificationState(
+                        email = if (stage.startsWith("verify-code") || stage == "verify-done") "20230812345@ogr.akdeniz.edu.tr" else "",
+                        sentTo = if (stage.startsWith("verify-code")) "20230812345@ogr.akdeniz.edu.tr" else null,
+                        verifiedEmail = if (stage == "verify-done") "20230812345@ogr.akdeniz.edu.tr" else null,
+                        code = code, resendSeconds = if (stage.startsWith("verify-code")) 74 else 0,
+                    )
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .background(com.good4.core.presentation.GatePalette.background, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                .padding(horizontal = 16.dp).padding(top = 28.dp, bottom = 40.dp).navigationBarsPadding()
+                        ) {
+                            com.good4.campuscloset.CampusEmailVerificationCard(state, {}, {}, {}, { code = it }, {})
+                        }
+                    }
+                }
+                "register", "register-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    com.good4.auth.presentation.register.student.StudentRegisterScreen(
+                        state = com.good4.auth.presentation.register.student.StudentRegisterState(fullName = "Ahmet Can", email = "20230812345@ogr.akdeniz.edu.tr"),
+                        universities = listOf("Akdeniz Üniversitesi"), educationLevels = listOf("Lisans"), onAction = {},
+                    )
+                }
+                "email-verify", "email-verify-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    com.good4.auth.presentation.verify_email.EmailVerificationScreen(
+                        state = com.good4.auth.presentation.verify_email.EmailVerificationState(), onAction = {},
+                    )
+                }
+                "register-options" -> Good4Theme {
+                    com.good4.auth.presentation.register.RegisterOptionsScreen(onBackClick = {}, onNavigateToStudentRegister = {}, onNavigateToBusinessRegister = {})
+                }
+                "academic-prompt", "academic-prompt-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))) {
+                        androidx.compose.foundation.layout.Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .background(com.good4.core.presentation.GatePalette.background, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                .padding(top = 24.dp, bottom = 40.dp)
+                        ) {
+                            com.good4.schedule.presentation.AcademicSelectionPromptContent(
+                                missingFields = listOf(com.good4.schedule.presentation.AcademicProfileField.CLASS_YEAR), onOpenSettings = {}, onDismiss = {},
+                                modifier = Modifier.padding(horizontal = 24.dp),
+                            )
+                            Box(Modifier.padding(horizontal = 16.dp).padding(top = 28.dp)) {
+                                com.good4.community.ProvideGateType { com.good4.notification.CampusPushPermissionRow(onEnable = {}) }
+                            }
+                        }
+                    }
+                }
+                "map", "map-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    com.good4.campus.presentation.CampusMapScreen(onBackClick = {})
+                }
+                "edit-home", "edit-home-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
+                    val all = listOf(
+                        com.good4.student.home.HomeShortcut.COMMUNITIES, com.good4.student.home.HomeShortcut.CLASS_SCHEDULE,
+                        com.good4.student.home.HomeShortcut.SOCIAL_ACTIVITIES, com.good4.student.home.HomeShortcut.CAMPUS_CLOSET,
+                        com.good4.student.home.HomeShortcut.DISCOUNTS, com.good4.student.home.HomeShortcut.CAMPUS_MAP,
+                        com.good4.student.home.HomeShortcut.ACADEMIC_CALENDAR,
+                    )
+                    var layout by remember { mutableStateOf(com.good4.student.home.HomeLayout(all.take(5).map { it.id }, all.drop(5).map { it.id })) }
+                    com.good4.student.presentation.home.EditHomePage(
+                        shortcuts = all, layout = layout, accountKey = "demo", communityManager = false,
+                        currentLayout = { layout },
+                        onMove = { id, toVisible, index -> layout.move(id, toVisible, index)?.also { layout = it } != null },
+                        onReset = {}, onBack = {},
+                    )
+                }
                 "home", "home-dark", "home-reservation", "home-quiet" -> Good4Theme(darkTheme = stage.endsWith("dark")) {
                     val quiet = stage == "home-quiet"
                     val meals = listOf(
@@ -351,7 +715,7 @@ fun EventAdmissionShowcase(stage: String) {
                         com.good4.student.home.HomeShortcut.COMMUNITIES, com.good4.student.home.HomeShortcut.CLASS_SCHEDULE,
                         com.good4.student.home.HomeShortcut.SOCIAL_ACTIVITIES, com.good4.student.home.HomeShortcut.CAMPUS_CLOSET,
                         com.good4.student.home.HomeShortcut.DISCOUNTS, com.good4.student.home.HomeShortcut.CAMPUS_MAP,
-                        com.good4.student.home.HomeShortcut.ACADEMIC_CALENDAR, com.good4.student.home.HomeShortcut.SUSPENDED_MEALS,
+                        com.good4.student.home.HomeShortcut.ACADEMIC_CALENDAR,
                     ).map { com.good4.student.presentation.home.HomeShortcutUi(it, badge = if (it == com.good4.student.home.HomeShortcut.CAMPUS_CLOSET && !quiet) 3 else 0) }
                     com.good4.student.presentation.home.StudentHomePage(
                         welcomeName = "Ahmet", hasUnseenNotifications = !quiet,

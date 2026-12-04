@@ -54,6 +54,9 @@ import com.good4.core.presentation.PistachioGreen
 import com.good4.core.presentation.TextPrimary
 import com.good4.core.presentation.TextSecondary
 import com.good4.core.presentation.components.Good4Scaffold
+import com.good4.auth.presentation.components.AuthScaffold
+import com.good4.auth.presentation.components.AuthTextField
+import com.good4.core.presentation.GatePalette
 import com.good4.core.presentation.components.Good4TopBar
 import com.good4.core.presentation.components.StandardButtonHeight
 import com.good4.core.presentation.components.StandardButtonLoadingIndicatorSize
@@ -119,22 +122,7 @@ fun BusinessRegisterScreen(
 ) {
     val focusManager = LocalFocusManager.current
 
-    Good4Scaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.business_registration),
-                navigationIcon = {
-                    IconButton(onClick = { onAction(BusinessRegisterAction.OnBackClick) }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.back)
-                        )
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    AuthScaffold(title = stringResource(Res.string.business_registration), onBack = { onAction(BusinessRegisterAction.OnBackClick) }, modifier = modifier) { paddingValues ->
         RegisterScreenContentContainer(
             modifier = modifier,
             paddingValues = paddingValues
@@ -150,7 +138,7 @@ fun BusinessRegisterScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             AuthSection(title = stringResource(Res.string.personal_information)) {
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.fullName,
                         onValueChange = { onAction(BusinessRegisterAction.OnFullNameChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -161,7 +149,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.email,
                         onValueChange = { onAction(BusinessRegisterAction.OnEmailChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -177,7 +165,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.phoneNumber,
                         onValueChange = { onAction(BusinessRegisterAction.OnPhoneNumberChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -195,7 +183,7 @@ fun BusinessRegisterScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             AuthSection(title = stringResource(Res.string.business_information)) {
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.businessName,
                         onValueChange = { onAction(BusinessRegisterAction.OnBusinessNameChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -206,7 +194,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.businessPhone,
                         onValueChange = { onAction(BusinessRegisterAction.OnBusinessPhoneChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -220,7 +208,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.address,
                         onValueChange = { onAction(BusinessRegisterAction.OnAddressChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -232,7 +220,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.addressUrl,
                         onValueChange = { onAction(BusinessRegisterAction.OnAddressUrlChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -248,7 +236,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.city,
                         onValueChange = { onAction(BusinessRegisterAction.OnCityChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -259,7 +247,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.district,
                         onValueChange = { onAction(BusinessRegisterAction.OnDistrictChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -274,7 +262,7 @@ fun BusinessRegisterScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             AuthSection(title = stringResource(Res.string.security)) {
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.password,
                         onValueChange = { onAction(BusinessRegisterAction.OnPasswordChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -310,7 +298,7 @@ fun BusinessRegisterScreen(
                         shape = AuthFieldShape
                     )
 
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.confirmPassword,
                         onValueChange = { onAction(BusinessRegisterAction.OnConfirmPasswordChange(it)) },
                         modifier = Modifier.fillMaxWidth(),

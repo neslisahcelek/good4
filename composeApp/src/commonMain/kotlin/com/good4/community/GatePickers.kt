@@ -67,7 +67,7 @@ private fun PickerFrame(visible: Boolean, title: String, onDismiss: () -> Unit, 
 
 /** Month calendar; days before [minDate] are dimmed and can't be picked. */
 @Composable
-internal fun GateDateSheet(visible: Boolean, title: String, selected: LocalDate?, minDate: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+internal fun GateDateSheet(visible: Boolean, title: String, selected: LocalDate?, minDate: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit, maxDate: LocalDate? = null) {
     var month by remember(visible) { mutableStateOf(LocalDate((selected ?: minDate).year, (selected ?: minDate).monthNumber, 1)) }
     PickerFrame(visible, title, onDismiss) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -75,7 +75,7 @@ internal fun GateDateSheet(visible: Boolean, title: String, selected: LocalDate?
             val canGoBack = month > LocalDate(minDate.year, minDate.monthNumber, 1)
             MonthArrow(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, canGoBack) { month = month.minus(1, DateTimeUnit.MONTH) }
             Spacer(Modifier.width(6.dp))
-            MonthArrow(Icons.AutoMirrored.Rounded.KeyboardArrowRight, true) { month = month.plus(1, DateTimeUnit.MONTH) }
+            MonthArrow(Icons.AutoMirrored.Rounded.KeyboardArrowRight, maxDate == null || month < LocalDate(maxDate.year, maxDate.monthNumber, 1)) { month = month.plus(1, DateTimeUnit.MONTH) }
         }
         Row(Modifier.fillMaxWidth()) {
             listOf(
@@ -93,7 +93,7 @@ internal fun GateDateSheet(visible: Boolean, title: String, selected: LocalDate?
                 week.forEach { day ->
                     Box(Modifier.weight(1f).aspectRatio(1.15f), contentAlignment = Alignment.Center) {
                         if (day != null) {
-                            val enabled = day >= minDate
+                            val enabled = day >= minDate && (maxDate == null || day <= maxDate)
                             val isSelected = day == selected
                             Box(
                                 Modifier.size(40.dp).clip(CircleShape)

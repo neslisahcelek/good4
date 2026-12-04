@@ -3,6 +3,7 @@ package com.good4.auth.presentation.register.student
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +72,11 @@ import com.good4.core.presentation.SurfaceDefault
 import com.good4.core.presentation.TextPrimary
 import com.good4.core.presentation.TextSecondary
 import com.good4.core.presentation.components.Good4Scaffold
+import com.good4.auth.presentation.components.AuthScaffold
+import com.good4.auth.presentation.components.AuthTextField
+import com.good4.core.presentation.GatePalette
+import com.good4.community.ProvideGateType
+import com.good4.community.GateType
 import com.good4.core.presentation.components.Good4TopBar
 import com.good4.core.presentation.components.StandardButtonHeight
 import com.good4.core.presentation.components.StandardButtonLoadingIndicatorSize
@@ -154,22 +160,7 @@ fun StudentRegisterScreen(
     val onRegisterClick =
         remember { singleClick { onAction(StudentRegisterAction.OnRegisterClick) } }
 
-    Good4Scaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.student_registration),
-                navigationIcon = {
-                    IconButton(onClick = { onAction(StudentRegisterAction.OnBackClick) }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.back)
-                        )
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    AuthScaffold(title = stringResource(Res.string.student_registration), onBack = { onAction(StudentRegisterAction.OnBackClick) }, modifier = modifier) { paddingValues ->
         RegisterScreenContentContainer(
             modifier = modifier,
             paddingValues = paddingValues
@@ -185,7 +176,7 @@ fun StudentRegisterScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             AuthSection(title = stringResource(Res.string.register_section_personal)) {
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.fullName,
                         onValueChange = { onAction(StudentRegisterAction.OnFullNameChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -195,7 +186,7 @@ fun StudentRegisterScreen(
                         colors = authTextFieldColors(),
                         shape = AuthFieldShape
                     )
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.email,
                         onValueChange = { onAction(StudentRegisterAction.OnEmailChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -226,7 +217,7 @@ fun StudentRegisterScreen(
                         emptyText = stringResource(Res.string.university_dropdown_empty),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.major,
                         onValueChange = { onAction(StudentRegisterAction.OnMajorChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -247,7 +238,7 @@ fun StudentRegisterScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             AuthSection(title = stringResource(Res.string.register_section_password)) {
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.password,
                         onValueChange = { onAction(StudentRegisterAction.OnPasswordChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -282,7 +273,7 @@ fun StudentRegisterScreen(
                         colors = authTextFieldColors(),
                         shape = AuthFieldShape
                     )
-                    OutlinedTextField(
+                    AuthTextField(
                         value = state.confirmPassword,
                         onValueChange = { onAction(StudentRegisterAction.OnConfirmPasswordChange(it)) },
                         modifier = Modifier.fillMaxWidth(),
@@ -380,7 +371,7 @@ private fun SelectionDropdown(
     Box(
         modifier = modifier.fillMaxWidth()
     ) {
-        OutlinedTextField(
+        AuthTextField(
             value = selectedValue,
             onValueChange = {},
             readOnly = true,
@@ -401,8 +392,7 @@ private fun SelectionDropdown(
 
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
+                .matchParentSize()
                 .clickable(
                     enabled = true,
                     interactionSource = remember { MutableInteractionSource() },
@@ -415,13 +405,14 @@ private fun SelectionDropdown(
         ModalBottomSheet(
             onDismissRequest = { showSheet.value = false },
             sheetState = sheetState,
-            containerColor = SurfaceDefault
+            containerColor = GatePalette.background
         ) {
+            ProvideGateType {
+            Column {
             Text(
                 text = label,
-                color = TextPrimary,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
+                color = GatePalette.textPrimary,
+                style = GateType.title,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
             )
@@ -437,38 +428,35 @@ private fun SelectionDropdown(
                         items = options,
                         key = { it }
                     ) { option ->
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = option,
-                                    color = TextPrimary,
-                                    fontWeight = if (option == selectedValue) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            },
-                            trailingContent = {
-                                if (option == selectedValue) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = AuthAccent
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable {
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
                                 onValueChange(option)
                                 showSheet.value = false
+                            }.padding(horizontal = 24.dp, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = option,
+                                color = GatePalette.textPrimary,
+                                style = GateType.body.copy(fontWeight = if (option == selectedValue) FontWeight.SemiBold else FontWeight.Normal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (option == selectedValue) {
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = GatePalette.success)
                             }
-                        )
-                        HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f))
+                        }
+                        HorizontalDivider(color = GatePalette.stroke, modifier = Modifier.padding(start = 24.dp))
                     }
                 }
             } else {
                 Text(
                     text = emptyText ?: placeholder,
-                    color = TextSecondary,
-                    fontSize = 14.sp,
+                    color = GatePalette.textSecondary,
+                    style = GateType.meta,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
                 )
+            }
+            }
             }
         }
     }

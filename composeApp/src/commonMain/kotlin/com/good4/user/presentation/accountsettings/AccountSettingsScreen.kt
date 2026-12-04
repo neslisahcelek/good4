@@ -99,6 +99,8 @@ import good4.composeapp.generated.resources.campus_test_title
 import good4.composeapp.generated.resources.campus_test_disconnected
 import good4.composeapp.generated.resources.campus_test_disconnecting
 import good4.composeapp.generated.resources.campus_test_disconnect
+import good4.composeapp.generated.resources.*
+import androidx.compose.foundation.layout.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.viewmodel.koinViewModel
@@ -110,6 +112,7 @@ fun AccountSettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: AccountSettingsViewModel = koinViewModel(),
     eduViewModel: com.good4.eduverification.EduVerificationViewModel = koinViewModel(),
+    analyticsViewModel: com.good4.analytics.AnalyticsConsentViewModel = koinViewModel(),
     academicSelectionPrompt: Boolean = false,
     onAcademicSelectionSaved: () -> Unit = {},
     onBackClick: () -> Unit,
@@ -302,451 +305,66 @@ fun AccountSettingsScreen(
         )
     }
 
-    Good4NestedScaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.account_settings_title),
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null
-                        )
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { paddingValues ->
-        val focusManager = LocalFocusManager.current
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AppBackground)
-                // Tapping outside a field closes the keyboard, as on the register screen.
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { focusManager.clearFocus(force = true) })
-                }
-                .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            ProfileSectionCard(verticalSpacing = 14.dp) {
-                AccountSettingsSectionHeader(
-                    icon = Icons.Outlined.DarkMode,
-                    title = "Görünüm",
-                    subtitle = "Uygulama temasını kişiselleştir."
-                )
-                HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Gece modu", color = TextPrimary, fontWeight = FontWeight.Medium)
-                        Text(
-                            "Düşük ışıkta daha rahat bir görünüm kullan.",
-                            color = TextSecondary,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Switch(
-                        checked = themeController.isDark,
-                        onCheckedChange = themeController.setDark
-                    )
-                }
-            }
+    val editable = !state.isSaving && !state.isLoading
+    val business = mode == AccountSettingsMode.BUSINESS
+    val nameField = when {
+        state.isCommunityManager -> SettingsFieldUi(stringResource(Res.string.settings_community_name_label), state.communityName, viewModel::onCommunityNameChange)
+        business -> SettingsFieldUi(stringResource(Res.string.account_settings_business_name_label), state.businessName, viewModel::onBusinessNameChange)
+        else -> SettingsFieldUi(stringResource(Res.string.account_settings_name_label), state.fullName, viewModel::onFullNameChange)
+    }
+    val choices = if (mode != AccountSettingsMode.STUDENT) emptyList() else buildList {
+        add(SettingsChoiceUi(
+            stringResource(Res.string.profile_university_label), state.university, stringResource(Res.string.university_placeholder),
+            universityOptions, viewModel::onUniversityChange, stringResource(Res.string.university_dropdown_empty)
+        ))
+        if (!state.isCommunityManager) {
+            add(SettingsChoiceUi(stringResource(Res.string.profile_faculty_label), state.faculty, stringResource(Res.string.settings_faculty_placeholder), facultyOptions, viewModel::onFacultyChange))
+            add(SettingsChoiceUi(stringResource(Res.string.profile_major_label), state.major, stringResource(Res.string.settings_major_placeholder), departmentOptions, viewModel::onMajorChange))
+            add(SettingsChoiceUi(stringResource(Res.string.profile_class_label), state.classYear, stringResource(Res.string.settings_class_placeholder), classYearOptions, viewModel::onClassYearChange))
+        }
+    }
+    val consent by analyticsViewModel.consent.collectAsStateWithLifecycle()
+    val analyticsError by analyticsViewModel.error.collectAsStateWithLifecycle()
 
-            ProfileSectionCard(verticalSpacing = 14.dp) {
-                AccountSettingsSectionHeader(
-                    icon = Icons.Filled.Person,
-                    title = if (state.isCommunityManager) {
-                        "Topluluk Bilgileri"
-                    } else {
-                        stringResource(Res.string.account_settings_profile_section_title)
-                    },
-                    subtitle = if (state.isCommunityManager) {
-                        "Topluluğunun görünen bilgilerini düzenle."
-                    } else {
-                        "Üniversite ve bölüm bilgilerini güncel tut."
-                    }
-                )
-                HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-
-                if (state.isCommunityManager) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = state.communityName,
-                        onValueChange = viewModel::onCommunityNameChange,
-                        label = { Text("Topluluk adı") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !state.isSaving && !state.isLoading
-                    )
-                } else if (mode == AccountSettingsMode.BUSINESS) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = state.businessName,
-                        onValueChange = viewModel::onBusinessNameChange,
-                        label = { Text(stringResource(Res.string.account_settings_business_name_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !state.isSaving && !state.isLoading
-                    )
-                } else {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = state.fullName,
-                        onValueChange = viewModel::onFullNameChange,
-                        label = { Text(stringResource(Res.string.account_settings_name_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !state.isSaving && !state.isLoading
-                    )
-                }
-
-                if (mode == AccountSettingsMode.STUDENT) {
-                    EditableSelectionField(
-                        value = state.university,
-                        label = stringResource(Res.string.profile_university_label),
-                        placeholder = stringResource(Res.string.university_placeholder),
-                        emptyText = stringResource(Res.string.university_dropdown_empty),
-                        options = universityOptions,
-                        enabled = !state.isSaving && !state.isLoading,
-                        onValueSelect = viewModel::onUniversityChange
-                    )
-
-                    if (!state.isCommunityManager) {
-                        if (academicSelectionPrompt) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(Res.string.schedule_settings_selection_hint),
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                        }
-
-                        EditableSelectionField(
-                            value = state.faculty,
-                            label = "Fakülte",
-                            placeholder = "Fakülte seçin",
-                            options = facultyOptions,
-                            enabled = !state.isSaving && !state.isLoading,
-                            onValueSelect = viewModel::onFacultyChange
-                        )
-
-                        EditableSelectionField(
-                            value = state.major,
-                            label = "Bölüm",
-                            placeholder = "Bölüm seçin",
-                            options = departmentOptions,
-                            enabled = !state.isSaving && !state.isLoading,
-                            onValueSelect = viewModel::onMajorChange
-                        )
-
-                        EditableSelectionField(
-                            value = state.classYear,
-                            label = "Sınıf",
-                            placeholder = "Sınıf seçin",
-                            options = classYearOptions,
-                            enabled = !state.isSaving && !state.isLoading,
-                            onValueSelect = viewModel::onClassYearChange
-                        )
-
-                    }
-                }
-
-                if (state.showPhoneField && !state.isCommunityManager) {
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = if (mode == AccountSettingsMode.BUSINESS) {
-                            state.businessPhone
-                        } else {
-                            state.phoneNumber
-                        },
-                        onValueChange = if (mode == AccountSettingsMode.BUSINESS) {
-                            viewModel::onBusinessPhoneChange
-                        } else {
-                            viewModel::onPhoneNumberChange
-                        },
-                        label = { Text(stringResource(Res.string.account_settings_phone_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        enabled = !state.isSaving && !state.isLoading
-                    )
-                }
-
-                Button(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(StandardButtonHeight),
-                    enabled = !state.isSaving && !state.isLoading,
-                    onClick = { viewModel.saveChanges(mode) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (state.isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(StandardButtonLoadingIndicatorSize),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Save,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = stringResource(Res.string.account_settings_save_button))
-                    }
-                }
-            }
-
-
+    Box(modifier.fillMaxSize()) {
+        AccountSettingsPage(
+            themeMode = themeController.mode,
+            onThemeMode = themeController.setMode,
+            profileTitle = stringResource(if (state.isCommunityManager) Res.string.settings_community_section else Res.string.account_settings_profile_section_title),
+            nameField = nameField,
+            choices = choices,
+            academicHint = if (academicSelectionPrompt && mode == AccountSettingsMode.STUDENT && !state.isCommunityManager) {
+                stringResource(Res.string.schedule_settings_selection_hint)
+            } else null,
+            phoneField = if (state.showPhoneField && !state.isCommunityManager) SettingsFieldUi(
+                stringResource(Res.string.account_settings_phone_label),
+                if (business) state.businessPhone else state.phoneNumber,
+                if (business) viewModel::onBusinessPhoneChange else viewModel::onPhoneNumberChange,
+                phone = true,
+            ) else null,
+            editable = editable,
+            saving = state.isSaving,
+            onSave = { viewModel.saveChanges(mode) },
+            campusTest = if (eduState.testAvailable) ({ CampusTestSettings(eduState, eduViewModel) }) else null,
             // Google and Apple accounts have no password to reset.
-            if (eduState.testAvailable) CampusTestSettings(eduState, eduViewModel)
-
-            if (state.hasPasswordSignIn) ProfileSectionCard(verticalSpacing = 14.dp) {
-                AccountSettingsSectionHeader(
-                    icon = Icons.Filled.Email,
-                    title = stringResource(Res.string.account_settings_security_section_title),
-                    subtitle = "Şifre yenileme bağlantısını e-posta ile al."
-                )
-                HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-                Button(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(StandardButtonHeight),
-                    enabled = state.canResendPasswordReset &&
-                            !state.isSendingPasswordReset &&
-                            state.email.isNotBlank() &&
-                            !state.isLoading,
-                    onClick = viewModel::sendPasswordResetEmail,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (state.isSendingPasswordReset) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(StandardButtonLoadingIndicatorSize),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.Email,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        if (state.passwordResetCooldownSeconds > 0) {
-                            Text(
-                                text = stringResource(
-                                    Res.string.account_settings_reset_password_button
-                                ) + " (${state.passwordResetCooldownSeconds}s)"
-                            )
-                        } else {
-                            Text(text = stringResource(Res.string.account_settings_reset_password_button))
-                        }
-                    }
-                }
-            }
-
-            if (mode == AccountSettingsMode.STUDENT) {
-                ProfileSectionCard { com.good4.analytics.AnalyticsPreference() }
-            }
-
-            ProfileSectionCard(verticalSpacing = 14.dp) {
-                AccountSettingsSectionHeader(
-                    icon = Icons.Filled.Info,
-                    title = "Yasal belgeler",
-                    subtitle = "Sözleşme ve gizlilik bilgilerini görüntüle."
-                )
-                HorizontalDivider(color = BorderMuted.copy(alpha = 0.45f))
-                TextButton(onClick = { uriHandler.openUri(LegalLinks.TERMS) }) {
-                    Text("Üyelik ve Kullanım Sözleşmesi")
-                }
-                TextButton(onClick = { uriHandler.openUri(LegalLinks.PRIVACY_POLICY) }) {
-                    Text("Gizlilik Politikası")
-                }
-                TextButton(onClick = { uriHandler.openUri(LegalLinks.PRIVACY) }) {
-                    Text("KVKK Aydınlatma Metni")
-                }
-            }
-
-            ProfileSectionCard(verticalSpacing = 14.dp) {
-                AccountSettingsSectionHeader(
-                    icon = Icons.Filled.DeleteOutline,
-                    title = stringResource(Res.string.account_settings_account_management_title),
-                    subtitle = "Hesabını kalıcı olarak kapat.",
-                    iconTint = MaterialTheme.colorScheme.error,
-                    iconContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.08f)
-                )
-                ProfileDeleteAccountButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = viewModel::showDeleteAccountDialog
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountSettingsSectionHeader(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
-    iconContainerColor: Color = PistachioGreen.copy(alpha = 0.24f)
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .background(iconContainerColor, RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                color = TextSecondary,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun EditableSelectionField(
-    value: String,
-    label: String,
-    placeholder: String,
-    options: List<String>,
-    enabled: Boolean,
-    onValueSelect: (String) -> Unit,
-    emptyText: String? = null
-) {
-    var isSheetVisible by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            modifier = Modifier.fillMaxWidth(),
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
-            trailingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "Seçenekleri göster",
-                    tint = TextSecondary
-                )
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp)
+            passwordReset = if (state.hasPasswordSignIn) PasswordResetUi(
+                enabled = state.canResendPasswordReset && state.email.isNotBlank() && !state.isLoading,
+                sending = state.isSendingPasswordReset,
+                cooldownSeconds = state.passwordResetCooldownSeconds,
+                onClick = viewModel::sendPasswordResetEmail,
+            ) else null,
+            analytics = if (mode == AccountSettingsMode.STUDENT) AnalyticsSettingUi(
+                enabled = consent == com.good4.analytics.AnalyticsConsent.GRANTED,
+                onChange = analyticsViewModel::choose,
+                error = analyticsError?.asString(),
+            ) else null,
+            onTerms = { uriHandler.openUri(LegalLinks.TERMS) },
+            onPrivacyPolicy = { uriHandler.openUri(LegalLinks.PRIVACY_POLICY) },
+            onKvkk = { uriHandler.openUri(LegalLinks.PRIVACY) },
+            onDeleteAccount = viewModel::showDeleteAccountDialog,
+            onBack = onBackClick,
         )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clickable(
-                    enabled = enabled,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { isSheetVisible = true }
-        )
-    }
-
-    if (isSheetVisible) {
-        ModalBottomSheet(
-            onDismissRequest = { isSheetVisible = false },
-            sheetState = sheetState,
-            containerColor = SurfaceDefault
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-            )
-
-            if (options.isNotEmpty()) {
-                androidx.compose.foundation.lazy.LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.8f),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    items(items = options, key = { it }) { option ->
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    text = option,
-                                    fontWeight = if (option == value) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = TextPrimary
-                                )
-                            },
-                            trailingContent = {
-                                if (option == value) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            },
-                            modifier = Modifier.clickable {
-                                onValueSelect(option)
-                                isSheetVisible = false
-                            }
-                        )
-                        HorizontalDivider(color = TextSecondary.copy(alpha = 0.15f))
-                    }
-                }
-            } else {
-                Text(
-                    text = emptyText ?: placeholder,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                )
-            }
-        }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 }
 
@@ -780,9 +398,8 @@ private fun CampusTestSettingsContent(
     onSendCode: () -> Unit, onCodeChange: (String) -> Unit, onConfirmCode: () -> Unit,
     onChangeEmail: () -> Unit, onDisconnect: () -> Unit
 ) {
-    ProfileSectionCard(verticalSpacing = 14.dp) {
-        Text(stringResource(good4.composeapp.generated.resources.Res.string.campus_test_title), fontWeight = FontWeight.SemiBold)
-        Text(state.email, color = TextSecondary)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(state.email, color = com.good4.core.presentation.GatePalette.textSecondary)
         if (state.campusAccessAllowed) {
             com.good4.eduverification.EduVerifiedBadge(state.verifiedEmail, accessSource = state.accessSource)
         } else {

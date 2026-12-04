@@ -9,6 +9,18 @@ import good4.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.layout.layout
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.ErrorLine
+import com.good4.community.GateType
+import com.good4.community.GlassCircle
+import com.good4.community.LoadingLine
+import com.good4.community.ProvideGateType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +145,6 @@ fun CampusClosetScreen(
     val newListing: () -> Unit = { analytics.click(Interaction.CLOSET_NEW); onNewListing() }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val eduState by eduViewModel.state.collectAsStateWithLifecycle()
-    val me = state.me
     var showVerification by rememberSaveable { mutableStateOf(false) }
 
     // Coming back from a listing, the inbox or the form refreshes the feed and the unread badge.
@@ -149,73 +160,30 @@ fun CampusClosetScreen(
         }
     }
 
-    val canUse = me != null && me.campusAccessAllowed && me.termsAccepted && me.suspendedUntil == null
-    Good4Scaffold(
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.campus_closet_title),
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.campus_closet_back)) }
-                },
-                actions = {
-                    if (me != null) {
-                        HeaderActions(
-                            sellerActions = canUse,
-                            unreadCount = me.unreadCount,
-                            onOpenFavorites = onOpenFavorites,
-                            onOpenMyListings = onOpenMyListings,
-                            onOpenInbox = onOpenInbox
-                        )
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            if (canUse) {
-                ExtendedFloatingActionButton(
-                    onClick = newListing,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = RoundedCornerShape(18.dp),
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(stringResource(Res.string.campus_closet_create_listing), fontWeight = FontWeight.SemiBold) }
-                )
-            }
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().background(AppBackground).padding(padding)) {
-            when {
-                me == null && state.isLoading -> Good4LoadingState()
-                me == null -> CenteredState(state.loadError?.asString() ?: stringResource(Res.string.campus_closet_yuklenemedi), stringResource(Res.string.campus_closet_retry), viewModel::load)
-                !me.enabled -> CenteredState(stringResource(Res.string.campus_closet_kampus_dolabi_su_an_bakimda_daha_sonra_tekrar_dene))
-                me.campusAccessAllowed && !me.termsAccepted -> CampusClosetTermsContent(
-                    accepting = state.acceptingTerms,
-                    error = state.termsError?.asString(),
-                    onAccept = { viewModel.acceptTerms(me.termsVersion) }
-                )
-                else -> FeedGrid(
-                    state = state,
-                    me = me,
-                    codeSentTo = eduState.sentTo,
-                    canSell = canUse,
-                    onSelectCategory = viewModel::selectCategory,
-                    onLoadMore = viewModel::loadMore,
-                    onRetry = viewModel::load,
-                    onOpenListing = openListing,
-                    onNewListing = newListing,
-                    onVerify = { showVerification = true },
-                    onQueryChange = viewModel::setQuery,
-                    onToggleFavorite = viewModel::toggleFavorite
-                )
-            }
-        }
-    }
+    CampusClosetFeedPage(
+        state = state,
+        codeSentTo = eduState.sentTo,
+        pushCard = { com.good4.notification.CampusPushPermissionCard() },
+        onBack = onBack,
+        onOpenFavorites = onOpenFavorites,
+        onOpenMyListings = onOpenMyListings,
+        onOpenInbox = onOpenInbox,
+        onNewListing = newListing,
+        onOpenListing = openListing,
+        onVerify = { showVerification = true },
+        onSelectCategory = viewModel::selectCategory,
+        onQueryChange = viewModel::setQuery,
+        onToggleFavorite = viewModel::toggleFavorite,
+        onLoadMore = viewModel::loadMore,
+        onRetry = viewModel::load,
+        onAcceptTerms = { state.me?.let { viewModel.acceptTerms(it.termsVersion) } },
+    )
 
     if (showVerification) {
         ModalBottomSheet(
             onDismissRequest = { showVerification = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = AppBackground
+            containerColor = GatePalette.background
         ) {
             Column(
                 Modifier.fillMaxWidth().dismissKeyboardOnTap().verticalScroll(rememberScrollState())
@@ -234,39 +202,88 @@ fun CampusClosetScreen(
     }
 }
 
-/** Same white pill as the bell and profile buttons on the home header. */
+/**
+ * Kampüs Dolabı's front page in the event pages' language: a solid bar with the person's own places
+ * (saved, listings, messages), a big title, search, category pills, then a two-column grid of photos
+ * with the price under each. Selling is one ink pill at the bottom. Pure UI.
+ */
 @Composable
-private fun HeaderActions(
-    sellerActions: Boolean,
-    unreadCount: Int,
+internal fun CampusClosetFeedPage(
+    state: CampusClosetFeedState,
+    codeSentTo: String?,
+    pushCard: @Composable () -> Unit,
+    onBack: () -> Unit,
     onOpenFavorites: () -> Unit,
     onOpenMyListings: () -> Unit,
-    onOpenInbox: () -> Unit
+    onOpenInbox: () -> Unit,
+    onNewListing: () -> Unit,
+    onOpenListing: (String) -> Unit,
+    onVerify: () -> Unit,
+    onSelectCategory: (String?) -> Unit,
+    onQueryChange: (String) -> Unit,
+    onToggleFavorite: (MarketListing) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onAcceptTerms: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.padding(end = 8.dp),
-        shape = RoundedCornerShape(50),
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 0.dp
-    ) {
-        Row {
-            IconButton(onClick = onOpenFavorites) {
-                Icon(Icons.Outlined.FavoriteBorder, contentDescription = stringResource(Res.string.campus_closet_kaydedilenler), tint = TextPrimary)
+    if (GatePalette.isDark) DarkPageSystemBars()
+    val me = state.me
+    val canUse = me != null && me.campusAccessAllowed && me.termsAccepted && me.suspendedUntil == null
+    ProvideGateType {
+        Box(Modifier.fillMaxSize().background(GatePalette.background)) {
+            Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp)) {
+                when {
+                    me == null && state.isLoading -> LoadingLine()
+                    me == null -> CenteredState(state.loadError?.asString() ?: stringResource(Res.string.campus_closet_yuklenemedi), stringResource(Res.string.campus_closet_retry), onRetry)
+                    !me.enabled -> CenteredState(stringResource(Res.string.campus_closet_kampus_dolabi_su_an_bakimda_daha_sonra_tekrar_dene))
+                    me.campusAccessAllowed && !me.termsAccepted -> CampusClosetTermsContent(
+                        accepting = state.acceptingTerms,
+                        error = state.termsError?.asString(),
+                        onAccept = onAcceptTerms
+                    )
+                    else -> FeedGrid(
+                        state = state, me = me, codeSentTo = codeSentTo, canSell = canUse, pushCard = pushCard,
+                        onSelectCategory = onSelectCategory, onLoadMore = onLoadMore, onRetry = onRetry,
+                        onOpenListing = onOpenListing, onNewListing = onNewListing, onVerify = onVerify,
+                        onQueryChange = onQueryChange, onToggleFavorite = onToggleFavorite,
+                    )
+                }
             }
-            if (!sellerActions) return@Row
-            IconButton(onClick = onOpenMyListings) {
-                Icon(Icons.Outlined.Inventory2, contentDescription = stringResource(Res.string.campus_closet_ilanlarim), tint = TextPrimary)
-            }
-            IconButton(onClick = onOpenInbox) {
-                BadgedBox(badge = {
-                    if (unreadCount > 0) {
-                        Badge(containerColor = MaterialTheme.colorScheme.primary) {
-                            Text(unreadCount.coerceAtMost(99).toString())
+            Row(
+                Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.campus_closet_back), onBack, size = 40.dp)
+                Spacer(Modifier.weight(1f))
+                if (me != null) {
+                    GlassCircle(Icons.Outlined.FavoriteBorder, stringResource(Res.string.campus_closet_kaydedilenler), onOpenFavorites, size = 40.dp)
+                    if (canUse) {
+                        Spacer(Modifier.width(8.dp))
+                        GlassCircle(Icons.Outlined.Inventory2, stringResource(Res.string.campus_closet_ilanlarim), onOpenMyListings, size = 40.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            GlassCircle(Icons.Outlined.ChatBubbleOutline, stringResource(Res.string.campus_closet_mesajlar), onOpenInbox, size = 40.dp)
+                            if (me.unreadCount > 0) Box(
+                                Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).heightIn(min = 18.dp).widthIn(min = 18.dp)
+                                    .clip(CircleShape).background(GatePalette.success).padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(me.unreadCount.coerceAtMost(99).toString(), color = Color.White, style = GateType.caption.copy(fontSize = 10.5.sp, lineHeight = 12.sp))
+                            }
                         }
                     }
-                }) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = stringResource(Res.string.campus_closet_mesajlar), tint = TextPrimary)
+                }
+            }
+            if (canUse) {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
+                        .clip(CircleShape).background(GatePalette.textPrimary).clickable(onClick = onNewListing)
+                        .padding(horizontal = 22.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Add, null, tint = GatePalette.background, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.campus_closet_create_listing), color = GatePalette.background, style = GateType.body.copy(fontWeight = FontWeight.SemiBold))
                 }
             }
         }
@@ -279,6 +296,7 @@ private fun FeedGrid(
     me: MarketMe,
     codeSentTo: String?,
     canSell: Boolean,
+    pushCard: @Composable () -> Unit,
     onSelectCategory: (String?) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -307,55 +325,54 @@ private fun FeedGrid(
         columns = GridCells.Fixed(2),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (canSell) {
-            item(span = { full }) { com.good4.notification.CampusPushPermissionCard() }
-        }
-        if (!me.campusAccessAllowed) {
-            item(span = { full }) {
-                VerifyCard(codeSentTo = codeSentTo, onClick = onVerify)
+        item(key = "title", span = { full }) {
+            Column {
+                Text(stringResource(Res.string.campus_closet_title), color = GatePalette.textPrimary, style = GateType.display)
+                Text(
+                    me.universityName?.takeIf { me.campusAccessAllowed && it.isNotBlank() } ?: stringResource(Res.string.campus_closet_subtitle),
+                    color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
-        state.message?.let { message ->
-            item(span = { full }) { MarketNotice(message, color = ErrorRed) }
-        }
+        if (canSell) item(key = "push", span = { full }) { pushCard() }
+        if (!me.campusAccessAllowed) item(key = "verify", span = { full }) { VerifyCard(codeSentTo = codeSentTo, onClick = onVerify) }
+        state.message?.let { message -> item(key = "message", span = { full }) { MarketNotice(message, color = GatePalette.error) } }
         me.suspendedUntil?.let {
-            item(span = { full }) {
+            item(key = "suspended", span = { full }) {
                 MarketNotice(
                     stringResource(Res.string.campus_closet_yasak_urun_iceren_denemeler_nedeniyle_kampus_dolabi_erisimin_tarihine, formatMarketTime(it)) +
                         stringResource(Res.string.campus_closet_ilanlara_goz_atabilirsin),
-                    color = ErrorRed
+                    color = GatePalette.error
                 )
             }
         }
-        item(span = { full }) {
-            SearchField(query = state.query, onQueryChange = onQueryChange)
+        item(key = "search", span = { full }) {
+            com.good4.community.SearchPill(state.query, onQueryChange, hint = stringResource(Res.string.campus_closet_urun_ara))
         }
-        item(span = { full }) {
+        item(key = "categories", span = { full }) {
             CategoryRow(selected = state.category, onSelect = onSelectCategory)
         }
-        item(span = { full }) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        item(key = "heading", span = { full }) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
                 Text(
                     CATEGORY_STYLES[state.category]?.takeIf { state.category != null }?.label?.let { stringResource(it) } ?: stringResource(Res.string.campus_closet_yeni_eklenenler),
-                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, modifier = Modifier.weight(1f)
+                    color = GatePalette.textPrimary, style = GateType.title, modifier = Modifier.weight(1f)
                 )
                 if (visibleListings.isNotEmpty()) {
-                    Text(stringResource(Res.string.campus_closet_ilan_2, visibleListings.size), fontSize = 13.sp, color = TextSecondary)
+                    Text(stringResource(Res.string.campus_closet_ilan_2, visibleListings.size), color = GatePalette.textSecondary, style = GateType.meta)
                 }
             }
         }
         when {
-            state.isLoading -> item(key = "loading", span = { full }) {
-                Good4LoadingState(modifier = Modifier.fillMaxWidth().padding(48.dp))
+            state.isLoading -> item(key = "loading", span = { full }) { LoadingLine() }
+            state.loadError != null && state.listings.isEmpty() -> item(key = "error", span = { full }) {
+                ErrorLine(state.loadError.asString(), onRetry)
             }
-            state.loadError != null && state.listings.isEmpty() -> item(span = { full }) {
-                CenteredState(state.loadError, stringResource(Res.string.campus_closet_retry), onRetry)
-            }
-            visibleListings.isEmpty() -> item(span = { full }) {
+            visibleListings.isEmpty() -> item(key = "empty", span = { full }) {
                 EmptyCloset(
                     searching = normalizedQuery.isNotEmpty(),
                     filtered = state.category != null,
@@ -371,11 +388,7 @@ private fun FeedGrid(
                         onToggleFavorite = if (listing.isMine) null else ({ onToggleFavorite(listing) })
                     ) { onOpenListing(listing.id) }
                 }
-                if (state.isLoadingMore) {
-                    item(key = "loading-more", span = { full }) {
-                        Good4LoadingState(modifier = Modifier.fillMaxWidth().padding(16.dp))
-                    }
-                }
+                if (state.isLoadingMore) item(key = "loading-more", span = { full }) { LoadingLine() }
             }
         }
     }
@@ -406,92 +419,60 @@ internal fun TiltedIcon(icon: ImageVector, accent: Color, size: Int = 36, iconSi
 
 @Composable
 private fun VerifyCard(codeSentTo: String?, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 0.dp
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(GatePalette.success.copy(alpha = 0.10f))
+            .border(0.5.dp, GatePalette.success.copy(alpha = 0.3f), shape).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (codeSentTo != null) stringResource(Res.string.campus_email_code_delivery_title) else stringResource(Res.string.campus_closet_okul_e_postani_dogrula),
-                    fontSize = 15.sp, fontWeight = FontWeight.Medium, color = TextPrimary
-                )
-                Text(
-                    if (codeSentTo != null) stringResource(Res.string.campus_closet_outlook_u_ve_gereksiz_e_posta_spam_klasorunu_kontrol)
-                    else stringResource(Res.string.campus_closet_ilan_vermek_mesaj_ve_teklif_gondermek_icin_ogr_akdeniz),
-                    fontSize = 12.sp, lineHeight = 16.sp, color = TextSecondary,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            TiltedIcon(Icons.Outlined.School, PrimaryGreen)
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(GatePalette.success.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.School, null, tint = GatePalette.success, modifier = Modifier.size(20.dp))
         }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (codeSentTo != null) stringResource(Res.string.campus_email_code_delivery_title) else stringResource(Res.string.campus_closet_okul_e_postani_dogrula),
+                color = GatePalette.textPrimary, style = GateType.body.copy(fontSize = 15.sp)
+            )
+            Text(
+                if (codeSentTo != null) stringResource(Res.string.campus_closet_outlook_u_ve_gereksiz_e_posta_spam_klasorunu_kontrol)
+                else stringResource(Res.string.campus_closet_ilan_vermek_mesaj_ve_teklif_gondermek_icin_ogr_akdeniz),
+                color = GatePalette.textSecondary, style = GateType.caption.copy(fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp),
+                maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(Icons.Rounded.ChevronRight, null, tint = GatePalette.textSecondary, modifier = Modifier.size(20.dp))
     }
 }
 
-@Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(Res.string.campus_closet_urun_ara), color = TextSecondary, maxLines = 1) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = TextSecondary) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Outlined.Close, contentDescription = stringResource(Res.string.campus_closet_aramayi_temizle), tint = TextSecondary)
-                }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(18.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = SurfaceDefault,
-            unfocusedContainerColor = SurfaceDefault,
-            unfocusedBorderColor = BorderMuted.copy(alpha = 0.55f),
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            cursorColor = MaterialTheme.colorScheme.primary
-        )
-    )
-}
-
+/** Category pills with their icon; the chosen one is ink. Runs edge to edge under the search. */
 @Composable
 private fun CategoryRow(selected: String?, onSelect: (String?) -> Unit) {
     LazyRow(
+        modifier = Modifier.layout { measurable, constraints ->
+            // Bleed past the grid's side padding so pills scroll in from the screen edge.
+            val extra = 40.dp.roundToPx()
+            val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+        },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp)
     ) {
         items(CATEGORY_STYLES.entries.toList(), key = { it.key ?: "all" }) { (id, style) ->
             val isSelected = selected == id
-            Surface(
-                onClick = { onSelect(id) },
-                shape = RoundedCornerShape(14.dp),
-                color = SurfaceDefault,
-                border = BorderStroke(
-                    if (isSelected) 1.5.dp else 1.dp,
-                    if (isSelected) MaterialTheme.colorScheme.primary else BorderMuted.copy(alpha = 0.55f)
-                ),
-                shadowElevation = 0.dp
+            Row(
+                Modifier.height(36.dp).clip(CircleShape)
+                    .background(if (isSelected) GatePalette.textPrimary else GatePalette.glass)
+                    .border(0.5.dp, if (isSelected) Color.Transparent else GatePalette.stroke, CircleShape)
+                    .clickable { onSelect(id) }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    Modifier.width(64.dp).padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    TiltedIcon(style.icon, style.accent, size = 28, iconSize = 16)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(style.label),
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (id != null) {
+                    Icon(style.icon, null, tint = if (isSelected) GatePalette.background else style.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
                 }
+                Text(stringResource(style.label), color = if (isSelected) GatePalette.background else GatePalette.textPrimary, style = GateType.label)
             }
         }
     }
@@ -499,39 +480,29 @@ private fun CategoryRow(selected: String?, onSelect: (String?) -> Unit) {
 
 @Composable
 private fun EmptyCloset(searching: Boolean, filtered: Boolean, canSell: Boolean, onPrimary: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 0.dp
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TiltedIcon(Icons.Outlined.Checkroom, ClosetClothingAccent, size = 56, iconSize = 28)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                when {
-                    searching -> stringResource(Res.string.campus_closet_aradigin_urun_yok)
-                    filtered -> stringResource(Res.string.campus_closet_bu_kategori_henuz_bos)
-                    else -> stringResource(Res.string.campus_closet_dolap_henuz_bos)
-                },
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (searching) stringResource(Res.string.campus_closet_baska_bir_kelime_dene_ya_da_kategorilere_goz_at)
-                else stringResource(Res.string.campus_closet_kullanmadigin_kiyafetler_kitaplar_ve_esyalar_baska_bir_ogrencinin_isine),
-                fontSize = 13.sp, lineHeight = 19.sp, color = TextSecondary, textAlign = TextAlign.Center
-            )
-            if (!searching) {
-                Spacer(Modifier.height(16.dp))
-                Surface(onClick = onPrimary, shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
-                    Text(
-                        if (canSell) stringResource(Res.string.campus_closet_create_listing) else stringResource(Res.string.campus_closet_dogrula_satmaya_basla),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp
-                    )
-                }
+    Column(Modifier.fillMaxWidth().padding(top = 40.dp, start = 12.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(GatePalette.glass), contentAlignment = Alignment.Center) {
+            Icon(if (searching) Icons.Outlined.Search else Icons.Outlined.Checkroom, null, tint = GatePalette.textSecondary, modifier = Modifier.size(30.dp))
+        }
+        Text(
+            when {
+                searching -> stringResource(Res.string.campus_closet_aradigin_urun_yok)
+                filtered -> stringResource(Res.string.campus_closet_bu_kategori_henuz_bos)
+                else -> stringResource(Res.string.campus_closet_dolap_henuz_bos)
+            },
+            color = GatePalette.textPrimary, style = GateType.headline.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(top = 16.dp)
+        )
+        Text(
+            if (searching) stringResource(Res.string.campus_closet_baska_bir_kelime_dene_ya_da_kategorilere_goz_at)
+            else stringResource(Res.string.campus_closet_kullanmadigin_kiyafetler_kitaplar_ve_esyalar_baska_bir_ogrencinin_isine),
+            color = GatePalette.textSecondary, style = GateType.meta, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)
+        )
+        if (!searching && !canSell) {
+            Box(
+                Modifier.padding(top = 16.dp).clip(CircleShape).background(GatePalette.textPrimary).clickable(onClick = onPrimary)
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+            ) {
+                Text(stringResource(Res.string.campus_closet_dogrula_satmaya_basla), color = GatePalette.background, style = GateType.label.copy(fontSize = 14.sp))
             }
         }
     }

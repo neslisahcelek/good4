@@ -5,19 +5,17 @@ import org.koin.core.context.GlobalContext
 
 private const val PREFERENCES_NAME = "good4_preferences"
 private const val DARK_MODE_KEY = "dark_mode_enabled"
+private const val THEME_MODE_KEY = "theme_mode"
 
-actual fun loadDarkModePreference(): Boolean = runCatching {
-    GlobalContext.get().get<Context>()
-        .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-        .getBoolean(DARK_MODE_KEY, false)
-}.getOrDefault(false)
+private fun preferences() = GlobalContext.get().get<Context>()
+    .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
-actual fun saveDarkModePreference(enabled: Boolean) {
-    runCatching {
-        GlobalContext.get().get<Context>()
-            .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(DARK_MODE_KEY, enabled)
-            .apply()
-    }
+actual fun loadDarkModePreference(): Boolean =
+    runCatching { preferences().getBoolean(DARK_MODE_KEY, false) }.getOrDefault(false)
+
+actual fun loadThemeModeKey(): String? =
+    runCatching { preferences().getString(THEME_MODE_KEY, null) }.getOrNull()
+
+actual fun saveThemeModeKey(key: String) {
+    runCatching { preferences().edit().putString(THEME_MODE_KEY, key).apply() }
 }

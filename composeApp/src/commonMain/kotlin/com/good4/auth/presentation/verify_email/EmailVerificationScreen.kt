@@ -51,6 +51,12 @@ import com.good4.core.presentation.TextPrimary
 import com.good4.core.presentation.TextSecondary
 import com.good4.core.presentation.UiText
 import com.good4.core.presentation.components.Good4Scaffold
+import com.good4.auth.presentation.components.AuthScaffold
+import com.good4.auth.presentation.components.AuthTextField
+import com.good4.core.presentation.GatePalette
+import androidx.compose.foundation.clickable
+import com.good4.community.ProvideGateType
+import com.good4.community.GateType
 import com.good4.core.presentation.components.StandardButtonHeight
 import com.good4.core.presentation.components.StandardButtonLoadingIndicatorSize
 import com.good4.core.presentation.components.Good4TopBar
@@ -117,14 +123,7 @@ fun EmailVerificationScreen(
         (state.infoMessage as? UiText.StringResourceId)?.id == Res.string.verification_email_sent
     val isAnyLoading = state.isCheckingVerification || state.isResendingEmail || state.isLoggingOut
 
-    Good4Scaffold(
-        modifier = modifier,
-        topBar = {
-            Good4TopBar(
-                title = stringResource(Res.string.verify_email_title)
-            )
-        }
-    ) { paddingValues ->
+    AuthScaffold(title = stringResource(Res.string.verify_email_title), onBack = null, modifier = modifier) { paddingValues ->
         AuthBackdrop(modifier = Modifier.padding(paddingValues), belowTopBar = true) {
         Column(
             modifier = Modifier
@@ -157,7 +156,7 @@ fun EmailVerificationScreen(
                     text = stringResource(Res.string.verify_email_description),
                     fontSize = 16.sp,
                     lineHeight = 22.sp,
-                    color = TextPrimary,
+                    color = GatePalette.textPrimary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -168,7 +167,7 @@ fun EmailVerificationScreen(
                     text = stringResource(Res.string.verify_email_spam_note),
                     fontSize = 14.sp,
                     lineHeight = 19.sp,
-                    color = TextSecondary,
+                    color = GatePalette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -231,7 +230,7 @@ fun EmailVerificationScreen(
                             Res.string.error_resend_wait_seconds,
                             state.resendCooldownSeconds
                         ),
-                        color = TextSecondary,
+                        color = GatePalette.textSecondary,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -243,22 +242,19 @@ fun EmailVerificationScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            TextButton(
-                onClick = onLogoutClick,
-                enabled = !isAnyLoading
-            ) {
-                Text(
-                    text = stringResource(Res.string.logout),
-                    color = TextSecondary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = stringResource(Res.string.logout),
+                color = GatePalette.error,
+                style = GateType.body,
+                modifier = Modifier.clip(CircleShape).clickable(enabled = !isAnyLoading, onClick = onLogoutClick)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
 
             if (isNotVerifiedErrorSheet) {
                 ModalBottomSheet(
                     onDismissRequest = { onAction(EmailVerificationAction.OnClearError) },
-                    sheetState = bottomSheetState
+                    sheetState = bottomSheetState,
+                    containerColor = GatePalette.background
                 ) {
                     BottomSheetMessageContent(
                         message = state.errorMessage?.asString().orEmpty(),
@@ -271,7 +267,8 @@ fun EmailVerificationScreen(
             if (isVerificationSentInfoSheet) {
                 ModalBottomSheet(
                     onDismissRequest = { onAction(EmailVerificationAction.OnClearInfo) },
-                    sheetState = bottomSheetState
+                    sheetState = bottomSheetState,
+                    containerColor = GatePalette.background
                 ) {
                     BottomSheetMessageContent(
                         message = state.infoMessage?.asString().orEmpty(),
@@ -291,6 +288,7 @@ private fun BottomSheetMessageContent(
     buttonLabel: String,
     onButtonClick: () -> Unit
 ) {
+    ProvideGateType {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -299,30 +297,18 @@ private fun BottomSheetMessageContent(
     ) {
         Text(
             text = message,
-            color = TextPrimary,
-            fontSize = 16.sp,
+            color = GatePalette.textPrimary,
+            style = GateType.body,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
-            onClick = onButtonClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TextPrimary)
-        ) {
-            Text(
-                text = buttonLabel,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SurfaceDefault
-            )
-        }
+        AuthPrimaryButton(text = buttonLabel, onClick = onButtonClick)
 
         Spacer(modifier = Modifier.height(24.dp))
+    }
     }
 }
 

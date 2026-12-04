@@ -1,5 +1,11 @@
 package com.good4.auth.presentation.login
 
+import good4.composeapp.generated.resources.Res
+import good4.composeapp.generated.resources.auth_apple_continue
+import good4.composeapp.generated.resources.auth_apple_opening
+import good4.composeapp.generated.resources.auth_google_continue
+import good4.composeapp.generated.resources.auth_google_opening
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.*
 import com.good4.auth.presentation.components.GoogleButtonContent
 import androidx.compose.ui.platform.LocalContext
@@ -16,7 +22,7 @@ actual fun GoogleSignInButton(enabled: Boolean, loading: Boolean, onToken: (Stri
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    GoogleButtonContent(text = if (busy) "Google açılıyor…" else "Google ile devam et", enabled = enabled && !busy, loading = loading, onClick = {
+    GoogleButtonContent(text = stringResource(if (busy) Res.string.auth_google_opening else Res.string.auth_google_continue), enabled = enabled && !busy, loading = loading, onClick = {
         scope.launch {
             busy = true
             try {

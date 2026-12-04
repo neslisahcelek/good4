@@ -1,5 +1,24 @@
 package com.good4.auth.presentation.login
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.GateType
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
+import com.good4.auth.presentation.components.AuthTextField
+import com.good4.student.home.HomeShortcut
+import com.good4.student.presentation.home.appearance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -89,6 +108,8 @@ import com.good4.core.util.singleClick
 import com.good4.user.domain.UserRole
 import good4.composeapp.generated.resources.Res
 import good4.composeapp.generated.resources.app_tagline
+import good4.composeapp.generated.resources.login_hero_title
+import good4.composeapp.generated.resources.login_legal_title
 import good4.composeapp.generated.resources.dismiss
 import good4.composeapp.generated.resources.email
 import good4.composeapp.generated.resources.email_placeholder
@@ -150,7 +171,7 @@ fun LoginScreenRoot(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
@@ -170,137 +191,125 @@ fun LoginScreen(
     val googleOnlyLogin = AppEnvironment.firebaseBackend == FirebaseBackend.V2
     var showEduLogin by rememberSaveable { mutableStateOf(false) }
 
-    Good4Scaffold(
-        modifier = modifier,
-    ) { paddingValues ->
-        // The backdrop is drawn edge to edge so the gradient continues under the status bar.
-        AuthBackdrop(
-            modifier = Modifier
-                // Scaffold padding is applied inside; consume it so the keyboard gap is not added twice.
-                .consumeWindowInsets(paddingValues)
-                .keyboardPadding()
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { focusManager.clearFocus(force = true) })
-                }
-        ) {
+    if (GatePalette.isDark) DarkPageSystemBars()
+    AuthBackdrop(
+        modifier = modifier
+            .keyboardPadding()
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { focusManager.clearFocus(force = true) })
+            }
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .imePadding()
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    // At least one screen tall, so the sign-in buttons sit at the bottom like a sheet.
+                    .heightIn(min = maxHeight)
+                    .padding(horizontal = 24.dp)
             ) {
-                Spacer(modifier = Modifier.height(36.dp))
-
-                AuthLogoBadge()
-
-                Spacer(modifier = Modifier.height(16.dp))
-
+                Spacer(Modifier.height(24.dp))
+                AuthLogoBadge(size = 60.dp)
                 Text(
-                    text = stringResource(Res.string.login_welcome_title),
-                    fontSize = 21.sp,
-                    lineHeight = 27.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    textAlign = TextAlign.Center
+                    text = stringResource(Res.string.login_hero_title),
+                    color = GatePalette.textPrimary,
+                    style = GateType.display.copy(fontSize = 34.sp, lineHeight = 39.sp),
+                    modifier = Modifier.padding(top = 28.dp)
                 )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = stringResource(Res.string.app_tagline),
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                AuthCard {
-                    if (state.isLegalAcknowledgementRequired) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = stringResource(Res.string.legal_registration_intro),
-                                color = TextSecondary,
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            RegistrationLegalAcknowledgements(
-                                userAgreementAccepted = state.isUserAgreementAccepted,
-                                kvkkNoticeAcknowledged = state.isKvkkNoticeAcknowledged,
-                                onUserAgreementToggle = {
-                                    onAction(LoginAction.OnToggleUserAgreementAccepted)
-                                },
-                                onKvkkNoticeToggle = {
-                                    onAction(LoginAction.OnToggleKvkkNoticeAcknowledged)
-                                }
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            AuthPrimaryButton(
-                                text = stringResource(Res.string.legal_registration_continue),
-                                onClick = onCompleteLegalRegistrationClick,
-                                loading = state.isLoading
-                            )
-                            TextButton(
-                                onClick = { onAction(LoginAction.OnCancelLegalRegistration) },
-                                enabled = !state.isLoading,
-                                modifier = Modifier.fillMaxWidth()
+                // The legal step needs the room; the welcome copy comes back if the student cancels.
+                if (!state.isLegalAcknowledgementRequired) {
+                    Text(
+                        text = stringResource(Res.string.app_tagline),
+                        color = GatePalette.textSecondary,
+                        style = GateType.meta.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(top = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LoginFeatures.forEach { shortcut ->
+                            val look = shortcut.appearance()
+                            Row(
+                                Modifier.clip(CircleShape).background(GatePalette.dock).border(0.5.dp, GatePalette.stroke, CircleShape)
+                                    .padding(start = 10.dp, end = 13.dp, top = 7.dp, bottom = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = stringResource(Res.string.legal_registration_cancel),
-                                    color = TextSecondary
-                                )
+                                Icon(look.icon, null, tint = look.accent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(look.title, color = GatePalette.textPrimary, style = GateType.label)
                             }
                         }
-                    } else if (googleOnlyLogin) {
-                        GoogleSignInButton(
-                            enabled = !state.isLoading,
-                            loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Google,
-                            onToken = { token, accessToken -> onAction(LoginAction.OnGoogleToken(token, accessToken)) },
-                            onError = { onAction(LoginAction.OnGoogleError(it)) }
-                        )
-                        AppleSignInButton(
-                            enabled = !state.isLoading,
-                            loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Apple,
-                            onCredential = { idToken, rawNonce ->
-                                onAction(LoginAction.OnAppleCredential(idToken, rawNonce))
-                            },
-                            onError = { onAction(LoginAction.OnAppleError(it)) }
-                        )
+                    }
+                }
 
-                        // V2 signs in with Google/Apple only; community managers use Google too and
-                        // are assigned from the web panel. The edu e-mail form stays behind the flag.
-                        if (config.ReleaseFeatures.eduEmailAuth) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(Modifier.weight(1f).heightIn(min = 32.dp))
 
-                            AnimatedVisibility(visible = !showEduLogin) {
-                                AuthSecondaryButton(
-                                    text = stringResource(Res.string.edu_email_login),
-                                    onClick = { showEduLogin = true },
-                                    enabled = !state.isLoading,
-                                    leading = {
-                                        Icon(
-                                            imageVector = Icons.Outlined.School,
-                                            contentDescription = null,
-                                            tint = AuthAccent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                if (state.isLegalAcknowledgementRequired) {
+                    Text(stringResource(Res.string.login_legal_title), color = GatePalette.textPrimary, style = GateType.title)
+                    Text(
+                        text = stringResource(Res.string.legal_registration_intro),
+                        color = GatePalette.textSecondary, style = GateType.meta,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
+                    )
+                    AuthCard {
+                        RegistrationLegalAcknowledgements(
+                            userAgreementAccepted = state.isUserAgreementAccepted,
+                            kvkkNoticeAcknowledged = state.isKvkkNoticeAcknowledged,
+                            onUserAgreementToggle = { onAction(LoginAction.OnToggleUserAgreementAccepted) },
+                            onKvkkNoticeToggle = { onAction(LoginAction.OnToggleKvkkNoticeAcknowledged) }
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    AuthPrimaryButton(
+                        text = stringResource(Res.string.legal_registration_continue),
+                        onClick = onCompleteLegalRegistrationClick,
+                        loading = state.isLoading
+                    )
+                    AuthSecondaryButton(
+                        text = stringResource(Res.string.legal_registration_cancel),
+                        onClick = { onAction(LoginAction.OnCancelLegalRegistration) },
+                        enabled = !state.isLoading,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                } else if (googleOnlyLogin) {
+                    GoogleSignInButton(
+                        enabled = !state.isLoading,
+                        loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Google,
+                        onToken = { token, accessToken -> onAction(LoginAction.OnGoogleToken(token, accessToken)) },
+                        onError = { onAction(LoginAction.OnGoogleError(it)) }
+                    )
+                    AppleSignInButton(
+                        enabled = !state.isLoading,
+                        loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Apple,
+                        onCredential = { idToken, rawNonce ->
+                            onAction(LoginAction.OnAppleCredential(idToken, rawNonce))
+                        },
+                        onError = { onAction(LoginAction.OnAppleError(it)) }
+                    )
+
+                    // V2 signs in with Google/Apple only; community managers use Google too and
+                    // are assigned from the web panel. The edu e-mail form stays behind the flag.
+                    if (config.ReleaseFeatures.eduEmailAuth) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AnimatedVisibility(visible = !showEduLogin) {
+                            AuthSecondaryButton(
+                                text = stringResource(Res.string.edu_email_login),
+                                onClick = { showEduLogin = true },
+                                enabled = !state.isLoading,
+                                leading = {
+                                    Icon(Icons.Outlined.School, contentDescription = null, tint = AuthAccent, modifier = Modifier.size(20.dp))
+                                }
+                            )
+                        }
+                        AnimatedVisibility(visible = showEduLogin) {
+                            Column {
+                                AuthDivider(
+                                    text = stringResource(Res.string.edu_email_login_divider),
+                                    modifier = Modifier.padding(vertical = 10.dp)
                                 )
-                            }
-
-                            AnimatedVisibility(visible = showEduLogin) {
-                                Column {
-                                    AuthDivider(
-                                        text = stringResource(Res.string.edu_email_login_divider),
-                                        modifier = Modifier.padding(vertical = 6.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                AuthCard {
                                     EmailPasswordForm(
                                         state = state,
                                         onAction = onAction,
@@ -310,125 +319,94 @@ fun LoginScreen(
                                 }
                             }
                         }
-                    } else {
+                    }
+                } else {
+                    AuthCard {
                         EmailPasswordForm(
                             state = state,
                             onAction = onAction,
                             onLoginClick = onLoginClick,
                             onForgotPasswordClick = onForgotPasswordClick
                         )
-
-                        AuthDivider(
-                            text = stringResource(Res.string.or),
-                            modifier = Modifier.padding(vertical = 16.dp)
-                        )
-
-                        GoogleSignInButton(
-                            enabled = !state.isLoading,
-                            loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Google,
-                            onToken = { token, accessToken -> onAction(LoginAction.OnGoogleToken(token, accessToken)) },
-                            onError = { onAction(LoginAction.OnGoogleError(it)) }
-                        )
-                        AppleSignInButton(
-                            enabled = !state.isLoading,
-                            loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Apple,
-                            onCredential = { idToken, rawNonce ->
-                                onAction(LoginAction.OnAppleCredential(idToken, rawNonce))
-                            },
-                            onError = { onAction(LoginAction.OnAppleError(it)) }
-                        )
                     }
+                    AuthDivider(text = stringResource(Res.string.or), modifier = Modifier.padding(vertical = 14.dp))
+                    GoogleSignInButton(
+                        enabled = !state.isLoading,
+                        loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Google,
+                        onToken = { token, accessToken -> onAction(LoginAction.OnGoogleToken(token, accessToken)) },
+                        onError = { onAction(LoginAction.OnGoogleError(it)) }
+                    )
+                    AppleSignInButton(
+                        enabled = !state.isLoading,
+                        loading = state.isLoading && state.federatedSignIn == FederatedSignIn.Apple,
+                        onCredential = { idToken, rawNonce ->
+                            onAction(LoginAction.OnAppleCredential(idToken, rawNonce))
+                        },
+                        onError = { onAction(LoginAction.OnAppleError(it)) }
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(20.dp))
 
                 val showRegisterLink = !googleOnlyLogin || config.ReleaseFeatures.eduEmailAuth
                 if (!state.isLegalAcknowledgementRequired && showRegisterLink) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
                 ) {
+                    Text(stringResource(Res.string.no_account), color = GatePalette.textSecondary, style = GateType.meta)
                     Text(
-                        text = stringResource(Res.string.no_account),
-                        color = TextSecondary,
-                        fontSize = 14.sp
+                        text = stringResource(if (googleOnlyLogin) Res.string.edu_email_register else Res.string.register),
+                        color = GatePalette.textPrimary,
+                        style = GateType.label.copy(fontSize = 14.sp),
+                        modifier = Modifier.padding(start = 6.dp).clip(CircleShape)
+                            .clickable(enabled = !state.isLoading) { onAction(LoginAction.OnStudentRegisterClick) }
+                            .padding(horizontal = 4.dp, vertical = 8.dp)
                     )
-                    TextButton(
-                        onClick = { onAction(LoginAction.OnStudentRegisterClick) },
-                        enabled = !state.isLoading
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (googleOnlyLogin) Res.string.edu_email_register else Res.string.register
-                            ),
-                            color = AuthAccent,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
                 }
 
                 if (googleOnlyLogin && config.ReleaseFeatures.eduEmailAuth && !state.isLegalAcknowledgementRequired) {
-                    AuthFootnote(
-                        text = stringResource(Res.string.edu_email_helper),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    AuthFootnote(text = stringResource(Res.string.edu_email_helper), modifier = Modifier.padding(horizontal = 16.dp))
                 }
-
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(Modifier.height(20.dp))
             }
+        }
 
-            ErrorSnackbar(
-                modifier = Modifier.align(Alignment.BottomCenter),
-                errorMessage = state.errorMessage?.takeUnless { isEmailNotVerifiedError },
-                onDismiss = { onAction(LoginAction.OnClearError) },
-                addTopSafeArea = false
-            )
+        ErrorSnackbar(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            errorMessage = state.errorMessage?.takeUnless { isEmailNotVerifiedError },
+            onDismiss = { onAction(LoginAction.OnClearError) },
+            addTopSafeArea = false
+        )
 
-            if (isEmailNotVerifiedError) {
-                ModalBottomSheet(
-                    onDismissRequest = { onAction(LoginAction.OnClearError) },
-                    sheetState = bottomSheetState
-                ) {
+        if (isEmailNotVerifiedError) {
+            ModalBottomSheet(
+                onDismissRequest = { onAction(LoginAction.OnClearError) },
+                sheetState = bottomSheetState,
+                containerColor = GatePalette.background
+            ) {
+                ProvideGateType {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = state.errorMessage?.asString().orEmpty(),
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
+                            color = GatePalette.textPrimary, style = GateType.body,
+                            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                         )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Button(
-                            onClick = { onAction(LoginAction.OnClearError) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = TextPrimary),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.dismiss),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SurfaceDefault
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
+                        AuthPrimaryButton(text = stringResource(Res.string.dismiss), onClick = { onAction(LoginAction.OnClearError) })
                     }
                 }
             }
         }
     }
 }
+
+/** What students find inside, shown as small pills on the welcome page. */
+private val LoginFeatures = listOf(
+    HomeShortcut.COMMUNITIES, HomeShortcut.SOCIAL_ACTIVITIES, HomeShortcut.CAMPUS_CLOSET,
+    HomeShortcut.DISCOUNTS, HomeShortcut.CLASS_SCHEDULE, HomeShortcut.CAMPUS_MAP,
+)
 
 @Composable
 private fun EmailPasswordForm(
@@ -439,18 +417,15 @@ private fun EmailPasswordForm(
 ) {
     val focusManager = LocalFocusManager.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        AuthTextField(
             value = state.email,
             onValueChange = { onAction(LoginAction.OnEmailChange(it)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    // iOS Password AutoFill primarily matches login identifiers as "username".
-                    contentType = ContentType.Username
-                },
+            modifier = Modifier.fillMaxWidth(),
+            // On the editable node: iOS Password AutoFill matches login identifiers as "username".
+            fieldModifier = Modifier.semantics { contentType = ContentType.Username },
             label = { Text(stringResource(Res.string.email)) },
             placeholder = { Text(stringResource(Res.string.email_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = TextSecondary) },
+            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = GatePalette.textSecondary) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
@@ -464,15 +439,14 @@ private fun EmailPasswordForm(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
+        AuthTextField(
             value = state.password,
             onValueChange = { onAction(LoginAction.OnPasswordChange(it)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentType = ContentType.Password },
+            modifier = Modifier.fillMaxWidth(),
+            fieldModifier = Modifier.semantics { contentType = ContentType.Password },
             label = { Text(stringResource(Res.string.password)) },
             placeholder = { Text(stringResource(Res.string.password_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = TextSecondary) },
+            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = GatePalette.textSecondary) },
             singleLine = true,
             visualTransformation = if (state.isPasswordVisible) {
                 VisualTransformation.None
@@ -503,7 +477,7 @@ private fun EmailPasswordForm(
                             Icons.Filled.Visibility
                         },
                         contentDescription = contentDescription,
-                        tint = TextSecondary
+                        tint = GatePalette.textSecondary
                     )
                 }
             },
@@ -530,7 +504,7 @@ private fun EmailPasswordForm(
                     Res.string.error_resend_wait_seconds,
                     state.passwordResetCooldownSeconds
                 ),
-                color = TextSecondary,
+                color = GatePalette.textSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth()

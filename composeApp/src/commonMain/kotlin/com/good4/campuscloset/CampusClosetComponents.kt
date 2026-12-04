@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,24 +87,18 @@ internal fun formatMarketTime(iso: String?): String {
 @Composable
 internal fun ListingStatusChip(status: String, modifier: Modifier = Modifier) {
     val color = when (status) {
-        "published" -> MaterialTheme.colorScheme.primary
-        "pending", "reserved" -> ClosetOfferAccent
-        "rejected", "expired" -> ErrorRed
-        else -> TextSecondary
+        "published" -> GatePalette.success
+        "pending", "reserved" -> GatePalette.warning
+        "rejected", "expired" -> GatePalette.error
+        else -> GatePalette.textSecondary
     }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.5f))
+    Row(
+        modifier.clip(CircleShape).background(GatePalette.background.copy(alpha = 0.92f)).padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            statusLabel(status),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            color = color,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(statusLabel(status), color = GatePalette.textPrimary, style = com.good4.community.GateType.caption)
     }
 }
 
@@ -140,25 +136,21 @@ internal fun formatRelativeTime(iso: String?): String {
 
 /** Round heart used on cards and the listing detail to save a listing. */
 @Composable
-internal fun FavoriteButton(saved: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onToggle,
-        modifier = modifier.size(34.dp),
-        shape = CircleShape,
-        color = SurfaceDefault.copy(alpha = 0.92f),
-        shadowElevation = 0.dp
+internal fun FavoriteButton(saved: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 32.dp) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(GatePalette.background.copy(alpha = 0.9f)).clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                if (saved) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = if (saved) stringResource(Res.string.campus_closet_kaydedilenlerden_cikar) else stringResource(Res.string.campus_closet_save),
-                tint = if (saved) ErrorRed else TextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        Icon(
+            if (saved) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = if (saved) stringResource(Res.string.campus_closet_kaydedilenlerden_cikar) else stringResource(Res.string.campus_closet_save),
+            tint = if (saved) GatePalette.error else GatePalette.textPrimary,
+            modifier = Modifier.size(size * 0.53f)
+        )
     }
 }
 
+/** A listing in the grid: square photo with the heart on it, then price, title and a quiet line. No card around it. */
 @Composable
 internal fun ListingGridCard(
     listing: MarketListing,
@@ -166,86 +158,60 @@ internal fun ListingGridCard(
     onToggleFavorite: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = 0.dp
-    ) {
-        Column {
-            Box {
-                ListingPhoto(
-                    listing.photos.firstOrNull()?.thumbUrl,
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
-                    category = listing.category
-                )
-                val free = listing.price == 0
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (free) MaterialTheme.colorScheme.primary else SurfaceDefault,
-                    shadowElevation = 0.dp
-                ) {
-                    Text(
-                        formatPrice(listing.price),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = if (free) MaterialTheme.colorScheme.onPrimary else TextPrimary
-                    )
-                }
-                if (listing.status != "published") {
-                    ListingStatusChip(listing.status, Modifier.align(Alignment.TopStart).padding(8.dp))
-                }
-                if (onToggleFavorite != null) {
-                    FavoriteButton(listing.isFavorite, onToggleFavorite, Modifier.align(Alignment.TopEnd).padding(6.dp))
-                }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+        Box {
+            ListingPhoto(
+                listing.photos.firstOrNull()?.thumbUrl,
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                    .border(0.5.dp, GatePalette.stroke, RoundedCornerShape(16.dp)),
+                category = listing.category
+            )
+            if (listing.status != "published") {
+                ListingStatusChip(listing.status, Modifier.align(Alignment.TopStart).padding(8.dp))
             }
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Text(
-                    listing.title,
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    listOf(
-                        conditionLabel(listing.condition),
-                        formatRelativeTime(listing.publishedAt ?: listing.createdAt)
-                    ).filter { it.isNotBlank() }.joinToString(" · "),
-                    fontSize = 11.sp,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            if (onToggleFavorite != null) {
+                FavoriteButton(listing.isFavorite, onToggleFavorite, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
+        }
+        Column(Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 4.dp)) {
+            Text(
+                formatPrice(listing.price),
+                color = if (listing.price == 0) GatePalette.success else GatePalette.textPrimary,
+                style = com.good4.community.GateType.body.copy(fontWeight = FontWeight.SemiBold),
+            )
+            Text(
+                listing.title, color = GatePalette.textPrimary, style = com.good4.community.GateType.meta,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
+            )
+            Text(
+                listOf(
+                    if (showUniversity) listing.universityName else conditionLabel(listing.condition),
+                    formatRelativeTime(listing.publishedAt ?: listing.createdAt)
+                ).filter { it.isNotBlank() }.joinToString(" · "),
+                color = GatePalette.textSecondary, style = com.good4.community.GateType.caption.copy(fontWeight = FontWeight.Normal),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
 
 @Composable
-internal fun MarketNotice(text: UiText, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) =
+internal fun MarketNotice(text: UiText, modifier: Modifier = Modifier, color: Color = GatePalette.success) =
     MarketNotice(text.asString(), modifier, color)
 
 @Composable
 internal fun CenteredState(message: UiText, actionLabel: String? = null, onAction: () -> Unit = {}) =
     CenteredState(message.asString(), actionLabel, onAction)
 
+/** A quiet tinted note; the colour says what kind (error, warning, info). */
 @Composable
-internal fun MarketNotice(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = color.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
-    ) {
-        Text(text, modifier = Modifier.padding(12.dp), fontSize = 13.sp, lineHeight = 18.sp, color = TextPrimary)
-    }
+internal fun MarketNotice(text: String, modifier: Modifier = Modifier, color: Color = GatePalette.success) {
+    val shape = RoundedCornerShape(14.dp)
+    Text(
+        text, color = GatePalette.textPrimary, style = com.good4.community.GateType.meta,
+        modifier = modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.10f))
+            .border(0.5.dp, color.copy(alpha = 0.3f), shape).padding(12.dp),
+    )
 }
 
 @Composable
@@ -255,10 +221,12 @@ internal fun CenteredState(message: String, actionLabel: String? = null, onActio
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(message, color = TextSecondary, fontSize = 14.sp, lineHeight = 20.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(message, color = GatePalette.textSecondary, style = com.good4.community.GateType.meta, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (actionLabel != null) {
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onAction) { Text(actionLabel, color = MaterialTheme.colorScheme.primary) }
+            Box(
+                Modifier.padding(top = 14.dp).clip(CircleShape).background(GatePalette.glassStrong).clickable(onClick = onAction)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) { Text(actionLabel, color = GatePalette.textPrimary, style = com.good4.community.GateType.label) }
         }
     }
 }
@@ -272,39 +240,35 @@ internal fun ReportDialog(
 ) {
     var reason by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                reasons.forEach { (id, label) ->
+    ClosetDialog(onDismiss) {
+        Text(title, color = GatePalette.textPrimary, style = com.good4.community.GateType.headline.copy(fontWeight = FontWeight.SemiBold))
+        Column(Modifier.padding(top = 14.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            com.good4.core.presentation.components.SettingsGroup {
+                reasons.forEachIndexed { index, (id, label) ->
                     Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(selected = reason == id, role = Role.RadioButton) { reason = id }
-                            .padding(vertical = 4.dp),
+                        Modifier.fillMaxWidth().selectable(selected = reason == id, role = Role.RadioButton) { reason = id }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = reason == id, onClick = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(label), color = TextPrimary)
+                        Text(stringResource(label), color = GatePalette.textPrimary, style = com.good4.community.GateType.meta, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.size(20.dp).clip(CircleShape)
+                                .background(if (reason == id) GatePalette.textPrimary else Color.Transparent)
+                                .border(1.5.dp, if (reason == id) GatePalette.textPrimary else GatePalette.stroke, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { if (reason == id) Box(Modifier.size(7.dp).clip(CircleShape).background(GatePalette.background)) }
                     }
+                    if (index < reasons.lastIndex) com.good4.core.presentation.components.SettingsHairline(inset = 14.dp)
                 }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it.take(500) },
-                    label = { Text(stringResource(Res.string.campus_closet_aciklama_istege_bagli)) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    minLines = 2
+            }
+            com.good4.core.presentation.components.SettingsGroup(Modifier.padding(top = 10.dp)) {
+                com.good4.core.presentation.components.SettingsFieldRow(
+                    stringResource(Res.string.campus_closet_aciklama_istege_bagli), note, { note = it.take(500) }, enabled = true,
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { reason?.let { onSubmit(it, note) } }, enabled = reason != null) {
-                Text(stringResource(Res.string.campus_closet_report), color = if (reason != null) ErrorRed else TextSecondary)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.campus_closet_cancel)) } }
-    )
+        }
+        ClosetDialogButtons(stringResource(Res.string.campus_closet_report), { reason?.let { onSubmit(it, note) } }, onDismiss, destructive = true, enabled = reason != null)
+    }
 }
 
 private val BANNED_ITEMS = listOf(

@@ -18,8 +18,12 @@ import com.good4.core.presentation.Good4Theme
 import com.good4.core.presentation.LocalThemeController
 import com.good4.core.presentation.ThemeController
 import com.good4.core.presentation.components.dismissKeyboardOnTap
-import com.good4.core.presentation.loadDarkModePreference
-import com.good4.core.presentation.saveDarkModePreference
+import com.good4.core.presentation.ThemeMode
+import com.good4.core.presentation.loadThemeMode
+import com.good4.core.presentation.resolveDark
+import com.good4.core.presentation.saveThemeMode
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import com.good4.navigation.Good4NavGraph
 import com.good4.navigation.Route
 
@@ -35,14 +39,30 @@ fun App(
         reviewCoordinator.onForeground()
         onPauseOrDispose { reviewCoordinator.onBackground(); permissionPrompts.onBackground() }
     }
-    var isDarkMode by remember { mutableStateOf(loadDarkModePreference()) }
+    var themeMode by remember { mutableStateOf(loadThemeMode()) }
+    var isDarkMode by remember { mutableStateOf(themeMode.resolveDark()) }
+    // On the clock setting, look again every minute so the theme turns at 19:00 and 07:00
+    // while the app is open; coming back from the background re-checks right away.
+    LaunchedEffect(themeMode) {
+        isDarkMode = themeMode.resolveDark()
+        while (themeMode == ThemeMode.AUTO) {
+            delay(60_000)
+            isDarkMode = themeMode.resolveDark()
+        }
+    }
+    LifecycleResumeEffect(themeMode) {
+        isDarkMode = themeMode.resolveDark()
+        onPauseOrDispose { }
+    }
     Good4Theme(darkTheme = isDarkMode) {
         CompositionLocalProvider(
             LocalThemeController provides ThemeController(
                 isDark = isDarkMode,
-                setDark = { enabled ->
-                    isDarkMode = enabled
-                    saveDarkModePreference(enabled)
+                mode = themeMode,
+                setMode = { mode ->
+                    themeMode = mode
+                    isDarkMode = mode.resolveDark()
+                    saveThemeMode(mode)
                 }
             )
         ) {

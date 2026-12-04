@@ -11,8 +11,8 @@ object ReleaseFeatures {
     private val isV2 get() = AppEnvironment.firebaseBackend == FirebaseBackend.V2
 
     /**
-     * The V2 campaign screen exists, but the entry point remains hidden until
-     * edu verification mail delivery is available. This is disabled on every backend.
+     * Askıda yemek is not offered (product decision, 04.12.2026): the shortcut stays hidden for every
+     * account, campus-test accounts included. The V2 campaign screen is kept so it can come back.
      */
     val suspendedMeals: Boolean get() = false
 

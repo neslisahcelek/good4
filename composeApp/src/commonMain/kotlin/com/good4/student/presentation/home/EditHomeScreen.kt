@@ -1,40 +1,35 @@
 package com.good4.student.presentation.home
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,41 +37,43 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.good4.core.presentation.BorderMuted
-import com.good4.core.presentation.SurfaceCanvasWarm
-import com.good4.core.presentation.SurfaceDefault
-import com.good4.core.presentation.TextPrimary
-import com.good4.core.presentation.TextSecondary
-import com.good4.core.presentation.components.Good4Scaffold
-import com.good4.core.presentation.components.Good4TopBar
+import com.good4.community.DarkPageSystemBars
+import com.good4.community.GateConfirm
+import com.good4.community.GateType
+import com.good4.community.GlassCircle
+import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
 import com.good4.student.home.HomeLayout
 import com.good4.student.home.HomeLayoutViewModel
 import com.good4.student.home.HomeShortcut
+import good4.composeapp.generated.resources.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 private const val VISIBLE_HEADER = "section-visible"
 private const val HIDDEN_HEADER = "section-hidden"
 private const val EMPTY_HIDDEN = "empty-hidden"
-private const val LAST_SHORTCUT_WARNING = "Ana sayfada en az bir kısayol kalmalı."
 
 private class ShortcutDragState {
     var id by mutableStateOf<String?>(null)
@@ -96,27 +93,54 @@ fun EditHomeScreen(
     viewModel: HomeLayoutViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    EditHomePage(
+        shortcuts = state.shortcuts, layout = state.layout, accountKey = state.uid, communityManager = communityManager,
+        currentLayout = { viewModel.state.value.layout }, onMove = viewModel::move, onReset = viewModel::reset, onBack = onBack,
+    )
+}
+
+/**
+ * Home shortcut editor in the event pages' language. Pure UI: [currentLayout] reads the latest
+ * layout synchronously, because several drag events can land before the next recomposition.
+ */
+@Composable
+internal fun EditHomePage(
+    shortcuts: List<HomeShortcut>,
+    layout: HomeLayout,
+    accountKey: String,
+    communityManager: Boolean,
+    currentLayout: () -> HomeLayout,
+    onMove: (id: String, toVisible: Boolean, index: Int) -> Boolean,
+    onReset: () -> Unit,
+    onBack: () -> Unit,
+) {
     val listState = rememberLazyListState()
     val drag = remember { ShortcutDragState() }
-    val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val edge = with(density) { 72.dp.toPx() }
     val maxScroll = with(density) { 12.dp.toPx() }
     var confirmReset by remember { mutableStateOf(false) }
+    // Bumped on every refusal so the toast restarts its timer.
+    var warning by remember { mutableIntStateOf(0) }
+    var warningVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(warning) {
+        if (warning == 0) return@LaunchedEffect
+        warningVisible = true
+        delay(2600)
+        warningVisible = false
+    }
 
     fun move(id: String, shown: Boolean, index: Int): Boolean {
-        val allowed = viewModel.move(id, shown, index)
-        if (!allowed) {
-            scope.launch { snackbar.showSnackbar(LAST_SHORTCUT_WARNING) }
-        }
+        val allowed = onMove(id, shown, index)
+        if (!allowed) warning++
         return allowed
     }
 
     fun updateDragTarget() {
         val id = drag.id ?: return
-        val layout = viewModel.state.value.layout
+        val latest = currentLayout()
         val target = listState.layoutInfo.visibleItemsInfo.firstOrNull {
             drag.centerY >= it.offset && drag.centerY < it.offset + it.size
         } ?: return
@@ -128,14 +152,14 @@ fun EditHomeScreen(
             HIDDEN_HEADER, EMPTY_HIDDEN -> { shown = false; index = 0 }
             else -> {
                 if (key == id) return
-                shown = key in layout.visible
-                val section = (if (shown) layout.visible else layout.hidden).filterNot { it == id }
+                shown = key in latest.visible
+                val section = (if (shown) latest.visible else latest.hidden).filterNot { it == id }
                 val targetIndex = section.indexOf(key)
                 if (targetIndex == -1) return
                 index = targetIndex + if (drag.centerY > target.offset + target.size / 2f) 1 else 0
             }
         }
-        if (!viewModel.move(id, shown, index)) drag.rejected = true
+        if (!onMove(id, shown, index)) drag.rejected = true
     }
 
     // The pointer stays in viewport coordinates while the list scrolls under it.
@@ -157,86 +181,101 @@ fun EditHomeScreen(
         }
     }
 
-    LaunchedEffect(state.uid) { drag.id = null }
+    LaunchedEffect(accountKey) { drag.id = null }
 
-    Good4Scaffold(
-        topBar = {
-            Good4TopBar(
-                title = "Sayfanı Düzenle",
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri")
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { confirmReset = true }, enabled = state.shortcuts.isNotEmpty()) {
-                        Text("Varsayılana dön", fontSize = 12.sp)
-                    }
-                }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) }
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().background(SurfaceCanvasWarm).padding(padding)
-                .onGloballyPositioned { drag.viewport = it },
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // One keyed item interval keeps the row's pointer recognizer alive when it
-            // crosses the section divider. Separate visible/hidden items blocks cancel it.
-            val keys = listOf(VISIBLE_HEADER) + state.layout.visible + HIDDEN_HEADER +
-                state.layout.hidden.ifEmpty { listOf(EMPTY_HIDDEN) }
-            items(keys, key = { it }) { key ->
-                when (key) {
-                    VISIBLE_HEADER -> ShortcutSectionHeader("Ana sayfada", "Sıralamak için sağdaki tutamağı sürükle.")
-                    HIDDEN_HEADER -> ShortcutSectionHeader("Menü", "Bu kısayolları + ile veya sürükleyerek ekle.")
-                    EMPTY_HIDDEN -> Text(
-                        "Bu bölümde kısayol yok. Kısayolları buraya sürükleyebilirsin.", color = TextSecondary,
-                        fontSize = 14.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
-                    )
-                    else -> {
-                        val shortcut = state.shortcuts.first { it.id == key }
-                        ShortcutEditorRow(
-                            shortcut, communityManager, key in state.layout.visible, state.layout, listState, drag,
-                            onMove = ::move,
-                            onDragStart = { pointerY ->
-                                drag.centerY = pointerY
-                                drag.rejected = false
-                                drag.id = key
-                            },
-                            onDrag = { pointerY -> drag.centerY = pointerY; updateDragTarget() },
-                            onDrop = {
-                                drag.id = null
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (drag.rejected) scope.launch { snackbar.showSnackbar(LAST_SHORTCUT_WARNING) }
-                            }
+    if (GatePalette.isDark) DarkPageSystemBars()
+    ProvideGateType {
+        Box(Modifier.fillMaxSize().background(GatePalette.background)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = 56.dp)
+                    .onGloballyPositioned { drag.viewport = it },
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // One keyed item interval keeps the row's pointer recognizer alive when it
+                // crosses the section divider. Separate visible/hidden items blocks cancel it.
+                val keys = listOf(VISIBLE_HEADER) + layout.visible + HIDDEN_HEADER +
+                    layout.hidden.ifEmpty { listOf(EMPTY_HIDDEN) }
+                items(keys, key = { it }) { key ->
+                    when (key) {
+                        VISIBLE_HEADER -> ShortcutSectionHeader(
+                            stringResource(Res.string.edit_home_visible_title), stringResource(Res.string.edit_home_visible_sub), layout.visible.size, first = true,
                         )
+                        HIDDEN_HEADER -> ShortcutSectionHeader(
+                            stringResource(Res.string.edit_home_hidden_title), stringResource(Res.string.edit_home_hidden_sub), layout.hidden.size, first = false,
+                        )
+                        EMPTY_HIDDEN -> Box(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, GatePalette.stroke, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 18.dp, vertical = 22.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(stringResource(Res.string.edit_home_hidden_empty), color = GatePalette.textSecondary, style = GateType.meta)
+                        }
+                        else -> {
+                            val shortcut = shortcuts.firstOrNull { it.id == key } ?: return@items
+                            ShortcutEditorRow(
+                                shortcut, communityManager, key in layout.visible, layout, listState, drag,
+                                onMove = ::move,
+                                onDragStart = { pointerY ->
+                                    drag.centerY = pointerY
+                                    drag.rejected = false
+                                    drag.id = key
+                                },
+                                onDrag = { pointerY -> drag.centerY = pointerY; updateDragTarget() },
+                                onDrop = {
+                                    drag.id = null
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (drag.rejected) warning++
+                                }
+                            )
+                        }
                     }
                 }
+            }
+            Box(Modifier.fillMaxWidth().background(GatePalette.background).statusBarsPadding().height(56.dp).padding(horizontal = 20.dp)) {
+                GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.event_gate_back), onBack, Modifier.align(Alignment.CenterStart), size = 40.dp)
+                Text(stringResource(Res.string.edit_home_title), color = GatePalette.textPrimary, style = GateType.headline, modifier = Modifier.align(Alignment.Center))
+                GlassCircle(
+                    Icons.Rounded.RestartAlt, stringResource(Res.string.edit_home_reset),
+                    { if (shortcuts.isNotEmpty()) confirmReset = true }, Modifier.align(Alignment.CenterEnd), size = 40.dp,
+                )
+            }
+            AnimatedVisibility(
+                warningVisible, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp),
+                enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 },
+            ) {
+                Text(
+                    stringResource(Res.string.edit_home_last_shortcut), color = GatePalette.textPrimary, style = GateType.meta,
+                    modifier = Modifier.padding(horizontal = 24.dp).clip(RoundedCornerShape(18.dp)).background(GatePalette.toast)
+                        .border(0.5.dp, GatePalette.stroke, RoundedCornerShape(18.dp)).clickable { warningVisible = false }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
         }
     }
 
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Varsayılan düzene dön?") },
-            text = { Text("Kısayolların sırası ve görünürlüğü başlangıç düzenine dönecek.") },
-            confirmButton = {
-                TextButton(onClick = { viewModel.reset(); confirmReset = false }) { Text("Varsayılana dön") }
-            },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Vazgeç") } }
-        )
-    }
+    GateConfirm(
+        visible = confirmReset,
+        title = stringResource(Res.string.edit_home_reset_title),
+        message = stringResource(Res.string.edit_home_reset_message),
+        confirmLabel = stringResource(Res.string.edit_home_reset),
+        cancelLabel = stringResource(Res.string.edit_home_cancel),
+        destructive = false,
+        onConfirm = { onReset(); confirmReset = false },
+        onDismiss = { confirmReset = false },
+    )
 }
 
 @Composable
-private fun ShortcutSectionHeader(title: String, subtitle: String) {
-    Column(Modifier.padding(top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-        Text(subtitle, fontSize = 13.sp, color = TextSecondary)
+private fun ShortcutSectionHeader(title: String, subtitle: String, count: Int, first: Boolean) {
+    Column(Modifier.padding(top = if (first) 8.dp else 22.dp, bottom = 4.dp, start = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = GatePalette.textPrimary, style = GateType.title)
+            Spacer(Modifier.width(8.dp))
+            Text(count.toString(), color = GatePalette.textSecondary, style = GateType.title)
+        }
+        Text(subtitle, color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -263,7 +302,13 @@ private fun ShortcutEditorRow(
     val move by rememberUpdatedState(onDrag)
     val drop by rememberUpdatedState(onDrop)
 
-    Surface(
+    val shape = RoundedCornerShape(18.dp)
+    val moveUp = stringResource(Res.string.edit_home_move_up)
+    val moveDown = stringResource(Res.string.edit_home_move_down)
+    val hideLabel = stringResource(Res.string.edit_home_hide, appearance.title)
+    val addLabel = stringResource(Res.string.edit_home_add, appearance.title)
+    val handleLabel = stringResource(Res.string.edit_home_handle, appearance.title)
+    Row(
         modifier = Modifier.fillMaxWidth().zIndex(if (active) 1f else 0f)
             .graphicsLayer {
                 if (active) {
@@ -276,34 +321,32 @@ private fun ShortcutEditorRow(
             .semantics {
                 contentDescription = appearance.title
                 customActions = buildList {
-                    if (index > 0) add(CustomAccessibilityAction("Yukarı taşı") { onMove(shortcut.id, shown, index - 1) })
-                    if (index < section.lastIndex) add(CustomAccessibilityAction("Aşağı taşı") { onMove(shortcut.id, shown, index + 1) })
-                    add(CustomAccessibilityAction(if (shown) "Gizle" else "Ana sayfaya ekle") {
+                    if (index > 0) add(CustomAccessibilityAction(moveUp) { onMove(shortcut.id, shown, index - 1) })
+                    if (index < section.lastIndex) add(CustomAccessibilityAction(moveDown) { onMove(shortcut.id, shown, index + 1) })
+                    add(CustomAccessibilityAction(if (shown) hideLabel else addLabel) {
                         onMove(shortcut.id, !shown, if (shown) layout.hidden.size else layout.visible.size)
                     })
                 }
-            },
-        shape = RoundedCornerShape(18.dp),
-        color = SurfaceDefault,
-        border = BorderStroke(0.5.dp, BorderMuted.copy(alpha = 0.55f)),
-        shadowElevation = if (active) 8.dp else 1.dp
+            }
+            .shadow(if (active) 14.dp else 0.dp, shape, clip = false)
+            .clip(shape).background(GatePalette.dock).border(0.5.dp, GatePalette.stroke, shape)
+            .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(14.dp), color = appearance.accent.copy(alpha = .2f),
-                border = BorderStroke(1.dp, appearance.accent.copy(alpha = .65f))) {
-                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                    Icon(appearance.icon, null, tint = appearance.accent, modifier = Modifier.size(25.dp))
-                }
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(appearance.accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Icon(appearance.icon, null, tint = appearance.accent, modifier = Modifier.size(22.dp))
             }
             Text(appearance.title, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            IconButton(onClick = {
-                onMove(shortcut.id, !shown, if (shown) layout.hidden.size else layout.visible.size)
-            }) {
-                Icon(if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Add,
-                    if (shown) "${appearance.title} kısayolunu gizle" else "${appearance.title} kısayolunu ana sayfaya ekle",
-                    tint = TextSecondary)
+                style = GateType.body.copy(fontSize = 16.sp), color = GatePalette.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(
+                Modifier.size(32.dp).clip(CircleShape)
+                    .background(if (shown) GatePalette.glassStrong else GatePalette.success.copy(alpha = 0.18f))
+                    .clickable { onMove(shortcut.id, !shown, if (shown) layout.hidden.size else layout.visible.size) }
+                    .semantics { contentDescription = if (shown) hideLabel else addLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (shown) Icons.Rounded.Remove else Icons.Rounded.Add, null,
+                    tint = if (shown) GatePalette.textSecondary else GatePalette.success, modifier = Modifier.size(18.dp))
             }
             Box(
                 Modifier.size(48.dp).onGloballyPositioned { handle.value = it }.pointerInput(shortcut.id) {
@@ -325,8 +368,7 @@ private fun ShortcutEditorRow(
                     )
                 }, contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.DragHandle, "${appearance.title} sıralama tutamağı", tint = TextSecondary)
+                Icon(Icons.Rounded.DragIndicator, handleLabel, tint = GatePalette.textSecondary)
             }
-        }
     }
 }
