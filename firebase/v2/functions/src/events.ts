@@ -12,7 +12,7 @@ import { enqueueNotification, notificationsEnabled } from "./notifications.js";
 import { EVENT_CATEGORIES, type EventCategoryId } from "./eventCategories.js";
 import { storageBucket } from "./firebase.js";
 
-function isCommunityEventImageUrl(value: string, organizationId: string): boolean {
+export function isCommunityEventImageUrl(value: string, organizationId: string): boolean {
   try {
     const url = new URL(value);
     const storagePath = `/v0/b/${storageBucket.name}/o/`;

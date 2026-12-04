@@ -506,7 +506,16 @@ class CommunityRepository(
 
     suspend fun saveCommunity(id: String, data: CommunityDto) {
         requireManager(id)
-        check(!isV2) { "Topluluk profili V2 yönetim panelinden güncellenmelidir." }
+        if (isV2) {
+            // The server checks the manager seat and the image paths; name, university and listing stay with Good4.
+            callV2Function("updateCommunityProfile", buildJsonObject {
+                put("organizationId", id); put("description", data.description); put("instagram", data.instagram)
+                put("logoUrl", data.logoUrl); put("coverUrl", data.coverUrl)
+            })
+            // Students and the Discover shelf read the list cache; the next read should show the new profile.
+            communityCache.load(forceRefresh = true) { loadCommunities() }
+            return
+        }
         check(store.updateDocument("communities", id, data) is Result.Success) { "Bilgiler kaydedilemedi. Tekrar deneyin." }
     }
 

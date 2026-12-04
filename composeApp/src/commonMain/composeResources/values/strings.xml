@@ -1766,6 +1766,8 @@
     <string name="community_profile_description_hint">Topluluğunu birkaç cümleyle anlat</string>
     <string name="community_profile_instagram_hint">Instagram kullanıcı adı</string>
     <string name="community_profile_instagram_note">Öğrenciler topluluk sayfandan Instagram hesabına gidebilir.</string>
+    <string name="community_error_profile_image_invalid">Görsel kaydedilemedi. Başka bir görsel deneyin.</string>
+    <string name="community_profile_description_too_long">Açıklama en fazla 2000 karakter olabilir.</string>
     <string name="community_profile_instagram_invalid">Geçerli bir Instagram kullanıcı adı yaz, örneğin @sinemakulubu.</string>
     <string name="community_profile_logo_change">Logoyu değiştir</string>
     <string name="community_profile_next_event">Sıradaki etkinlik</string>

@@ -99,12 +99,21 @@ internal fun CommunityManagerFlow(
             now = eventNow()
         }
     }
-    if (editor == null) CommunityBackHandler {
+    var editingProfile by rememberSaveable(community.id) { mutableStateOf(false) }
+    // The profile form handles its own back gesture.
+    if (editor == null && !editingProfile) CommunityBackHandler {
         if (openEventId != null) { openEventId = null; viewModel.clearAdmissionMessage() } else onExit()
     }
     val openEvent = state.entries.firstOrNull { it.id == openEventId }
     val target = editor
     when {
+        editingProfile && editor == null -> ManagerProfileEditor(
+            community = community,
+            saving = state.saving,
+            error = state.error,
+            onClose = { if (!state.saving) { editingProfile = false; viewModel.clearError() } },
+            onSave = { data, logo, cover -> viewModel.updateProfile(data, logo, cover) { editingProfile = false } },
+        )
         target != null -> ManagerEventEditor(
             target = target,
             saving = state.saving,
@@ -160,6 +169,8 @@ internal fun CommunityManagerFlow(
                     if (entry.data.status == "draft" && state.canEditEvents) viewModel.openEventEditor(entry) else openEventId = entry.id
                 },
                 onCreateEvent = if (state.canEditEvents) ({ viewModel.openEventEditor() }) else null,
+                // Door helpers work events only; the profile is the manager's.
+                onEditProfile = if (state.canEditEvents) ({ viewModel.clearError(); editingProfile = true }) else null,
                 onLoadMore = viewModel::loadMoreEntries,
                 loading = state.loading,
                 error = state.error,
@@ -171,6 +182,54 @@ internal fun CommunityManagerFlow(
         }
     }
 }
+
+// ---------------------------------------------------------------- Profile
+
+/** The community's description, Instagram, logo and cover; new images upload only when the manager saves. */
+@Composable
+private fun ManagerProfileEditor(
+    community: Community,
+    saving: Boolean,
+    error: String?,
+    onClose: () -> Unit,
+    onSave: (CommunityDto, logo: ByteArray?, cover: ByteArray?) -> Unit,
+) {
+    var description by rememberSaveable(community.id) { mutableStateOf(community.data.description) }
+    var instagram by rememberSaveable(community.id) { mutableStateOf(community.data.instagram.let { if (it.isBlank()) "" else "@$it" }) }
+    var logo by remember(community.id) { mutableStateOf<ByteArray?>(null) }
+    var cover by remember(community.id) { mutableStateOf<ByteArray?>(null) }
+    var pickerError by remember(community.id) { mutableStateOf<String?>(null) }
+    var pickingLogo by remember { mutableStateOf(false) }
+    val picker = rememberCoverImagePicker(
+        onPicked = { bytes -> if (pickingLogo) logo = bytes else cover = bytes; pickerError = null },
+        onError = { pickerError = it },
+    )
+    val handle = InstagramHandle.normalize(instagram)
+    CommunityBackHandler(onClose)
+    CommunityProfileEditorPage(
+        community = community,
+        coverModel = cover,
+        logoModel = logo ?: community.data.logoUrl.ifBlank { null },
+        description = description,
+        instagram = instagram,
+        instagramError = if (handle == null) stringResource(Res.string.community_profile_instagram_invalid) else null,
+        saving = saving || picker.preparing,
+        canSave = handle != null,
+        message = pickerError ?: error,
+        onPickCover = { pickingLogo = false; picker.open() },
+        onPickLogo = { pickingLogo = true; picker.open() },
+        onDescription = { description = it.take(PROFILE_DESCRIPTION_MAX) },
+        onInstagram = { instagram = it },
+        onClose = onClose,
+        onSave = {
+            val normalized = InstagramHandle.normalize(instagram) ?: return@CommunityProfileEditorPage
+            onSave(community.data.copy(description = description.trim(), instagram = normalized), logo, cover)
+        },
+    )
+}
+
+/** Matches the server's limit in updateCommunityProfile. */
+private const val PROFILE_DESCRIPTION_MAX = 2000
 
 // ---------------------------------------------------------------- Event page
 

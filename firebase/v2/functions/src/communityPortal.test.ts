@@ -5,9 +5,10 @@ import {
   getCommunityPortalDashboardService,
   getCommunityEventParticipantsService,
   saveCommunityPortalEntryService,
+  updateCommunityProfileService,
 } from "./communityPortal.js";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
-import { db, legacyTestDb } from "./firebase.js";
+import { db, legacyTestDb, storageBucket } from "./firebase.js";
 
 beforeEach(async () => {
   for (const collection of ["users", "organizations", "events", "auditLogs"]) {
@@ -148,4 +149,56 @@ test("event summaries and participant pages are bounded and cursor traversal los
   for (const pageSize of [0, 501, 1.5, "all"]) {
     await assert.rejects(getCommunityEventParticipantsService(db, "manager-1", { eventId: "page-000", pageSize }), /PAGE_SIZE_INVALID/);
   }
+});
+
+const uploadedImage = (organizationId: string, file: string) =>
+  `https://firebasestorage.googleapis.com/v0/b/${storageBucket.name}/o/${encodeURIComponent(`community-events/${organizationId}/${file}`)}?alt=media&token=t`;
+
+test("community manager updates the profile with normalized Instagram and own uploads", async () => {
+  const logo = uploadedImage("community-org", "logo.jpg");
+  const result = await updateCommunityProfileService(db, "manager-1", {
+    organizationId: "community-org", description: "  Girişimcilik buluşmaları  ",
+    instagram: "https://www.instagram.com/Kadin.Girisim/?hl=tr", logoUrl: logo, coverUrl: "",
+  });
+  assert.deepEqual(result, {
+    organizationId: "community-org", description: "Girişimcilik buluşmaları", instagram: "kadin.girisim", logoUrl: logo, coverUrl: "",
+  });
+  const organization = await db.doc("organizations/community-org").get();
+  assert.equal(organization.get("instagram"), "kadin.girisim");
+  assert.equal(organization.get("logoUrl"), logo);
+  assert.equal(organization.get("name"), "Kadın Girişimciler Topluluğu");
+  const audit = await db.collection("auditLogs").where("action", "==", "community.profile.update").get();
+  assert.equal(audit.size, 1);
+});
+
+test("community profile keeps an existing image and rejects foreign or invalid values", async () => {
+  await db.doc("organizations/community-org").update({ coverUrl: "https://example.com/admin-set.jpg" });
+  const kept = await updateCommunityProfileService(db, "manager-1", {
+    description: "", instagram: "@kulup", coverUrl: "https://example.com/admin-set.jpg",
+  });
+  assert.equal(kept.coverUrl, "https://example.com/admin-set.jpg");
+  for (const input of [
+    { coverUrl: "https://example.com/other.jpg" },
+    { logoUrl: uploadedImage("other-org", "logo.jpg") },
+    { logoUrl: uploadedImage("community-org", "nested/logo.jpg") },
+    { instagram: "https://instagram.com/a/b" },
+    { instagram: "bad..name" },
+    { description: "x".repeat(2001) },
+    { description: 5 },
+  ]) {
+    await assert.rejects(updateCommunityProfileService(db, "manager-1", input), (error: { code?: string }) => error.code === "invalid-argument");
+  }
+});
+
+test("only the community's own manager may update its profile", async () => {
+  await Promise.all([
+    db.doc("users/staff-1").set({ role: "communityStaff", status: "active" }),
+    db.doc("organizations/community-org/members/staff-1").set({ userId: "staff-1", role: "staff", status: "active" }),
+  ]);
+  await assert.rejects(updateCommunityProfileService(db, "staff-1", { description: "x" }),
+    (error: { code?: string }) => error.code === "permission-denied");
+  await assert.rejects(updateCommunityProfileService(db, "manager-1", { organizationId: "other-org", description: "x" }),
+    (error: { code?: string }) => error.code === "permission-denied");
+  const organization = await db.doc("organizations/community-org").get();
+  assert.equal(organization.get("description"), undefined);
 });

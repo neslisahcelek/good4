@@ -1,6 +1,6 @@
 import { FieldPath, FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
-import { cancelEventService, saveEventService } from "./events.js";
+import { cancelEventService, isCommunityEventImageUrl, saveEventService } from "./events.js";
 import { requireActiveActor, requireNonEmptyString } from "./shared.js";
 
 export interface CommunityContextResult {
@@ -306,4 +306,68 @@ export async function getCommunityEventParticipantsService(database: Firestore, 
       checkedInByMe: checkin?.get("checkedInBy") === actorUid };
   }),
     nextCursor: registrations.size === pageSize ? registrations.docs.at(-1)!.id : null };
+}
+
+const INSTAGRAM_USERNAME = /^[a-z0-9._]{1,30}$/;
+const INSTAGRAM_LINK = /^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\//i;
+
+/** Mirrors the app's InstagramHandle: "@kulup", "kulup" or a profile link become "kulup"; "" clears it. */
+export function normalizeInstagramHandle(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string" || value.length > 200) throw new HttpsError("invalid-argument", "INSTAGRAM_INVALID");
+  let handle = value.trim();
+  if (!handle) return "";
+  if (INSTAGRAM_LINK.test(handle)) {
+    handle = handle.replace(INSTAGRAM_LINK, "").split("?")[0]!.split("#")[0]!.replace(/\/+$/, "");
+    if (handle.includes("/")) throw new HttpsError("invalid-argument", "INSTAGRAM_INVALID");
+  }
+  handle = handle.replace(/^@/, "").toLowerCase();
+  if (!INSTAGRAM_USERNAME.test(handle) || handle.startsWith(".") || handle.endsWith(".") || handle.includes("..")) {
+    throw new HttpsError("invalid-argument", "INSTAGRAM_INVALID");
+  }
+  return handle;
+}
+
+/** A profile image may stay as it is, be removed, or point at an image this community uploaded. */
+function profileImageUrl(value: unknown, current: string, organizationId: string): string {
+  if (value === undefined || value === null) return current;
+  if (typeof value !== "string" || value.length > 2048) throw new HttpsError("invalid-argument", "PROFILE_IMAGE_INVALID");
+  const url = value.trim();
+  if (!url || url === current) return url;
+  if (!isCommunityEventImageUrl(url, organizationId)) throw new HttpsError("invalid-argument", "PROFILE_IMAGE_INVALID");
+  return url;
+}
+
+/**
+ * The community's own profile: description, Instagram, logo and cover. Name, university and
+ * listing stay with Good4 admins. Only the community's manager may change it.
+ */
+export async function updateCommunityProfileService(
+  database: Firestore, actorUid: string, input: Record<string, unknown>,
+): Promise<{ organizationId: string; description: string; instagram: string; logoUrl: string; coverUrl: string }> {
+  const context = await getCommunityContextService(database, actorUid);
+  if (context.membershipRole !== "manager") throw new HttpsError("permission-denied", "COMMUNITY_MANAGER_REQUIRED");
+  if (input.organizationId !== undefined && input.organizationId !== context.organizationId) {
+    throw new HttpsError("permission-denied", "COMMUNITY_MANAGER_REQUIRED");
+  }
+  const rawDescription = input.description ?? "";
+  if (typeof rawDescription !== "string") throw new HttpsError("invalid-argument", "DESCRIPTION_INVALID");
+  const description = rawDescription.trim();
+  if (description.length > 2000) throw new HttpsError("invalid-argument", "DESCRIPTION_TOO_LONG");
+  const instagram = normalizeInstagramHandle(input.instagram);
+  const organizationRef = database.doc(`organizations/${context.organizationId}`);
+  return database.runTransaction(async (transaction) => {
+    const organization = await transaction.get(organizationRef);
+    if (!organization.exists || organization.get("type") !== "community" || organization.get("status") !== "active") {
+      throw new HttpsError("failed-precondition", "COMMUNITY_NOT_ACTIVE");
+    }
+    const logoUrl = profileImageUrl(input.logoUrl, String(organization.get("logoUrl") ?? ""), context.organizationId);
+    const coverUrl = profileImageUrl(input.coverUrl, String(organization.get("coverUrl") ?? ""), context.organizationId);
+    transaction.update(organizationRef, { description, instagram, logoUrl, coverUrl, updatedAt: FieldValue.serverTimestamp() });
+    transaction.create(database.collection("auditLogs").doc(), {
+      action: "community.profile.update", actorUid, targetType: "organization", targetId: context.organizationId,
+      metadata: { fields: ["description", "instagram", "logoUrl", "coverUrl"] }, createdAt: FieldValue.serverTimestamp(),
+    });
+    return { organizationId: context.organizationId, description, instagram, logoUrl, coverUrl };
+  });
 }

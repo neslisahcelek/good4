@@ -66,6 +66,7 @@ import {
   getCommunityPortalDashboardService,
   getCommunityEventParticipantsService,
   saveCommunityPortalEntryService,
+  updateCommunityProfileService,
 } from "./communityPortal.js";
 import {
   eventWaitlistStatusService,
@@ -472,6 +473,12 @@ export const getCommunityPortalDashboard = onCall(readOptions, async (request) =
 export const saveCommunityPortalEntry = onCall(callableOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
   return saveCommunityPortalEntryService(db, legacyTestDb, uid, request.data ?? {});
+});
+
+export const updateCommunityProfile = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "communityProfile", 10);
+  return updateCommunityProfileService(db, uid, request.data ?? {});
 });
 
 export const cancelCommunityPortalEntry = onCall(callableOptions, async (request) => {
