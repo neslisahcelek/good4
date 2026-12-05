@@ -73,7 +73,7 @@ const dateLabel = (value: string) =>
     timeStyle: "short",
   }).format(new Date(value));
 
-export function BusinessDiscountsAdmin({ uid }: { uid: string }) {
+export function BusinessDiscountsAdmin({ uid, active = true }: { uid: string; active?: boolean }) {
   const scope = useRef(createAccountRequestScope());
   const [page, setPage] = useState<Page>({
     discounts: [],
@@ -459,7 +459,7 @@ export function BusinessDiscountsAdmin({ uid }: { uid: string }) {
           </Button>
         )}
       </section>
-      {ending && (
+      {active && ending && (
         <ConfirmationDialog
           title="İndirimi yayından kaldır"
           description={`${ending.title} artık kullanılamayacak.`}

@@ -92,7 +92,7 @@ function errorText(error: unknown): string {
   return /[a-zçğıöşü]/.test(message) ? message : `İşlem tamamlanamadı (${message || "bilinmeyen hata"}).`;
 }
 
-function ListingCard({ listing, children }: { listing: MarketListing; children?: ReactNode }) {
+function ListingCard({ listing, active, children }: { listing: MarketListing; active: boolean; children?: ReactNode }) {
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
   return (
     <div className="coupon-review-main">
@@ -109,7 +109,7 @@ function ListingCard({ listing, children }: { listing: MarketListing; children?:
           </button>
         ))}
       </div>
-      {photoIndex !== null && (
+      {active && photoIndex !== null && (
         <ListingPhotoViewer photos={listing.photos} title={listing.title} initialIndex={photoIndex} onClose={() => setPhotoIndex(null)} />
       )}
       <div className="coupon-review-title">
@@ -131,7 +131,7 @@ function ListingCard({ listing, children }: { listing: MarketListing; children?:
 }
 
 /** Kampüs Dolabı moderation: approve or reject new listings, handle reports, see blocked attempts. */
-export function CampusClosetAdmin({ onPendingCountChange }: { onPendingCountChange?: (count: number) => void }) {
+export function CampusClosetAdmin({ active = true, onPendingCountChange }: { active?: boolean; onPendingCountChange?: (count: number) => void }) {
   const [queue, setQueue] = useState<ModerationQueue | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -207,7 +207,7 @@ export function CampusClosetAdmin({ onPendingCountChange }: { onPendingCountChan
               const key = `listing:${listing.id}`;
               return (
                 <article className="admin-card coupon-review-card" key={listing.id}>
-                  <ListingCard listing={listing}>
+                  <ListingCard listing={listing} active={active}>
                     {rejecting === listing.id && (
                       <div className="market-reject-box">
                         <div className="coupon-tags">
@@ -275,7 +275,7 @@ export function CampusClosetAdmin({ onPendingCountChange }: { onPendingCountChan
                       {report.createdAt && <span>{formatDate(report.createdAt)}</span>}
                     </div>
                     {report.note && <p className="coupon-description">“{report.note}”</p>}
-                    {report.listing && <ListingCard listing={report.listing} />}
+                    {report.listing && <ListingCard listing={report.listing} active={active} />}
                     {report.targetType === "conversation" && !conversation && (
                       <button className="quiet-button" disabled={busy === `conversation:${report.id}`} onClick={() => void showConversation(report.id)}>
                         Konuşmayı göster

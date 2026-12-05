@@ -78,6 +78,57 @@ test("admin dashboard returns pending coupons, businesses and audit rows", async
   assert.deepEqual(dashboard.feedback, []);
 });
 
+test("the initial dashboard does not contact the legacy database", async () => {
+  await seedAdmin();
+  const unavailableLegacy = new Proxy(legacyTestDb, {
+    get() { throw new Error("The initial dashboard must not access legacy data"); },
+  });
+  const dashboard = await getAdminDashboardService(db, unavailableLegacy, "admin-1", { includeLegacy: false });
+  assert.deepEqual(dashboard.pendingCoupons, []);
+  assert.deepEqual(dashboard.legacyBusinesses, []);
+  assert.equal(dashboard.homeBanners.length, 4);
+});
+
+test("a legacy-only refresh skips core queries and keeps linked business information", async () => {
+  await seedAdmin();
+  await db.doc("organizations/v2-business").set({
+    name: "Demo", type: "business", status: "active", legacyTestBusinessId: "legacy-business",
+  });
+  await legacyTestDb.doc("businesses/legacy-business").set({ name: "Eski Demo" });
+  const restrictedCore = new Proxy(db, {
+    get(target, property) {
+      if (property === "collection") return (path: string) => {
+        assert.equal(path, "organizations", `Unexpected core collection read: ${path}`);
+        return target.collection(path);
+      };
+      if (property === "doc") return (path: string) => {
+        assert.ok(!path.startsWith("app_config/"), `Unexpected config read: ${path}`);
+        return target.doc(path);
+      };
+      if (property === "getAll") return () => { assert.fail("Unexpected banner read"); };
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const dashboard = await getAdminDashboardService(restrictedCore, legacyTestDb, "admin-1", {
+    includeLegacy: true, legacyOnly: true,
+  });
+  assert.equal(dashboard.legacyBusinesses[0]?.linked, true);
+  assert.deepEqual(dashboard.audits, []);
+  assert.deepEqual(dashboard.feedback, []);
+  assert.deepEqual(dashboard.calendarEvents, []);
+  assert.deepEqual(dashboard.pendingCommunityCoupons, []);
+  assert.equal(dashboard.diningMenu, null);
+});
+
+test("legacy-only reads still require an active Good4 admin", async () => {
+  await db.doc("users/student-1").set({ role: "student", status: "active" });
+  await assert.rejects(
+    () => getAdminDashboardService(db, legacyTestDb, "student-1", { includeLegacy: true, legacyOnly: true }),
+    (error: unknown) => error instanceof Error && error.message === "ROLE_NOT_ALLOWED",
+  );
+});
+
 test("admin approves a pending coupon and audit is written", async () => {
   await seedAdmin();
   await legacyTestDb.doc("communities/community-1/entries/coupon-1").set({

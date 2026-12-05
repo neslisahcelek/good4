@@ -1,8 +1,7 @@
-import { BusinessDiscountsAdmin } from "./components/BusinessDiscountsAdmin";
 import { CommunityQuizAdmin } from "./components/CommunityQuizAdmin";
 import { QuizPresenterView } from "./components/QuizPresenterView";
 import { normalizeCouponCode as normalizeCode, couponCodeRoute, formatCommunityCouponDate } from "./communityCouponCode";
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createAccountRequestScope } from "./accountRequestScope";
 import {
   GoogleAuthProvider,
@@ -17,10 +16,7 @@ import { httpsCallable } from "firebase/functions";
 import { IllustratedEmpty } from "./components/PanelBlocks";
 import { BusinessApplicationForm, BusinessPendingPanel, type BusinessApplicationView } from "./components/BusinessOnboarding";
 import { AdminHome } from "./components/AdminHome";
-import { NotificationAdmin } from "./NotificationAdmin";
 import { auth, functions, getFirestoreDb } from "./firebase";
-import { CampusClosetAdmin } from "./components/CampusClosetAdmin";
-import { SocialActivitiesAdmin } from "./components/SocialActivitiesAdmin";
 import { CampusEventsAdmin } from "./components/CampusEventsAdmin";
 import { socialText } from "./socialStrings";
 import { EVENT_CATEGORIES } from "../../functions/src/eventCategories";
@@ -40,6 +36,11 @@ import {
   type GateParticipant,
 } from "./components/CommunityEvents";
 import { useCommunityTeam, useEventGate } from "./components/useEventGate";
+
+const BusinessDiscountsAdmin = lazy(() => import("./components/BusinessDiscountsAdmin").then((module) => ({ default: module.BusinessDiscountsAdmin })));
+const NotificationAdmin = lazy(() => import("./NotificationAdmin").then((module) => ({ default: module.NotificationAdmin })));
+const CampusClosetAdmin = lazy(() => import("./components/CampusClosetAdmin").then((module) => ({ default: module.CampusClosetAdmin })));
+const SocialActivitiesAdmin = lazy(() => import("./components/SocialActivitiesAdmin").then((module) => ({ default: module.SocialActivitiesAdmin })));
 
 const eventCategoryLabel = (id?: string) => EVENT_CATEGORIES.find((category) => category.id === id)?.label ?? "Kategori belirtilmemiş";
 import {
@@ -2213,8 +2214,22 @@ function formatAdminDate(value: string | null): string {
   }).format(date);
 }
 
+function PanelLoading() {
+  return <section className="admin-card admin-loading" role="status"><span className="spinner spinner--green" /><p>Bilgiler yükleniyor…</p></section>;
+}
+
 function AdminPanel({ user, context }: { user: User; context: Extract<PortalContext, { portalRole: "admin" }> }) {
   const [tab, setTab] = useState<AdminTab>("home");
+  const [visitedSections, setVisitedSections] = useState(() => new Set<AdminTab>(["home"]));
+  function navigate(section: AdminTab) {
+    setVisitedSections((current) => current.has(section) ? current : new Set([...current, section]));
+    setTab(section);
+  }
+  const [legacyLoading, setLegacyLoading] = useState(false);
+  const legacyLoaded = useRef(false);
+  const legacyGeneration = useRef(0);
+  const legacyRequest = useRef<Promise<void> | null>(null);
+  const [paging, setPaging] = useState(false);
   const [marketPendingCount, setMarketPendingCount] = useState(0);
   const [socialPendingCount, setSocialPendingCount] = useState(0);
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -2285,12 +2300,12 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
   const [savingCalendar, setSavingCalendar] = useState(false);
 
   async function loadAdminPage(kind: string, cursor: string) {
-    if (loading) return;
+    if (loading || paging) return;
     const generation = adminGeneration.current;
     const isCurrent = () => adminGeneration.current === generation;
-    setLoading(true);
+    setPaging(true);
     try {
-      const response = await getAdminDashboard({ [`${kind}Cursor`]: cursor, includeLegacy: kind.startsWith("legacy") });
+      const response = await getAdminDashboard({ [`${kind}Cursor`]: cursor, includeLegacy: kind.startsWith("legacy"), legacyOnly: kind.startsWith("legacy") });
       if (!isCurrent()) return;
       setData((current) => !current ? response.data : { ...current,
         nextCursors: { ...current.nextCursors, [kind]: response.data.nextCursors[kind] },
@@ -2301,45 +2316,88 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
         ...(kind === "communityCoupons" ? { pendingCommunityCoupons: [...new Map([...current.pendingCommunityCoupons, ...response.data.pendingCommunityCoupons].map((coupon) => [coupon.id, coupon])).values()] } : {}),
       });
     } catch (requestError) { if (isCurrent()) setError(functionErrorMessage(requestError)); }
-    finally { if (isCurrent()) setLoading(false); }
+    finally { if (isCurrent()) setPaging(false); }
   }
-  const adminRequest = useRef<{ key: boolean; promise: Promise<void> } | null>(null);
-  async function refresh(showLoader = true, clearExistingError = true): Promise<void> {
-    const key = tab === "coupons" || tab === "businesses";
-    if (showLoader && adminRequest.current?.key === key) return adminRequest.current.promise;
-    const generation = ++adminGeneration.current;
-    setApplicationsLoading(false);
-    const promise = refreshDashboard(showLoader, clearExistingError, key, generation).finally(() => { if (adminRequest.current?.promise === promise) adminRequest.current = null; });
-    adminRequest.current = { key, promise };
+
+  async function loadLegacy(force = false): Promise<void> {
+    if (!force && legacyRequest.current) return legacyRequest.current;
+    if (!force && legacyLoaded.current) return;
+    const generation = ++legacyGeneration.current;
+    const isCurrent = () => legacyGeneration.current === generation;
+    setLegacyLoading(true);
+    const promise = (async () => {
+      try {
+        const response = await getAdminDashboard({ includeLegacy: true, legacyOnly: true });
+        if (!isCurrent()) return;
+        // A slower legacy response must never replace newer V2 data or form edits.
+        setData((current) => current ? { ...current,
+          legacyBusinesses: response.data.legacyBusinesses,
+          pendingCoupons: response.data.pendingCoupons,
+          nextCursors: { ...current.nextCursors,
+            legacyBusinesses: response.data.nextCursors.legacyBusinesses,
+            legacyCommunities: response.data.nextCursors.legacyCommunities,
+          },
+        } : current);
+        legacyLoaded.current = true;
+      } catch (requestError) {
+        if (isCurrent()) setError(functionErrorMessage(requestError));
+      } finally {
+        if (isCurrent()) setLegacyLoading(false);
+      }
+    })().finally(() => { if (legacyRequest.current === promise) legacyRequest.current = null; });
+    legacyRequest.current = promise;
     return promise;
   }
-  async function refreshDashboard(showLoader: boolean, clearExistingError: boolean, includeLegacy: boolean, generation: number) {
+
+  const adminRequest = useRef<Promise<void> | null>(null);
+  async function refresh(showLoader = true, clearExistingError = true): Promise<void> {
+    if (showLoader && adminRequest.current) return adminRequest.current;
+    const generation = ++adminGeneration.current;
+    setApplicationsLoading(false);
+    setPaging(false);
+    const promise = refreshDashboard(showLoader, clearExistingError, generation)
+      .finally(() => { if (adminRequest.current === promise) adminRequest.current = null; });
+    adminRequest.current = promise;
+    return promise;
+  }
+  async function refreshDashboard(showLoader: boolean, clearExistingError: boolean, generation: number) {
     const isCurrent = () => adminGeneration.current === generation;
-    if (showLoader) setLoading(true);
-    else setLoading(false);
+    if (showLoader && !data) setLoading(true);
     if (clearExistingError) setError("");
+    // Independent callables start together; applications must not hold the page
+    // spinner open after the dashboard has arrived. The first load fetches both lists;
+    // a later refresh (after an action) reloads only the list the open tab shows.
+    const applications = !data
+      ? Promise.all([loadCommunityApplications(false), loadBusinessApplications(false)])
+      : tab === "communities"
+        ? loadCommunityApplications(false)
+        : tab === "businesses"
+          ? loadBusinessApplications(false)
+          : Promise.resolve();
     try {
-      const response = await getAdminDashboard({ includeLegacy });
+      const response = await getAdminDashboard({ includeLegacy: false });
       if (!isCurrent()) return;
-      setData(response.data);
+      setData((current) => ({ ...response.data,
+        legacyBusinesses: current?.legacyBusinesses ?? [],
+        pendingCoupons: current?.pendingCoupons ?? [],
+        nextCursors: { ...response.data.nextCursors,
+          legacyBusinesses: current?.nextCursors.legacyBusinesses ?? null,
+          legacyCommunities: current?.nextCursors.legacyCommunities ?? null,
+        },
+      }));
       setMemberOrganizationId((current) => current || response.data.businesses[0]?.id || "");
       setCommunityOrganizationId((current) => current || response.data.communities[0]?.id || "");
       setMenuWeekStart(response.data.diningMenu?.weekStart ?? "");
       setMenuWeekEnd(response.data.diningMenu?.weekEnd ?? "");
       setMenuDays(diningDaysForForm(response.data.diningMenu));
       fillBannerForm(bannerForSlot(response.data, bannerSlot));
-      if (!data) {
-        await Promise.all([loadCommunityApplications(false), loadBusinessApplications(false)]);
-      } else if (tab === "communities") {
-        await loadCommunityApplications(false);
-      } else if (tab === "businesses") {
-        await loadBusinessApplications(false);
-      }
+      if (legacyLoaded.current || tab === "coupons" || tab === "businesses") void loadLegacy(true);
     } catch (requestError) {
       if (isCurrent()) setError(functionErrorMessage(requestError));
     } finally {
-      if (showLoader && isCurrent()) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
+    await applications;
   }
 
   async function loadCommunityApplications(clearExistingError = true, cursor?: string) {
@@ -2435,8 +2493,25 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
     }
   }
 
-  useEffect(() => { void refresh(); }, [tab === "coupons" || tab === "businesses"]);
-  useEffect(() => () => { adminGeneration.current++; adminRequest.current = null; }, []);
+  useEffect(() => {
+    void refresh();
+    return () => {
+      adminGeneration.current++;
+      legacyGeneration.current++;
+      adminRequest.current = null;
+      legacyRequest.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (data && (tab === "coupons" || tab === "businesses")) void loadLegacy();
+  }, [tab, Boolean(data)]);
+  // Opening an applications tab shows fresh requests without reloading the whole dashboard.
+  // Runs on tab changes only: on mount `data` is still empty and the first load fetches both lists.
+  useEffect(() => {
+    if (!data) return;
+    if (tab === "communities") void loadCommunityApplications(false);
+    else if (tab === "businesses") void loadBusinessApplications(false);
+  }, [tab]);
   useEffect(() => {
     if (tab !== "suspended") return;
     setCampaignBusinessId((current) => current || data?.businesses[0]?.id || "");
@@ -2923,7 +2998,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
         social: socialPendingCount,
       }}
       socialLabel={socialText("title")}
-      onNavigate={setTab}
+      onNavigate={navigate}
       onLogout={() => void signOut(auth)}
     >
       <div className="admin-content">
@@ -2934,7 +3009,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
         {error && <div className="inline-message inline-message--error admin-message" role="alert">{error}</div>}
         {notice && <div className="inline-message inline-message--success admin-message" role="status">{notice}</div>}
 
-        {loading && <section className="admin-card admin-loading"><span className="spinner spinner--green" /><p>Bilgiler yükleniyor…</p></section>}
+        {loading && !["discounts", "market", "social"].includes(tab) && <section className="admin-card admin-loading"><span className="spinner spinner--green" /><p>Bilgiler yükleniyor…</p></section>}
 
         {!loading && data && tab === "home" && (
           <AdminHome
@@ -2946,12 +3021,17 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
               businessApplications: businessApplications.length,
             }}
             totals={{ businesses: data.businesses.length, communities: data.communities.length }}
-            onNavigate={setTab}
+            onNavigate={navigate}
           />
         )}
-        {!loading && data && tab === "notifications" && <NotificationAdmin key={user.uid} uid={user.uid} communities={data.communities} />}
+        {data && visitedSections.has("notifications") && <div hidden={tab !== "notifications"}>
+          <Suspense fallback={<PanelLoading />}><NotificationAdmin key={user.uid} uid={user.uid} communities={data.communities} /></Suspense>
+        </div>}
 
-        {tab === "discounts" && <BusinessDiscountsAdmin key={user.uid} uid={user.uid} />}
+        {visitedSections.has("discounts") && <div hidden={tab !== "discounts"}>
+          <Suspense fallback={<PanelLoading />}><BusinessDiscountsAdmin key={user.uid} uid={user.uid} active={tab === "discounts"} /></Suspense>
+        </div>}
+        {legacyLoading && (tab === "coupons" || tab === "businesses") && <PanelLoading />}
 
         {!loading && data && tab === "coupons" && (
           <section className="admin-section" aria-labelledby="pending-coupons-title">
@@ -3547,8 +3627,12 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
           </section>
         )}
 
-        {!loading && data && tab === "market" && <CampusClosetAdmin onPendingCountChange={setMarketPendingCount} />}
-        {!loading && data && tab === "social" && <SocialActivitiesAdmin onPendingCountChange={setSocialPendingCount} />}
+        {visitedSections.has("market") && <div hidden={tab !== "market"}>
+          <Suspense fallback={<PanelLoading />}><CampusClosetAdmin active={tab === "market"} onPendingCountChange={setMarketPendingCount} /></Suspense>
+        </div>}
+        {visitedSections.has("social") && <div hidden={tab !== "social"}>
+          <Suspense fallback={<PanelLoading />}><SocialActivitiesAdmin onPendingCountChange={setSocialPendingCount} /></Suspense>
+        </div>}
         {!loading && data && tab === "events" && <CampusEventsAdmin />}
 
         {!loading && data && tab === "audit" && (
@@ -3577,7 +3661,7 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
             {Object.entries(data.nextCursors ?? {})
               .filter(([kind, cursor]) => cursor && (LOAD_MORE_TABS[kind] ?? []).includes(tab))
               .map(([kind, cursor]) => (
-                <button type="button" className="quiet-button" key={kind} disabled={loading} onClick={() => void loadAdminPage(kind, cursor!)}>
+                <button type="button" className="quiet-button" key={kind} disabled={loading || paging || legacyLoading} onClick={() => void loadAdminPage(kind, cursor!)}>
                   {LOAD_MORE_LABELS[kind] ?? "Daha fazla kayıt"}
                 </button>
               ))}
@@ -3694,7 +3778,7 @@ export default function App({ portal = "staff" }: { portal?: PortalEntrance }) {
   }
 
   if (context.portalRole === "admin") {
-    return <AdminPanel user={user} context={context} />;
+    return <AdminPanel key={user.uid} user={user} context={context} />;
   }
 
   if (context.portalRole === "community") {

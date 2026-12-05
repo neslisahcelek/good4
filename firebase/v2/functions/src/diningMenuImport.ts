@@ -172,14 +172,17 @@ export async function importSksDiningMenuService(
     const page = await deps.fetchText(SKS_MENU_PAGE_URL);
     const imageUrl = MENU_IMAGE_PATTERN.exec(page)?.[1];
     if (!imageUrl) throw new Error("MENU_IMAGE_NOT_FOUND");
-    attemptedImageUrl = imageUrl;
     if (status.get("lastFailedImageUrl") === imageUrl && status.get("lastFailedDate") === now.toISOString().slice(0, 10)) return "unchanged";
     if (status.get("lastImportedImageUrl") === imageUrl) {
       await statusRef.set({ lastCheckedAt: FieldValue.serverTimestamp(), lastResult: "unchanged" }, { merge: true });
       return "unchanged";
     }
 
-    const menu = parseSksMenu(await deps.recognize(await deps.fetchImage(imageUrl)));
+    const ocr = await deps.recognize(await deps.fetchImage(imageUrl));
+    // Only an image that was actually read is skipped for the rest of the day; a fetch or OCR
+    // error is temporary and the morning retries should try the same image again.
+    attemptedImageUrl = imageUrl;
+    const menu = parseSksMenu(ocr);
     const current = await database.doc("app_config/akdeniz_dining_menu").get();
     const currentWeekStart = String(current.get("weekStart") ?? "");
     const today = now.toISOString().slice(0, 10);
@@ -208,4 +211,17 @@ export async function importSksDiningMenuService(
     await statusRef.set({ lastCheckedAt: FieldValue.serverTimestamp(), lastResult: "failed", lastError: message, lastFailedImageUrl: attemptedImageUrl, lastFailedDate: now.toISOString().slice(0, 10) }, { merge: true });
     throw error;
   }
+}
+
+/**
+ * The morning retries run only when the 07:30 check left the app without this week's menu
+ * (SKS posted late, or the check failed), so a normal week costs a single Firestore read.
+ */
+export async function diningMenuRetryNeeded(database: Firestore, now = new Date()): Promise<boolean> {
+  const [status, current] = await Promise.all([
+    database.doc(DINING_MENU_IMPORT_DOC).get(),
+    database.doc("app_config/akdeniz_dining_menu").get(),
+  ]);
+  if (status.get("lastResult") === "failed") return true;
+  return String(current.get("weekStart") ?? "") !== mondayOf(now.toISOString().slice(0, 10));
 }

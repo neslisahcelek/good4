@@ -3,6 +3,7 @@ import { after, beforeEach, test } from "node:test";
 import { db, legacyTestDb } from "./firebase.js";
 import {
   DINING_MENU_IMPORT_DOC,
+  diningMenuRetryNeeded,
   importSksDiningMenuService,
   parseSksMenu,
   turkishTitleCase,
@@ -108,13 +109,36 @@ test("does not replace a newer menu with an older week's image", async () => {
   assert.equal(menu.get("weekStart"), "2026-10-05");
 });
 
-test("a failing image is OCRed once per day and a changed image can be retried immediately", async () => {
-  const fake = deps();
-  fake.recognize = async () => { fake.recognized++; throw new Error("OCR_UNAVAILABLE"); };
+test("an unreadable image is OCRed once per day and a changed image can be retried immediately", async () => {
+  const fake = deps({ width: 2933, lines: [{ text: "ÖĞLE MENÜSÜ", x0: 0, y0: 0, x1: 10, y1: 10 }] });
   const now = new Date("2026-10-02T12:00:00Z");
-  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, now), /OCR_UNAVAILABLE/);
+  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, now), /MENU_NO_DAYS/);
   assert.equal(await importSksDiningMenuService(db, legacyTestDb, fake, now), "unchanged");
   assert.equal(fake.recognized, 1);
-  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, new Date("2026-10-03T12:00:00Z")), /OCR_UNAVAILABLE/);
+  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, new Date("2026-10-03T12:00:00Z")), /MENU_NO_DAYS/);
   assert.equal(fake.recognized, 2);
+});
+
+test("a temporary OCR error is tried again on the next check the same day", async () => {
+  const fake = deps();
+  fake.recognize = async () => { fake.recognized++; throw new Error("OCR_UNAVAILABLE"); };
+  const now = new Date("2026-10-02T05:30:00Z");
+  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, now), /OCR_UNAVAILABLE/);
+  await assert.rejects(importSksDiningMenuService(db, legacyTestDb, fake, now), /OCR_UNAVAILABLE/);
+  assert.equal(fake.recognized, 2);
+});
+
+test("morning retries run only while this week's menu is missing or the last check failed", async () => {
+  const monday = new Date("2026-10-12T05:30:00Z");
+  const wednesday = new Date("2026-10-14T05:30:00Z");
+  await db.doc("app_config/akdeniz_dining_menu").set({ weekStart: "2026-10-05", weekEnd: "2026-10-09", days: [] });
+  assert.equal(await diningMenuRetryNeeded(db, monday), true);
+
+  await db.doc("app_config/akdeniz_dining_menu").set({ weekStart: "2026-10-12", weekEnd: "2026-10-16", days: [] });
+  await db.doc(DINING_MENU_IMPORT_DOC).set({ lastResult: "unchanged" });
+  assert.equal(await diningMenuRetryNeeded(db, monday), false);
+  assert.equal(await diningMenuRetryNeeded(db, wednesday), false);
+
+  await db.doc(DINING_MENU_IMPORT_DOC).set({ lastResult: "failed" });
+  assert.equal(await diningMenuRetryNeeded(db, wednesday), true);
 });

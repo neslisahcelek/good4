@@ -401,33 +401,27 @@ export async function getAdminDashboardService(
     }
     return query;
   }
+  // Legacy data is loaded separately by the panel. A legacy-only refresh must
+  // not reread menus, banners, feedback and audit logs on every tab change.
+  const includeCore = input.legacyOnly !== true;
   const [
     organizations,
     auditsSnapshot,
     v2FeedbackSnapshot,
     diningMenuDocument,
-    homeBannerDocument,
+    bannerDocuments,
     calendarEventsSnapshot,
     pendingCommunityCouponsSnapshot,
+    legacyBusinessDocuments,
+    legacyCommunityDocuments,
   ] = await Promise.all([
     pageQuery(database, "organizations", input.organizationsCursor).get(),
-    database.collection("auditLogs").orderBy("createdAt", "desc").limit(50).get(),
-    database.collection("feedbackSubmissions").orderBy("createdAt", "desc").limit(100).get(),
-    database.doc("app_config/akdeniz_dining_menu").get(),
-    database.doc("app_config/home_banner").get(),
-    pageQuery(database, "academic_calendar_events", input.calendarCursor).get(),
-    pageQuery(database, "communityCoupons", input.communityCouponsCursor, 100, "pending").get(),
-  ]);
-  const diningMenu = diningMenuFromDocument(diningMenuDocument);
-  const homeBanner = homeBannerFromDocument(homeBannerDocument);
-  const extraBannerDocuments = await Promise.all(
-    [2, 3, 4].map((slot) => database.doc(`app_config/${homeBannerDocumentId(slot)}`).get()),
-  );
-  const homeBanners = [homeBanner, ...extraBannerDocuments.map(homeBannerFromDocument)];
-  const calendarEvents = calendarEventsSnapshot.docs
-    .map(calendarEventFromDocument)
-    .sort((left, right) => left.startDate.localeCompare(right.startDate) || left.title.localeCompare(right.title, "tr"));
-  const [legacyBusinessDocuments, legacyCommunityDocuments] = await Promise.all([
+    includeCore ? database.collection("auditLogs").orderBy("createdAt", "desc").limit(50).get() : null,
+    includeCore ? database.collection("feedbackSubmissions").orderBy("createdAt", "desc").limit(100).get() : null,
+    includeCore ? database.doc("app_config/akdeniz_dining_menu").get() : null,
+    includeCore ? database.getAll(...[1, 2, 3, 4].map((slot) => database.doc(`app_config/${homeBannerDocumentId(slot)}`))) : [],
+    includeCore ? pageQuery(database, "academic_calendar_events", input.calendarCursor).get() : null,
+    includeCore ? pageQuery(database, "communityCoupons", input.communityCouponsCursor, 100, "pending").get() : null,
     safeLegacyDocuments(
       input.includeLegacy === true ? pageQuery(legacyTestDatabase, "businesses", input.legacyBusinessesCursor).get().then((snapshot) => snapshot.docs) : Promise.resolve([]),
       "LEGACY_BUSINESSES",
@@ -436,9 +430,13 @@ export async function getAdminDashboardService(
       input.includeLegacy === true ? pageQuery(legacyTestDatabase, "communities", input.legacyCommunitiesCursor).get().then((snapshot) => snapshot.docs) : Promise.resolve([]),
       "LEGACY_COMMUNITIES",
     ),
-
-
   ]);
+  const diningMenu = diningMenuDocument ? diningMenuFromDocument(diningMenuDocument) : null;
+  const homeBanners = bannerDocuments.map(homeBannerFromDocument);
+  const homeBanner = homeBanners[0] ?? null;
+  const calendarEvents = (calendarEventsSnapshot?.docs ?? [])
+    .map(calendarEventFromDocument)
+    .sort((left, right) => left.startDate.localeCompare(right.startDate) || left.title.localeCompare(right.title, "tr"));
 
   const businesses = organizations.docs
     .filter((document) => document.get("type") === "business" && document.get("status") === "active")
@@ -493,7 +491,7 @@ export async function getAdminDashboardService(
       });
   }));
 
-  const audits = auditsSnapshot.docs.map((document) => {
+  const audits = (auditsSnapshot?.docs ?? []).map((document) => {
     const timestamp = document.get("createdAt");
     return {
       id: document.id,
@@ -507,7 +505,7 @@ export async function getAdminDashboardService(
   });
 
   const feedback = [
-    ...v2FeedbackSnapshot.docs.map((document) => ({ document, environment: "v2" as const })),
+    ...(v2FeedbackSnapshot?.docs ?? []).map((document) => ({ document, environment: "v2" as const })),
 
   ].map(({ document, environment }) => ({
     id: `${environment}:${document.id}`,
@@ -531,14 +529,14 @@ export async function getAdminDashboardService(
 
   const result = {
     nextCursors: { organizations: organizations.size === 100 ? organizations.docs.at(-1)!.id : null,
-      calendar: calendarEventsSnapshot.size === 100 ? calendarEventsSnapshot.docs.at(-1)!.id : null,
+      calendar: calendarEventsSnapshot?.size === 100 ? calendarEventsSnapshot.docs.at(-1)!.id : null,
       legacyBusinesses: legacyBusinessDocuments.length === 100 ? legacyBusinessDocuments.at(-1)!.id : null,
       legacyCommunities: legacyCommunityDocuments.length === 100 ? legacyCommunityDocuments.at(-1)!.id : null,
-      communityCoupons: pendingCommunityCouponsSnapshot.size === 100 ? pendingCommunityCouponsSnapshot.docs.at(-1)!.id : null },
+      communityCoupons: pendingCommunityCouponsSnapshot?.size === 100 ? pendingCommunityCouponsSnapshot.docs.at(-1)!.id : null },
     businesses,
     communities: v2Communities,
     legacyBusinesses,
-    pendingCommunityCoupons: pendingCommunityCouponsSnapshot.docs.map(communityCouponSummary),
+    pendingCommunityCoupons: (pendingCommunityCouponsSnapshot?.docs ?? []).map(communityCouponSummary),
     pendingCoupons: pendingCouponsNested.flat().sort((a, b) => a.expiresOn.localeCompare(b.expiresOn)),
     feedback,
     audits,

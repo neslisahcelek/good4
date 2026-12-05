@@ -6,6 +6,25 @@ expected_firebase='good4tr-v2'
 device_id="${1:?Kullanım: tools/install-v2-iphone.sh <iPhone UDID>}"
 source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
+# An explicitly selected, registered checkout inside this current source tree
+# can carry an unmerged feature preview. Keep its own bundle/Firebase checks.
+if [[ -n "${GOOD4_IPHONE_SOURCE_DIR:-}" ]]; then
+    selected_source="$(cd "$GOOD4_IPHONE_SOURCE_DIR" && pwd -P)"
+    case "$selected_source" in
+        "$source_dir"/.claude/worktrees/*) ;;
+        *) echo 'Kurulum durduruldu: çalışma kopyası güncel Good4 kaynak ağacının içinde olmalı.' >&2; exit 1 ;;
+    esac
+    source_git="$(git -C "$source_dir" rev-parse --path-format=absolute --git-common-dir)"
+    selected_git="$(git -C "$selected_source" rev-parse --path-format=absolute --git-common-dir)"
+    if [[ "$source_git" != "$selected_git" || ! -f "$selected_source/tools/install-v2-iphone.sh" ]]; then
+        echo 'Kurulum durduruldu: çalışma kopyası bu Good4 deposuna ait değil veya kurulum betiği eksik.' >&2
+        exit 1
+    fi
+    unset GOOD4_IPHONE_SOURCE_DIR
+    echo "Güncel Good4 çalışma kopyasından kurulum: $selected_source"
+    exec bash "$selected_source/tools/install-v2-iphone.sh" "$device_id"
+fi
+
 if [[ ! -f "$source_dir/iosApp/iosApp.xcodeproj/project.pbxproj" || ! -f "$source_dir/gradlew" ]]; then
     echo 'Kurulum durduruldu: betik Good4 kaynak ağacından çalıştırılmalı.' >&2
     exit 1

@@ -102,7 +102,7 @@ import { rateMealService } from "./mealRatings.js";
 import { ensureStudentProfileService } from "./studentAuth.js";
 import { eraseAccountData } from "./accountDeletion.js";
 import { refreshCampusWeatherService } from "./weather.js";
-import { importSksDiningMenuService } from "./diningMenuImport.js";
+import { diningMenuRetryNeeded, importSksDiningMenuService } from "./diningMenuImport.js";
 import { confirmCampusEmailCodeService, requestCampusEmailCodeService, confirmEduVerificationService, requestEduVerificationService } from "./eduVerification.js";
 import { beginCampusEmailVerificationService, completeCampusEmailVerificationService,
   completeCampusEmailVerificationFromBrowserService, getCampusEmailVerificationStatusService } from "./campusEmailVerification.js";
@@ -991,17 +991,29 @@ export const refreshCampusWeather = onSchedule({
 
 // SKS posts next week's lunch menu as an image on Friday afternoons and sometimes corrects it later,
 // so the page is checked twice each weekday; an unchanged image is skipped before any OCR runs.
-export const importSksDiningMenu = onSchedule({
-  schedule: "30 7,19 * * 1-5",
+const diningMenuScheduleOptions = {
   maxInstances: 1,
   timeZone: "Europe/Istanbul",
   region: "europe-west1",
-  memory: "1GiB",
+  memory: "1GiB" as const,
   timeoutSeconds: 120,
   retryCount: 1,
-}, async () => {
+};
+export const importSksDiningMenu = onSchedule({ ...diningMenuScheduleOptions, schedule: "30 7,19 * * 1-5" }, async () => {
   if (!productionJobsEnabled()) return;
   if (!(await optionalJobsAllowed(db))) return;
+  await runSksDiningMenuImport();
+});
+// When the 07:30 check fails or SKS has not posted this week's menu yet, look again at 08:30 and 09:00.
+const retrySksDiningMenuImport = async () => {
+  if (!productionJobsEnabled()) return;
+  if (!(await optionalJobsAllowed(db))) return;
+  if (!(await diningMenuRetryNeeded(db))) return;
+  await runSksDiningMenuImport();
+};
+export const retrySksDiningMenuImport0830 = onSchedule({ ...diningMenuScheduleOptions, schedule: "30 8 * * 1-5" }, retrySksDiningMenuImport);
+export const retrySksDiningMenuImport0900 = onSchedule({ ...diningMenuScheduleOptions, schedule: "0 9 * * 1-5" }, retrySksDiningMenuImport);
+async function runSksDiningMenuImport() {
   const { recognizeMenuImage } = await import("./diningMenuOcr.js");
   await importSksDiningMenuService(db, legacyTestDb, {
     fetchText: async (url) => {
@@ -1021,7 +1033,7 @@ export const importSksDiningMenu = onSchedule({
     },
     recognize: recognizeMenuImage,
   });
-});
+}
 
 /** Shrinks any poster to a phone-sized WebP so lists stay fast; the source can be several megabytes. */
 async function normalizePoster(bytes: Buffer, maxSide: number): Promise<Buffer> {
