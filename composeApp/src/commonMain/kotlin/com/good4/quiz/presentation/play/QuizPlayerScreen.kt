@@ -669,7 +669,7 @@ private fun QuestionActiveContent(
                                 .weight(1f)
                                 .fillMaxSize(),
                             isSelected = state.selectedOption == index,
-                            enabled = state.selectedOption == null,
+                            enabled = state.selectedOption == null && state.answerWindowOpen,
                             dimmed = state.selectedOption != null && state.selectedOption != index
                         )
                     }

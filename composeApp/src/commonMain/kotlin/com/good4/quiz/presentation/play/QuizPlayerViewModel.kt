@@ -51,6 +51,8 @@ data class QuizPlayerUiState(
     val remainingSeconds: Int = 0,
     val totalSeconds: Int = 0,
     val canBackupReveal: Boolean = false,
+    /** True only while the current question accepts answers (started and not past its deadline). */
+    val answerWindowOpen: Boolean = false,
     val uiMessage: UiText? = null
 )
 
@@ -67,6 +69,9 @@ class QuizPlayerViewModel(
     val uiState: StateFlow<QuizPlayerUiState> = _uiState.asStateFlow()
 
     private var clockOffsetMs: Long = 0L
+    /** Set once the offset came from the server; a resumed player never calls [joinSession]. */
+    private var clockSynced = false
+    private var clockSyncJob: Job? = null
     private var countdownJob: Job? = null
     private var playerJob: Job? = null
     private var sessionJob: Job? = null
@@ -102,6 +107,7 @@ class QuizPlayerViewModel(
                     _uiState.update { it.copy(uiMessage = mapQuizErrorToUiText(e.message)) }
                 }
                 .collect { player ->
+                    if (player != null && player.status != "kicked") syncClockForResumedPlayer(player.nickname)
                     _uiState.update { current ->
                         if (player?.status == "kicked") {
                             activeQuizStore?.clearActiveSession()
@@ -115,6 +121,28 @@ class QuizPlayerViewModel(
                     }
                 }
         }
+    }
+
+    /**
+     * The answer window is judged on server time. A player who reopens an active session skips
+     * [joinSession], so fetch the server clock once through the side-effect-free reconnect path.
+     */
+    private fun syncClockForResumedPlayer(nickname: String) {
+        // A join in flight sets the offset itself; don't send a second call alongside it.
+        if (clockSynced || clockSyncJob?.isActive == true || _uiState.value.isJoining || nickname.isBlank()) return
+        clockSyncJob = viewModelScope.launch {
+            val sentAt = Clock.System.now().toEpochMilliseconds()
+            val result = repository.joinQuizSession(sessionId, nickname)
+            if (result is Result.Success && result.data.serverTimeMs > 0L && !clockSynced) {
+                applyServerTime(result.data.serverTimeMs, sentAt)
+            }
+        }
+    }
+
+    private fun applyServerTime(serverTimeMs: Long, sentAtMs: Long) {
+        val receivedAt = Clock.System.now().toEpochMilliseconds()
+        clockOffsetMs = serverTimeMs - (sentAtMs + receivedAt) / 2
+        clockSynced = true
     }
 
     private fun syncPhaseWithSession(session: QuizSession?) {
@@ -151,7 +179,8 @@ class QuizPlayerViewModel(
                 _uiState.update {
                     it.copy(
                         phase = PlayerScreenPhase.REVEAL,
-                        canBackupReveal = false
+                        canBackupReveal = false,
+                        answerWindowOpen = false
                     )
                 }
             }
@@ -183,7 +212,8 @@ class QuizPlayerViewModel(
                         it.copy(
                             phase = PlayerScreenPhase.GET_READY,
                             remainingSeconds = prepRemaining,
-                            totalSeconds = 3
+                            totalSeconds = 3,
+                            answerWindowOpen = false
                         )
                     }
                 } else if (now <= endsAt) {
@@ -194,7 +224,8 @@ class QuizPlayerViewModel(
                             phase = phase,
                             remainingSeconds = remaining,
                             totalSeconds = totalSec,
-                            canBackupReveal = false
+                            canBackupReveal = false,
+                            answerWindowOpen = true
                         )
                     }
                 } else {
@@ -206,7 +237,8 @@ class QuizPlayerViewModel(
                             phase = phase,
                             remainingSeconds = 0,
                             totalSeconds = totalSec,
-                            canBackupReveal = canReveal
+                            canBackupReveal = canReveal,
+                            answerWindowOpen = false
                         )
                     }
                 }
@@ -234,9 +266,10 @@ class QuizPlayerViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isJoining = true, nicknameError = null) }
             analytics.click(Interaction.QUIZ_JOIN)
+            val sentAt = Clock.System.now().toEpochMilliseconds()
             when (val result = repository.joinQuizSession(sessionId, nickname)) {
                 is Result.Success -> {
-                    clockOffsetMs = result.data.serverTimeMs - Clock.System.now().toEpochMilliseconds()
+                    if (result.data.serverTimeMs > 0L) applyServerTime(result.data.serverTimeMs, sentAt)
                     activeQuizStore?.saveActiveSession(
                         sessionId = sessionId,
                         role = "player",
@@ -261,6 +294,8 @@ class QuizPlayerViewModel(
     fun submitAnswer(optionIndex: Int) {
         val currentSession = _uiState.value.session ?: return
         if (_uiState.value.selectedOption != null || _uiState.value.isSubmittingAnswer) return
+        // A tap after the deadline would only be rejected by the server; ignore it here.
+        if (!_uiState.value.answerWindowOpen || currentSession.status != "question") return
         val questionIndex = currentSession.currentIndex
         if (questionIndex < 0) return
 
@@ -281,12 +316,24 @@ class QuizPlayerViewModel(
                 is Result.Error -> {
                     val isAlreadyAnswered = result.error.message.contains("QUIZ_ALREADY_ANSWERED", ignoreCase = true)
                     _uiState.update { current ->
-                        current.copy(
-                            isSubmittingAnswer = false,
-                            selectedOption = if (isAlreadyAnswered) (current.selectedOption ?: optionIndex) else null,
-                            phase = if (isAlreadyAnswered) PlayerScreenPhase.SUBMITTED else PlayerScreenPhase.QUESTION,
-                            uiMessage = mapQuizErrorToUiText(result.error.message)
-                        )
+                        val session = current.session
+                        val stillThisQuestion = session?.status == "question" && session.currentIndex == questionIndex
+                        when {
+                            // The session already moved on (reveal, next question, finished): the session
+                            // observer owns the phase now, so a late error must not pull the player back.
+                            !stillThisQuestion -> current.copy(isSubmittingAnswer = false)
+                            isAlreadyAnswered -> current.copy(
+                                isSubmittingAnswer = false,
+                                selectedOption = current.selectedOption ?: optionIndex,
+                                phase = PlayerScreenPhase.SUBMITTED
+                            )
+                            else -> current.copy(
+                                isSubmittingAnswer = false,
+                                selectedOption = null,
+                                phase = PlayerScreenPhase.QUESTION,
+                                uiMessage = mapQuizErrorToUiText(result.error.message)
+                            )
+                        }
                     }
                 }
             }
@@ -309,6 +356,7 @@ class QuizPlayerViewModel(
     override fun onCleared() {
         super.onCleared()
         stopCountdown()
+        clockSyncJob?.cancel()
         playerJob?.cancel()
         sessionJob?.cancel()
     }

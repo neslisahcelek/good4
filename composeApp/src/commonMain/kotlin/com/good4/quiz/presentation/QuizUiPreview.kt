@@ -120,18 +120,21 @@ object QuizUiPreviewData {
         )
         "question4" -> QuizPlayerUiState(
             phase = PlayerScreenPhase.QUESTION,
+            answerWindowOpen = true,
             session = session("question", question4, 0),
             remainingSeconds = remainingSeconds,
             totalSeconds = 20
         )
         "questiontf" -> QuizPlayerUiState(
             phase = PlayerScreenPhase.QUESTION,
+            answerWindowOpen = true,
             session = session("question", questionTf, 1),
             remainingSeconds = remainingSeconds.coerceAtMost(10),
             totalSeconds = 10
         )
         "questionlong" -> QuizPlayerUiState(
             phase = PlayerScreenPhase.QUESTION,
+            answerWindowOpen = true,
             session = session("question", questionLong, 2),
             remainingSeconds = remainingSeconds,
             totalSeconds = 30
