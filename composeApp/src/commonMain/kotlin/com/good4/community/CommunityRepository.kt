@@ -462,7 +462,7 @@ class CommunityRepository(
 
     private suspend fun requireManager(id: String) {
         val access = access()
-        check(access.active && id in access.communityIds) { "Bu topluluğu yönetme yetkiniz bulunmuyor." }
+        check(access.active && id in access.communityIds && id !in access.staffOnlyIds) { "Bu topluluğu yönetme yetkiniz bulunmuyor." }
     }
 
     suspend fun saveEntry(communityId: String, entryId: String?, entry: CommunityEntryDto) {
@@ -717,8 +717,8 @@ class CommunityRepository(
         callV2Function("getMyEvents", buildJsonObject {})["events"]?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { item ->
             fun text(key: String) = item[key]?.jsonPrimitive?.contentOrNull.orEmpty()
             val eventId = text("eventId").ifBlank { return@mapNotNull null }
-            val starts = text("startsAt").takeIf { it.isNotBlank() }?.let(Instant::parse) ?: return@mapNotNull null
-            val ends = text("endsAt").takeIf { it.isNotBlank() }?.let(Instant::parse)
+            val starts = text("startsAt").takeIf { it.isNotBlank() }?.let { raw -> runCatching { Instant.parse(raw) }.getOrNull() } ?: return@mapNotNull null
+            val ends = text("endsAt").takeIf { it.isNotBlank() }?.let { raw -> runCatching { Instant.parse(raw) }.getOrNull() }
             val registrationId = text("registrationId").takeIf { it.isNotBlank() }
             val cancelled = text("status") == "cancelled"
             val document = com.good4.core.data.repository.DocumentWithId(eventId, V2EventDto(

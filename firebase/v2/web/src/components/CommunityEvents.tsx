@@ -387,7 +387,7 @@ export function EventDetail({
               <div className="gate-guests">
                 {guests.map((guest) => {
                   const undoable = guest.checkedIn && guest.checkedInByMe && guest.checkedInAt
-                    && Date.now() - new Date(guest.checkedInAt).getTime() < UNDO_WINDOW_MS && !ended;
+                    && Date.now() - new Date(guest.checkedInAt).getTime() < UNDO_WINDOW_MS;
                   return (
                     <div key={guest.userId} className="gate-guest">
                       <span className={`gate-avatar ${guest.checkedIn ? "is-in" : ""}`}>{guest.displayName.slice(0, 2).toLocaleUpperCase("tr-TR")}</span>

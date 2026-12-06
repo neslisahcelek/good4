@@ -129,7 +129,8 @@ class QuizPlayerViewModel(
      */
     private fun syncClockForResumedPlayer(nickname: String) {
         // A join in flight sets the offset itself; don't send a second call alongside it.
-        if (clockSynced || clockSyncJob?.isActive == true || _uiState.value.isJoining || nickname.isBlank()) return
+        val status = _uiState.value.session?.status
+        if (clockSynced || clockSyncJob?.isActive == true || _uiState.value.isJoining || nickname.isBlank() || status == "finished" || status == "cancelled") return
         clockSyncJob = viewModelScope.launch {
             val sentAt = Clock.System.now().toEpochMilliseconds()
             val result = repository.joinQuizSession(sessionId, nickname)
@@ -170,7 +171,7 @@ class QuizPlayerViewModel(
             "question" -> {
                 if (session.currentIndex != lastObservedQuestionIndex) {
                     lastObservedQuestionIndex = session.currentIndex
-                    _uiState.update { it.copy(selectedOption = null) }
+                    _uiState.update { it.copy(selectedOption = null, isSubmittingAnswer = false) }
                 }
                 startQuestionCountdown(session)
             }
@@ -311,7 +312,9 @@ class QuizPlayerViewModel(
             analytics.click(Interaction.QUIZ_SUBMIT_ANSWER)
             when (val result = repository.submitQuizAnswer(sessionId, questionIndex, optionIndex)) {
                 is Result.Success -> {
-                    _uiState.update { it.copy(isSubmittingAnswer = false) }
+                    _uiState.update { current ->
+                        if (current.session?.currentIndex == questionIndex) current.copy(isSubmittingAnswer = false) else current
+                    }
                 }
                 is Result.Error -> {
                     val isAlreadyAnswered = result.error.message.contains("QUIZ_ALREADY_ANSWERED", ignoreCase = true)
@@ -321,7 +324,7 @@ class QuizPlayerViewModel(
                         when {
                             // The session already moved on (reveal, next question, finished): the session
                             // observer owns the phase now, so a late error must not pull the player back.
-                            !stillThisQuestion -> current.copy(isSubmittingAnswer = false)
+                            !stillThisQuestion -> current
                             isAlreadyAnswered -> current.copy(
                                 isSubmittingAnswer = false,
                                 selectedOption = current.selectedOption ?: optionIndex,

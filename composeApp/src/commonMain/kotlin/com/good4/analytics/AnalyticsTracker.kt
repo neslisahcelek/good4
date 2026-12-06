@@ -54,7 +54,9 @@ enum class AnalyticsScreen(val feature: String, val value: String) {
     ADMIN_ACCOUNT_SETTINGS("admin", "admin_account_settings"),
     QUIZ_PLAY("quiz", "quiz_play"),
     QUIZ_HOST("quiz", "quiz_host"),
-    QUIZ_REPORT("quiz", "quiz_report")
+    QUIZ_REPORT("quiz", "quiz_report"),
+    MY_EVENTS("community", "my_events"),
+    STAFF_CODE("community", "staff_code")
 }
 
 /** Only catalogued values can cross the analytics boundary. Never accept user text or IDs. */

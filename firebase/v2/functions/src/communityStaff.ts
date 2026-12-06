@@ -37,6 +37,10 @@ export async function createStaffInviteService(database: Firestore, actorUid: st
   const raw = Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
   const code = `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
   const expiresAt = Timestamp.fromMillis(Date.now() + STAFF_INVITE_TTL_MS);
+  // Authorize before consuming the organization-scoped rate limit so non-managers cannot exhaust the quota.
+  await database.runTransaction(async (transaction) => {
+    await requireCommunityManager(database, transaction, actorUid, organizationId);
+  });
   // Rate limits read and write, so they get their own transaction ahead of the real one.
   await database.runTransaction((transaction) => assertRateLimit(database, transaction, { key: `staffInvites:${organizationId}`, limit: 10, windowSeconds: 3600 }));
   await database.runTransaction(async (transaction) => {

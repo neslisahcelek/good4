@@ -142,8 +142,9 @@ internal fun AccountSettingsPage(
                     SettingsSectionLabel(stringResource(Res.string.account_settings_security_section_title))
                     SettingsGroup {
                         val label = stringResource(Res.string.account_settings_reset_password_button)
+                        val secondSuffix = stringResource(Res.string.time_second_suffix)
                         SettingsLinkRow(
-                            if (passwordReset.cooldownSeconds > 0) "$label (${passwordReset.cooldownSeconds} sn)" else label,
+                            if (passwordReset.cooldownSeconds > 0) "$label (${passwordReset.cooldownSeconds} $secondSuffix)" else label,
                             passwordReset.onClick, Icons.Outlined.MailOutline,
                             subtitle = stringResource(Res.string.settings_password_reset_sub),
                             chevron = !passwordReset.sending, enabled = passwordReset.enabled && !passwordReset.sending,

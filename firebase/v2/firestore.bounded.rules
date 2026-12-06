@@ -306,12 +306,12 @@ service cloud.firestore {
       allow get: if currentUserIsActive()
         && (resource.data.hostUid == request.auth.uid
           || isGood4Admin()
-          || isActiveOrganizationMember(resource.data.organizationId)
+          || hasOrganizationAccess(resource.data.organizationId)
           || exists(/databases/$(database)/documents/organizations/$(resource.data.organizationId)/followers/$(request.auth.uid)));
       allow list: if boundedList() && currentUserIsActive()
         && (resource.data.hostUid == request.auth.uid
           || isGood4Admin()
-          || isActiveOrganizationMember(resource.data.organizationId)
+          || hasOrganizationAccess(resource.data.organizationId)
           || exists(/databases/$(database)/documents/organizations/$(resource.data.organizationId)/followers/$(request.auth.uid)));
       allow create, update, delete: if false;
 

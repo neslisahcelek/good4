@@ -419,6 +419,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 couponCodeMessage = null,
                 codeGenerating = false,
                 registrationsByEntry = emptyMap(),
+                attendanceByEntry = emptyMap(),
                 registeredEventIds = emptySet(),
                 registrationLoadingIds = emptySet(),
                 cancellingRegistrationIds = emptySet(),
@@ -928,7 +929,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
 
     private fun change(onSaved: () -> Unit, action: suspend (Community) -> Unit) {
         val community = mutable.value.selected ?: return
-        if (mutable.value.saving || !mutable.value.canManage) return
+        if (mutable.value.saving || !mutable.value.canEditEvents) return
         viewModelScope.launch {
             mutable.update { it.copy(saving = true, error = null) }
             try {

@@ -1282,7 +1282,7 @@ private fun StudentPreviewBanner(onReturnToManagement: () -> Unit) {
 @Composable
 private fun ManagerEventFilters(selected: Int, onSelected: (Int) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(listOf("Yaklaşanlar", "Taslaklar", "Geçmiş")) { label ->
+        items(listOf("Yaklaşanlar", "Taslaklar", "Geçmiş"), key = { it }) { label ->
             val index = when (label) {
                 "Yaklaşanlar" -> 0
                 "Taslaklar" -> 1

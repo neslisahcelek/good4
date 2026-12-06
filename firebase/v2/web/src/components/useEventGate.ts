@@ -135,8 +135,11 @@ export function useEventGate({ organizationId, eventId, active, onAttendanceChan
       if (result.data.changed) {
         patchGuest(guest.id, { checkedIn: false, checkedInAt: null, method: null, reason: null, checkedInByMe: false });
         onAttendanceChange(eventId, -1);
+        notify(`${guest.displayName} için giriş geri alındı.`);
+      } else {
+        notify(`${guest.displayName} için giriş zaten geri alınmış.`);
+        await reloadFirstPage();
       }
-      notify(`${guest.displayName} için giriş geri alındı.`);
     } catch (error) { reportError(error); }
     finally { setBusy(false); }
   }
@@ -196,14 +199,27 @@ export function useCommunityTeam({ organizationId, active, reportError, notify, 
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<{ code: string; expiresAt: string } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<TeamMember | null>(null);
+  const loadSeq = useRef(0);
 
-  async function load() {
+  async function load(targetOrgId = organizationId) {
+    const seq = ++loadSeq.current;
     setLoading(true);
-    try { setMembers((await listCommunityStaff({ organizationId })).data.members); }
-    catch (error) { reportError(error); }
-    finally { setLoading(false); }
+    try {
+      const result = await listCommunityStaff({ organizationId: targetOrgId });
+      if (loadSeq.current === seq) setMembers(result.data.members);
+    } catch (error) {
+      if (loadSeq.current === seq) reportError(error);
+    } finally {
+      if (loadSeq.current === seq) setLoading(false);
+    }
   }
-  useEffect(() => { if (active) void load(); }, [active, organizationId]);
+  useEffect(() => {
+    loadSeq.current += 1;
+    setMembers([]);
+    setInvite(null);
+    setPendingRemoval(null);
+    if (active) void load(organizationId);
+  }, [active, organizationId]);
 
   async function createInvite() {
     if (busy) return;

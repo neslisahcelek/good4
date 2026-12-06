@@ -124,6 +124,8 @@ fun Good4NavGraph(
             dest.hasRoute<Route.QuizPlay>() -> AnalyticsScreen.QUIZ_PLAY
             dest.hasRoute<Route.QuizHost>() -> AnalyticsScreen.QUIZ_HOST
             dest.hasRoute<Route.QuizReport>() -> AnalyticsScreen.QUIZ_REPORT
+            dest.hasRoute<Route.MyEvents>() -> AnalyticsScreen.MY_EVENTS
+            dest.hasRoute<Route.StaffCode>() -> AnalyticsScreen.STAFF_CODE
             else -> null
         }
         screen?.let { analytics.screenView(it) }
@@ -624,7 +626,12 @@ fun Good4NavGraph(
                 onOpenEvent = { communityId, eventId, showTicket ->
                     navController.navigate(Route.NotificationEvent(communityId, eventId, showTicket))
                 },
-                onBrowse = { navController.popBackStack() }
+                onBrowse = {
+                    navController.navigate(Route.CampusEvents) {
+                        popUpTo<Route.MyEvents> { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             )
         }
 
