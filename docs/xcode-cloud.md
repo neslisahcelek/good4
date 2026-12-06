@@ -16,10 +16,13 @@ Bu durum için projede şu altyapı hazırlanmıştır:
    - SPM paketleri için runner kısıtlarını sıfırlar; paket çözümlemesi Xcode Cloud'un kendi yerel Archive adımı tarafından yönetilir.
 2. **`ci_scripts/ci_pre_xcodebuild.sh`**:
    - Gizli olan `GoogleService-Info-Prod.plist` dosyasını Xcode Cloud ortam değişkenindeki (`GOOGLE_SERVICE_INFO_PROD_BASE64`) base64 verisinden üretir.
-   - Projenin build numarasını `agvtool` ile dinamik olarak artırır.
-3. **`iosApp/ci_scripts` symlink**:
+   - `iosApp/iosApp.xcodeproj/project.pbxproj` içindeki `CURRENT_PROJECT_VERSION` değerini `CI_BUILD_NUMBER` ile dinamik olarak artırır.
+3. **`ci_scripts/ci_post_xcodebuild.sh`**:
+   - **Apple Xcode Cloud Unicode (NFC/NFD) imza bug'ı koruması**: Apple Developer hesap adında Türkçe/ASCII dışı karakter (`ş`, `Ç` vb.) bulunduğunda Xcode Cloud'un yerleşik uzaktan imzalaması (Cloud-Managed Signing), `codesign --requirements` içine NFD baytları yazarken X.509 sertifikası NFC kaldığı için App Store Connect tüm yüklemeleri `ITMS-90035: Invalid Signature` ile reddeder.
+   - Bu betik, arşivleme bittikten sonra geçici bir Keychain'e sizin `Apple Distribution` `.p12` sertifikanızı aktarır, yerel `xcodebuild -exportArchive` ile NFC uyumlu imzalama yapar, `codesign --verify --deep --strict` ile imzayı doğrular ve App Store Connect API Key (`.p8`) ile `.ipa`'yı doğrudan TestFlight / App Store Connect'e yükler.
+4. **`iosApp/ci_scripts` symlink**:
    - Xcode Cloud'un projeyi `iosApp/` alt dizininde veya repo kökünde aramasından bağımsız olarak betikleri bulmasını sağlar.
-4. **Xcode Build Phase (`[Kotlin] Embed and Sign Apple Framework`)**:
+5. **Xcode Build Phase (`[Kotlin] Embed and Sign Apple Framework`)**:
    - Derleme esnasında `JAVA_HOME` kaybolsa dahi kurulan JDK'yı otomatik tespit eder.
 
 ---
@@ -62,13 +65,13 @@ Aşağıdaki yapılandırmayı uygulayın:
 1. Mevcut eylemi **Archive** olarak ayarlayın (veya yeni bir eylem ekleyip **Archive** seçin):
    - **Platform**: `iOS`
    - **Scheme**: `iosApp Prod`
-   - **Configuration**: `Release`
-   - **Deployment Preparation**: `TestFlight and App Store`
+   - **Deployment / Distribution Preparation**: **`None`**
+     > [!IMPORTANT]
+     > **Distribution Preparation mutlaka `None` olmalıdır.** `App Store Connect` seçili bırakılırsa Xcode Cloud kendi uzaktan imzalamasını çalıştırır ve Türkçe karakterli (`ş`, `Ç`) sertifika adında Apple'ın NFC/NFD hatası yüzünden `90035: Invalid Signature` alır. İmzalama ve App Store Connect yüklemesini `ci_scripts/ci_post_xcodebuild.sh` üstlenir.
 
 ### 3.4 Post-Actions (İşlem Sonrası)
-- Arşiv başarılı olduğunda otomatik TestFlight grubuna düşmesi için:
-  - **Add Post-Action (+)** > **TestFlight Internal Testing** seçin.
-  - Test grubunuzu (ör. `Internal Testers`) ekleyin.
+- Xcode Cloud üzerindeki **TestFlight Internal Testing** post-action'ını kaldırın (`Distribution Preparation: None` ile uyumlu değildir).
+- Bunun yerine App Store Connect → **TestFlight** → **Internal Testing (`Good4`)** grubunda **Enable automatic distribution** seçeneğinin açık olmasını sağlayın; `ci_post_xcodebuild.sh` ile yüklenen her yeni build otomatik olarak test grubuna dağıtılır.
 
 ---
 
@@ -78,16 +81,23 @@ Xcode Cloud panelinde **Environment** sekmesine gidin ve aşağıdaki değişken
 
 | Anahtar (Key) | Değer (Value) | Gizli (Secret) | Açıklama |
 | :--- | :--- | :---: | :--- |
-| `GOOGLE_SERVICE_INFO_PROD_BASE64` | *`<Base64 Değeri>`* | **Evet (Check)** | Firebase Prod konfigürasyonunun base64 şifreli içeriği. |
+| `GOOGLE_SERVICE_INFO_PROD_BASE64` | *`<Base64 Değeri>`* | **Evet** | Firebase Prod konfigürasyonunun base64 içeriği. |
 | `FIREBASE_SOURCE_FIRESTORE` | `1` | **Hayır** | Firestore ve C++ kütüphanelerinin kaynak kodundan derlenip dSYM üretmesini sağlar. |
+| `IOS_DIST_CERT_P12_BASE64` | *`<Base64 .p12>`* | **Evet** | Keychain Access'ten dışa aktarılan `Apple Distribution` sertifikası + private key (`.p12`). |
+| `IOS_DIST_CERT_PASSWORD` | *`<Parola>`* | **Evet** | `.p12` dosyasını dışa aktarırken belirlenen parola. |
+| `ASC_API_KEY_P8_BASE64` | *`<Base64 .p8>`* | **Evet** | App Store Connect API Key (`.p8`, **App Manager** veya **Admin** yetkili). |
+| `ASC_API_KEY_ID` | *`<Key ID>`* | **Hayır** | App Store Connect API Key ID (ör. `ABC123DEF4`). |
+| `ASC_API_ISSUER_ID` | *`<Issuer ID>`* | **Hayır** | App Store Connect API Issuer ID (UUID). |
+| `IOS_PROVISIONING_PROFILE_BASE64` | *`<Base64 .mobileprovision>`* | **Evet** | *(Opsiyonel)* Verilirse manuel App Store profiliyle imzalar; verilmezse API Key ile otomatik profil çekilir. |
 
 > [!IMPORTANT]
-> **`GOOGLE_SERVICE_INFO_PROD_BASE64` Değerini Alma:**
-> Mac Terminalinizde aşağıdaki komutu çalıştırarak değeri doğrudan panonuza kopyalayabilirsiniz:
+> **Base64 Değerlerini Hazırlama (macOS Terminal):**
 > ```bash
-> base64 -i iosApp/GoogleService-Info-Prod.plist | pbcopy
+> base64 -i iosApp/GoogleService-Info-Prod.plist | tr -d '\n' | pbcopy
+> base64 -i AppleDistribution.p12 | tr -d '\n' | pbcopy
+> base64 -i AuthKey_XXXXXXXXXX.p8 | tr -d '\n' | pbcopy
 > ```
-> Ardından Xcode Cloud Environment alanına yapıştırın ve **Secret** kutucuğunu işaretleyin.
+> Her bir değeri Xcode Cloud **Environment** alanına yapıştırın ve hassas olanlarda **Secret** kutucuğunu işaretleyin.
 
 ---
 
@@ -107,5 +117,5 @@ Eğer deponuz daha önce Xcode Cloud'a bağlanmadıysa:
    - **Clone**: Depo klonlanır.
    - **ci_post_clone**: OpenJDK 17 kurulur, Gradle ısıtılır (`compileKotlinIosArm64`).
    - **ci_pre_xcodebuild**: `GoogleService-Info-Prod.plist` üretilir ve build numarası güncellenir.
-   - **xcodebuild (Archive)**: SPM paketleri çözülür, KMP framework'ü derlenir, MapLibre & Firestore sembolleri eklenir ve `.ipa` arşivi üretilir.
-   - **TestFlight**: Arşiv başarıyla App Store Connect / TestFlight'a aktarılır.
+   - **xcodebuild (Archive)**: SPM paketleri çözülür, KMP framework'ü derlenir, MapLibre & Firestore sembolleri eklenir ve `.xcarchive` üretilir (`Distribution Preparation: None`).
+   - **ci_post_xcodebuild**: Geçici Keychain'e aktarılan `Apple Distribution` `.p12` sertifikasıyla yerel `xcodebuild -exportArchive` çalıştırılır, `codesign --verify --deep --strict` ile NFC imza doğrulaması yapılır ve `xcrun altool --upload-package` ile App Store Connect / TestFlight'a yüklenir.

@@ -15,7 +15,7 @@ IOS_DIR="$REPO_ROOT/iosApp"
 
 if [[ -n "${GOOGLE_SERVICE_INFO_PROD_BASE64:-}" ]]; then
     echo "Writing GoogleService-Info-Prod.plist from environment variable..."
-    echo "$GOOGLE_SERVICE_INFO_PROD_BASE64" | base64 --decode > "$IOS_DIR/GoogleService-Info-Prod.plist"
+    printf '%s' "$GOOGLE_SERVICE_INFO_PROD_BASE64" | tr -d '[:space:]' | base64 --decode > "$IOS_DIR/GoogleService-Info-Prod.plist"
 elif [[ -f "$IOS_DIR/GoogleService-Info-Prod.plist" ]]; then
     echo "Using existing GoogleService-Info-Prod.plist"
 else
@@ -25,7 +25,7 @@ fi
 
 if [[ -n "${GOOGLE_SERVICE_INFO_TEST_BASE64:-}" ]]; then
     echo "Writing GoogleService-Info-Test.plist from environment variable..."
-    echo "$GOOGLE_SERVICE_INFO_TEST_BASE64" | base64 --decode > "$IOS_DIR/GoogleService-Info-Test.plist"
+    printf '%s' "$GOOGLE_SERVICE_INFO_TEST_BASE64" | tr -d '[:space:]' | base64 --decode > "$IOS_DIR/GoogleService-Info-Test.plist"
 fi
 
 # ── 2. Environment Variables ────────────────────────────────────────────────────
@@ -42,17 +42,18 @@ if [ -n "${JAVA_HOME:-}" ]; then
 fi
 
 # ── 3. Auto-increment build number in Xcode Cloud ──────────────────────────────
+# Project uses GENERATE_INFOPLIST_FILE = YES, so update CURRENT_PROJECT_VERSION
+# in project.pbxproj directly (avoids agvtool's "Cannot find .../YES" warning and
+# avoids mutating Info.plist).
 if [[ -n "${CI_BUILD_NUMBER:-}" ]]; then
-    # Dynamically read base build number from project (fallback to 22 if unreadable)
-    BASE_VERSION=$(cd "$IOS_DIR" && xcrun agvtool what-version -terse 2>/dev/null | tr -dc '0-9')
-    if [ -z "$BASE_VERSION" ]; then
+    PBXPROJ="$IOS_DIR/iosApp.xcodeproj/project.pbxproj"
+    BASE_VERSION="$(grep -m 1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | tr -dc '0-9' || true)"
+    if [[ -z "$BASE_VERSION" ]]; then
         BASE_VERSION=22
     fi
     NEW_BUILD_NUM=$((BASE_VERSION + CI_BUILD_NUMBER))
-    echo "Updating build number to $NEW_BUILD_NUM (base $BASE_VERSION + CI_BUILD_NUMBER $CI_BUILD_NUMBER)..."
-    cd "$IOS_DIR"
-    xcrun agvtool new-version -all "$NEW_BUILD_NUM" || true
-    cd "$REPO_ROOT"
+    echo "Updating CURRENT_PROJECT_VERSION to $NEW_BUILD_NUM (base $BASE_VERSION + CI_BUILD_NUMBER $CI_BUILD_NUMBER)..."
+    sed -i '' -E "s/(CURRENT_PROJECT_VERSION = )[0-9]+;/\1${NEW_BUILD_NUM};/g" "$PBXPROJ"
 fi
 
 # ── 4. Build environment info ───────────────────────────────────────────────────
