@@ -172,7 +172,7 @@ private fun CoverWithAvatar(community: Community, hasUpcoming: Boolean) {
             if (community.data.coverUrl.isNotBlank()) {
                 AsyncImage(community.data.coverUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().background(GatePalette.glassStrong))
             } else {
-                Box(Modifier.matchParentSize().background(Brush.linearGradient(avatarGradient(community.data.name))))
+                Box(Modifier.matchParentSize().background(Brush.linearGradient(communityAvatarGradient(community))))
             }
             // A soft shade at the top keeps the status bar and back button readable on bright covers.
             Box(

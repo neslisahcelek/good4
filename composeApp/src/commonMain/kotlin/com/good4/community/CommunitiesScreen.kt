@@ -190,15 +190,18 @@ fun CommunitiesScreen(
         }
         onPauseOrDispose { viewModel.pauseUpdates() }
     }
+    val avatarGradients = remember(state.communities) { assignCommunityAvatarGradients(state.communities) }
     if (isV2 && managerView && community != null) {
-        CommunityManagerFlow(
-            state = state,
-            community = community,
-            viewModel = viewModel,
-            onExit = { if (managerEntryMode) onBack() else viewModel.back() },
-            onPreviewStudent = { previewAsStudent = true },
-            onNavigateToQuizHost = onNavigateToQuizHost
-        )
+        CompositionLocalProvider(LocalCommunityAvatarGradients provides avatarGradients) {
+            CommunityManagerFlow(
+                state = state,
+                community = community,
+                viewModel = viewModel,
+                onExit = { if (managerEntryMode) onBack() else viewModel.back() },
+                onPreviewStudent = { previewAsStudent = true },
+                onNavigateToQuizHost = onNavigateToQuizHost
+            )
+        }
         return
     }
     val studentDetail = detail?.takeIf { studentView && it.data.kind == "event" }
@@ -220,6 +223,7 @@ fun CommunitiesScreen(
     } else if (studentView && community == null) {
         val followingPending = state.followedOnly &&
             (state.followingLoading || !state.followingLoaded || state.followingError != null)
+        CompositionLocalProvider(LocalCommunityAvatarGradients provides avatarGradients) {
         StudentDiscoverPage(
             now = now,
             query = query,
@@ -271,9 +275,11 @@ fun CommunitiesScreen(
             blockedCount = state.blockedCommunityIds.size,
             onUnblockAll = viewModel::unblockAllCommunities,
         )
+        }
     } else if (studentView && community != null) {
         val upcoming = studentEventsFor(state.entries, StudentEventFilter.UPCOMING, state.registeredEventIds, now)
         val past = studentEventsFor(state.entries, StudentEventFilter.PAST, state.registeredEventIds, now)
+        CompositionLocalProvider(LocalCommunityAvatarGradients provides avatarGradients) {
         StudentCommunityPage(
             now = now,
             community = community,
@@ -305,6 +311,7 @@ fun CommunitiesScreen(
             onLoadMore = viewModel::loadMoreEntries,
             onBlock = { pendingBlock = community },
         )
+        }
     } else {
         Good4NestedScaffold(
             topBar = {

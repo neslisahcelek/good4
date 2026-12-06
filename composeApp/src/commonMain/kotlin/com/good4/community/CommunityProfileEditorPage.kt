@@ -107,7 +107,7 @@ private fun CoverAndLogo(community: Community, cover: Any?, logo: Any?, enabled:
                 .clickable(enabled = enabled, onClick = onPickCover),
         ) {
             if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().background(GatePalette.glassStrong))
-            else Box(Modifier.matchParentSize().background(Brush.linearGradient(avatarGradient(community.data.name))))
+            else Box(Modifier.matchParentSize().background(Brush.linearGradient(communityAvatarGradient(community))))
             Row(
                 Modifier.align(Alignment.TopEnd).padding(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))
                     .padding(horizontal = 12.dp, vertical = 7.dp),
