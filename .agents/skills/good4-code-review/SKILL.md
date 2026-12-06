@@ -99,8 +99,12 @@ Davranış/güvenlik incelemesinden sonra değişen kodda bakım ve proje kurall
 
 ## Bulgulardan türetilen senaryolar
 
-Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_REVIEW_PATTERNS.md) 5 Ekim bölümlerini oku ve somut tetikleyiciyi kaynak üzerinden izle:
+Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_REVIEW_PATTERNS.md) ilgili bölümlerini (5 Ekim, 11 Ekim, 11 Kasım, 3 Aralık, 6 Aralık) oku ve somut tetikleyiciyi kaynak üzerinden izle:
 
+- Yetki ve kota sırası: organizasyon/kaynak bazlı rate-limit yetki doğrulamasından (`requireCommunityManager` vb.) önce tüketilmemeli; aksi halde yetkisiz kullanıcılar hedef kotayı doldurabilir.
+- Daraltılmış rol (`staff` / `staffOnlyIds`) izolasyonu: `isActiveOrganizationMember(...)` yerine `hasOrganizationAccess(...)` geçişi `quizSessions` dahil tüm koleksiyonlarda ve hem `firestore.rules` hem `firestore.bounded.rules` içinde doğrulanmalı; istemci yönetici korumaları da `staffOnlyIds` ayrımını taşımalı.
+- Sistem çubuğu ve yeni rotalar: karanlık/tam ekran sistem çubuğu görünümü `NavHost` geçişlerinde referans sayacı veya kök state ile korunmalı; `Route.kt`'ye eklenen her rota `AnalyticsScreen` ve `NavGraph` ekran eşlemesine bağlanmalı; boş-durum "göz at" aksiyonu geldiği ekrana `popBackStack()` yapmak yerine gerçek keşif rotasına gitmeli.
+- Parse, quiz ve web kapı senkronizasyonu: liste yanıtlarında `Instant::parse` `runCatching` ile korunmalı; quiz soru geçişinde `isSubmittingAnswer` temizlenip bitmiş/iptal oturumlarda gereksiz saat senkronizasyonu yapılmamalı; web panelde `undo` penceresi sunucunun kapı penceresiyle eşleşmeli ve `changed: false` dönüşünde satır yenilenmeli.
 - Yeni UID bağlantılı koleksiyon: hesap silme taraması, transaction'da sayaç azaltma ve tekrar silme; özel okumada `disabled`/`deleting` hesabın reddi. Normal ve bounded kurallar kullanılıyorsa ikisini de kontrol et.
 - Asenkron okuma/yazma: ilk okuma yeni oy sonrası dönüyor; gün, kullanıcı veya seçilen topluluk değişiyor. İş iptali yanında sonucu uygulamadan önce nesil/sürüm doğrulamasını denetle.
 - Zaman: ekran açılış saatini ve gece yarısını açık halde geçiyor; geçmiş taslak başlangıcı değiştirilmeden yayına alınıyor; çok günlük etkinlik başladıktan sonra hâlâ bitmemiş durumda.
