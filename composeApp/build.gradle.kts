@@ -119,10 +119,10 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = providers.gradleProperty("good4.versionCode")
             .map { it.toInt() }
-            .orElse(23)
+            .orElse(24)
             .get()
         versionName = providers.gradleProperty("good4.versionName")
-            .orElse("1.1.9")
+            .orElse("1.2.0")
             .get()
     }
 
