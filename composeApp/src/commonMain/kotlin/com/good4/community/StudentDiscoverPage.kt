@@ -51,17 +51,57 @@ private val DiscoverThumb = 64.dp
 private val DiscoverGap = 14.dp
 private const val EventsPreview = 6
 
-/** Letter avatars get one of these by name, so communities without a logo still tell apart. */
-private val AvatarGradients = listOf(
+/** Letter avatars get one of these, so communities without a logo still tell apart. */
+internal val AvatarGradients = listOf(
     listOf(Color(0xFF0B5A3A), Color(0xFF2FB36D)),
     listOf(Color(0xFF3B2A8C), Color(0xFF7B61FF)),
     listOf(Color(0xFF8C2A3B), Color(0xFFF0645A)),
-    listOf(Color(0xFF8A5A00), Color(0xFFF2B233)),
+    listOf(Color(0xFF9A5B00), Color(0xFFF2B233)),
     listOf(Color(0xFF0B4F6C), Color(0xFF2BB5D8)),
-    listOf(Color(0xFF5A2A6C), Color(0xFFD45DB8)),
+    listOf(Color(0xFF701A75), Color(0xFFD946EF)),
+    listOf(Color(0xFF9A3412), Color(0xFFFB923C)),
+    listOf(Color(0xFF1E3A8A), Color(0xFF3B82F6)),
+    listOf(Color(0xFF115E59), Color(0xFF14B8A6)),
+    listOf(Color(0xFF9D174D), Color(0xFFF43F5E)),
+    listOf(Color(0xFF3F6212), Color(0xFF84CC16)),
+    listOf(Color(0xFF334155), Color(0xFF64748B)),
 )
 
-internal fun avatarGradient(name: String) = AvatarGradients[(name.trim().lowercase().hashCode() and Int.MAX_VALUE) % AvatarGradients.size]
+internal fun avatarGradientIndex(name: String): Int =
+    (name.trim().lowercase().hashCode() and Int.MAX_VALUE) % AvatarGradients.size
+
+internal fun avatarGradient(name: String): List<Color> = AvatarGradients[avatarGradientIndex(name)]
+
+/**
+ * Assigns each community a stable gradient while avoiding collisions across the list.
+ * Logo-less communities pick first so side-by-side letter avatars stay visually distinct.
+ */
+internal fun assignCommunityAvatarGradients(communities: List<Community>): Map<String, List<Color>> {
+    if (communities.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, List<Color>>(communities.size)
+    val used = BooleanArray(AvatarGradients.size)
+    var usedCount = 0
+    for (community in communities.sortedWith(compareBy<Community>({ it.data.logoUrl.isNotBlank() }, { it.id }))) {
+        if (usedCount == AvatarGradients.size) {
+            used.fill(false)
+            usedCount = 0
+        }
+        var idx = avatarGradientIndex(community.data.name)
+        while (used[idx]) {
+            idx = (idx + 1) % AvatarGradients.size
+        }
+        used[idx] = true
+        usedCount++
+        result[community.id] = AvatarGradients[idx]
+    }
+    return result
+}
+
+internal val LocalCommunityAvatarGradients = staticCompositionLocalOf<Map<String, List<Color>>> { emptyMap() }
+
+@Composable
+internal fun communityAvatarGradient(community: Community): List<Color> =
+    LocalCommunityAvatarGradients.current[community.id] ?: avatarGradient(community.data.name)
 
 /**
  * The student's Topluluklar page in the event pages' language, after Luma's Discover:
@@ -120,6 +160,12 @@ internal fun StudentDiscoverPage(
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 } }
     val barScrim by animateFloatAsState(if (scrolled) 1f else 0f)
 
+    val existingGradients = LocalCommunityAvatarGradients.current
+    val avatarGradients = remember(communities, existingGradients) {
+        if (existingGradients.isNotEmpty()) existingGradients else assignCommunityAvatarGradients(communities)
+    }
+
+    CompositionLocalProvider(LocalCommunityAvatarGradients provides avatarGradients) {
     ProvideGateType {
         Box(Modifier.fillMaxSize().background(GatePalette.background)) {
             LazyColumn(
@@ -212,6 +258,7 @@ internal fun StudentDiscoverPage(
             }
             DiscoverTopBar(stringResource(Res.string.discover_communities), barScrim, onBack)
         }
+    }
     }
 }
 
@@ -423,7 +470,7 @@ internal fun CommunityAvatar(community: Community, size: androidx.compose.ui.uni
     if (community.data.logoUrl.isNotBlank()) {
         AsyncImage(community.data.logoUrl, null, contentScale = ContentScale.Crop, modifier = modifier.background(GatePalette.glassStrong))
     } else {
-        Box(modifier.background(Brush.linearGradient(avatarGradient(community.data.name))), contentAlignment = Alignment.Center) {
+        Box(modifier.background(Brush.linearGradient(communityAvatarGradient(community))), contentAlignment = Alignment.Center) {
             Text(
                 community.data.name.trim().take(1).uppercase(), color = Color.White,
                 style = GateType.label.copy(fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold),
