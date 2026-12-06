@@ -88,8 +88,18 @@ else
     security list-keychains -d user -s "$KEYCHAIN_PATH"
 fi
 
+decode_base64_env() {
+    local var_name="$1"
+    local out_file="$2"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import base64, os, sys; sys.stdout.buffer.write(base64.b64decode("".join(os.environ[sys.argv[1]].split())))' "$var_name" > "$out_file"
+    else
+        (printf '%s' "${!var_name}" | tr -d '[:space:]'; printf '\n') | base64 --decode > "$out_file"
+    fi
+}
+
 P12_PATH="$WORK_DIR/distribution.p12"
-printf '%s' "$IOS_DIST_CERT_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$P12_PATH"
+decode_base64_env IOS_DIST_CERT_P12_BASE64 "$P12_PATH"
 chmod 600 "$P12_PATH"
 
 security import "$P12_PATH" \
@@ -116,7 +126,7 @@ mkdir -p "$PRIVATE_KEYS_DIR"
 chmod 700 "$PRIVATE_KEYS_DIR"
 
 ASC_KEY_PATH="$PRIVATE_KEYS_DIR/AuthKey_${ASC_API_KEY_ID}.p8"
-printf '%s' "$ASC_API_KEY_P8_BASE64" | tr -d '[:space:]' | base64 --decode > "$ASC_KEY_PATH"
+decode_base64_env ASC_API_KEY_P8_BASE64 "$ASC_KEY_PATH"
 chmod 600 "$ASC_KEY_PATH"
 export API_PRIVATE_KEYS_DIR="$PRIVATE_KEYS_DIR"
 
@@ -135,7 +145,7 @@ EXPORT_CMD=(
 if [[ -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" ]]; then
     echo "Installing provided App Store provisioning profile (manual signing)..."
     PROFILE_TMP="$WORK_DIR/profile.mobileprovision"
-    printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$PROFILE_TMP"
+    decode_base64_env IOS_PROVISIONING_PROFILE_BASE64 "$PROFILE_TMP"
 
     PROFILE_PLIST="$WORK_DIR/profile.plist"
     security cms -D -i "$PROFILE_TMP" > "$PROFILE_PLIST"

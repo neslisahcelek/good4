@@ -13,9 +13,19 @@ IOS_DIR="$REPO_ROOT/iosApp"
 #
 # To encode: base64 -i iosApp/GoogleService-Info-Prod.plist | pbcopy
 
+decode_base64_env() {
+    local var_name="$1"
+    local out_file="$2"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import base64, os, sys; sys.stdout.buffer.write(base64.b64decode("".join(os.environ[sys.argv[1]].split())))' "$var_name" > "$out_file"
+    else
+        (printf '%s' "${!var_name}" | tr -d '[:space:]'; printf '\n') | base64 --decode > "$out_file"
+    fi
+}
+
 if [[ -n "${GOOGLE_SERVICE_INFO_PROD_BASE64:-}" ]]; then
     echo "Writing GoogleService-Info-Prod.plist from environment variable..."
-    printf '%s' "$GOOGLE_SERVICE_INFO_PROD_BASE64" | tr -d '[:space:]' | base64 --decode > "$IOS_DIR/GoogleService-Info-Prod.plist"
+    decode_base64_env GOOGLE_SERVICE_INFO_PROD_BASE64 "$IOS_DIR/GoogleService-Info-Prod.plist"
 elif [[ -f "$IOS_DIR/GoogleService-Info-Prod.plist" ]]; then
     echo "Using existing GoogleService-Info-Prod.plist"
 else
@@ -25,7 +35,7 @@ fi
 
 if [[ -n "${GOOGLE_SERVICE_INFO_TEST_BASE64:-}" ]]; then
     echo "Writing GoogleService-Info-Test.plist from environment variable..."
-    printf '%s' "$GOOGLE_SERVICE_INFO_TEST_BASE64" | tr -d '[:space:]' | base64 --decode > "$IOS_DIR/GoogleService-Info-Test.plist"
+    decode_base64_env GOOGLE_SERVICE_INFO_TEST_BASE64 "$IOS_DIR/GoogleService-Info-Test.plist"
 fi
 
 # ── 2. Environment Variables ────────────────────────────────────────────────────
