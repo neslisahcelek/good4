@@ -31,6 +31,10 @@
     ],
     "rewrites": [
       {
+        "source": "/guncelle",
+        "destination": "/guncelle.html"
+      },
+      {
         "source": "/campus-email-verification",
         "destination": "/campus-email-verification.html"
       },
