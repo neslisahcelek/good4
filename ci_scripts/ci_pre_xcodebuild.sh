@@ -59,7 +59,7 @@ if [[ -n "${CI_BUILD_NUMBER:-}" ]]; then
     PBXPROJ="$IOS_DIR/iosApp.xcodeproj/project.pbxproj"
     BASE_VERSION="$(grep -m 1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | tr -dc '0-9' || true)"
     if [[ -z "$BASE_VERSION" ]]; then
-        BASE_VERSION=22
+        BASE_VERSION=23
     fi
     NEW_BUILD_NUM=$((BASE_VERSION + CI_BUILD_NUMBER))
     echo "Updating CURRENT_PROJECT_VERSION to $NEW_BUILD_NUM (base $BASE_VERSION + CI_BUILD_NUMBER $CI_BUILD_NUMBER)..."
