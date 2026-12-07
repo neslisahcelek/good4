@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -66,6 +66,93 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
           echo "Keystore ve signing yapılandırması hazırlandı."
+
+      - name: Validate & Prepare Google Play Service Account JSON
+        env:
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          PLAY_KEY_OUT: ${{ runner.temp }}/play-service-account.json
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import textwrap
+
+          raw = os.environ.get("PLAY_STORE_JSON_KEY", "")
+          out_path = os.environ["PLAY_KEY_OUT"]
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+
+          if not raw.strip():
+              if dry_run:
+                  print("::warning::PLAY_STORE_JSON_KEY secret tanımlı değil (dry_run=true olduğu için devam ediliyor).")
+                  sys.exit(0)
+              print("::error::PLAY_STORE_JSON_KEY secret boş veya tanımlı değil.")
+              sys.exit(1)
+
+          cleaned = raw.lstrip("\ufeff").strip()
+
+          # Base64 ile kodlanmış JSON kaydedildiyse otomatik çöz
+          if not cleaned.startswith("{"):
+              try:
+                  decoded = base64.b64decode(re.sub(r"\s+", "", cleaned)).decode("utf-8").lstrip("\ufeff").strip()
+                  if decoded.startswith("{"):
+                      cleaned = decoded
+                      print("PLAY_STORE_JSON_KEY base64 biçiminden çözüldü.")
+              except Exception:
+                  pass
+
+          try:
+              data = json.loads(cleaned, strict=False)
+          except Exception as exc:
+              print(f"::error::PLAY_STORE_JSON_KEY geçerli bir JSON değil ({type(exc).__name__}). Google Cloud Console'dan yeni bir Service Account JSON anahtarı indirip ham JSON içeriğini yapıştırın.")
+              sys.exit(1)
+
+          if not isinstance(data, dict) or data.get("type") != "service_account":
+              print("::error::PLAY_STORE_JSON_KEY bir Google Cloud service_account JSON dosyası değil.")
+              sys.exit(1)
+
+          pk = data.get("private_key", "")
+          if not isinstance(pk, str) or not pk.strip():
+              print("::error::PLAY_STORE_JSON_KEY içinde private_key alanı eksik.")
+              sys.exit(1)
+
+          # Kaçışlı \\n veya bozuk satır sonlarını OpenSSL 3 uyumlu PEM formatına normalize et
+          pk_norm = pk.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n").strip()
+          match = re.search(r"(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)(.*?)(-----END [A-Z0-9 ]+PRIVATE KEY-----)", pk_norm, re.S)
+          if not match:
+              print("::error::private_key geçerli PEM başlık/sonluk (BEGIN/END PRIVATE KEY) içermiyor. Google Cloud'dan yeni JSON anahtarı üretip PLAY_STORE_JSON_KEY secret'ını güncelleyin.")
+              sys.exit(1)
+
+          header, body, footer = match.group(1), match.group(2), match.group(3)
+          body_b64 = re.sub(r"\s+", "", body)
+          pk_pem = f"{header}\n" + "\n".join(textwrap.wrap(body_b64, 64)) + f"\n{footer}\n"
+          data["private_key"] = pk_pem
+
+          # OpenSSL 3 ile anahtarın çözülebilir olduğunu doğrula (anahtar içeriği asla yazdırılmaz)
+          tmp_pem = None
+          try:
+              with tempfile.NamedTemporaryFile("w", delete=False, suffix=".pem") as f:
+                  f.write(pk_pem)
+                  tmp_pem = f.name
+              os.chmod(tmp_pem, 0o600)
+              res = subprocess.run(["openssl", "pkey", "-in", tmp_pem, "-noout"], capture_output=True, text=True)
+              if res.returncode != 0:
+                  print(f"::error::PLAY_STORE_JSON_KEY içindeki private_key OpenSSL 3 tarafından doğrulanamadı (exit {res.returncode}). Secret bozuk veya eksik kopyalanmış olabilir; Google Cloud Console'dan yeni JSON anahtarı oluşturup PLAY_STORE_JSON_KEY secret'ını güncelleyin.")
+                  sys.exit(1)
+          finally:
+              if tmp_pem and os.path.exists(tmp_pem):
+                  os.remove(tmp_pem)
+
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(data, f)
+          os.chmod(out_path, 0o600)
+          print(f"Google Play Service Account JSON doğrulandı ve hazırlandı (project_id={data.get('project_id', 'unknown')}).")
+          PY
 
       - name: Determine Version Code
         id: versioning
@@ -107,10 +194,15 @@ jobs:
         if: ${{ github.event_name == 'push' || !inputs.dry_run }}
         uses: r0adkll/upload-google-play@v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          serviceAccountJson: ${{ runner.temp }}/play-service-account.json
           packageName: com.good4
           releaseFiles: composeApp/build/outputs/bundle/prodRelease/composeApp-prod-release.aab
-          track: ${{ inputs.track || 'internal' }}
+          tracks: ${{ inputs.track || 'internal' }}
           status: completed
           changesNotSentForReview: true
           mappingFile: composeApp/build/outputs/mapping/prodRelease/mapping.txt
+
+      - name: Clean up temporary credentials
+        if: always()
+        run: |
+          rm -f "${{ runner.temp }}/play-service-account.json" keystore/release.jks keystore.properties
