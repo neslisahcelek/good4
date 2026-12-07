@@ -39,6 +39,11 @@ fun MainViewController(): UIViewController {
         .takeIf { it >= 0 && AppEnvironment.isDebug }
         ?.let { arguments.getOrNull(it + 1) ?: "admission" }
 
+    // Debug-only: `-communityPanelShowcase <tab>[-dark]` shows the community panel with sample data.
+    val communityPanelShowcase = arguments.indexOf("-communityPanelShowcase")
+        .takeIf { it >= 0 && AppEnvironment.isDebug }
+        ?.let { arguments.getOrNull(it + 1) ?: "overview" }
+
     val controller = ComposeUIViewController(
         configure = {
             enforceStrictPlistSanityCheck = false
@@ -50,6 +55,8 @@ fun MainViewController(): UIViewController {
             Good4Theme { com.good4.campusevents.CampusEventsShowcase(campusEventsShowcase) }
         } else if (communitiesShowcase != null) {
             Good4Theme { com.good4.community.discover.CommunityDiscoverShowcase(communitiesShowcase) }
+        } else if (communityPanelShowcase != null) {
+            com.good4.community.panel.CommunityPanelShowcase(communityPanelShowcase)
         } else if (eventAdmissionShowcase != null) {
             Good4Theme { com.good4.community.EventAdmissionShowcase(eventAdmissionShowcase) }
         } else {

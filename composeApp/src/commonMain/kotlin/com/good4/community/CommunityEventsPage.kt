@@ -80,8 +80,10 @@ internal fun CommunityEventsPage(
     tab: EventsTab,
     canLoadMore: Boolean,
     onTab: (EventsTab) -> Unit,
-    onBack: () -> Unit,
-    onPreviewStudent: () -> Unit,
+    /** Null inside the community panel, where the page is a tab and has nowhere to go back to. */
+    onBack: (() -> Unit)?,
+    /** Null inside the community panel, which offers the student view from its own tab. */
+    onPreviewStudent: (() -> Unit)?,
     onOpenEvent: (CommunityEntry) -> Unit,
     /** Null for door helpers, who can't create events. */
     onCreateEvent: (() -> Unit)?,
@@ -298,9 +300,9 @@ private fun Tag(label: String, color: Color, dot: Boolean = false) {
 
 /** Square like Luma's; the cover is fitted inside whole. Events without one get their date on the Good4 gradient. */
 @Composable
-private fun Thumbnail(entry: CommunityEntry) {
-    val shape = RoundedCornerShape(8.dp)
-    val modifier = Modifier.size(ThumbWidth).clip(shape)
+internal fun Thumbnail(entry: CommunityEntry, size: androidx.compose.ui.unit.Dp = ThumbWidth, corner: androidx.compose.ui.unit.Dp = 8.dp) {
+    val shape = RoundedCornerShape(corner)
+    val modifier = Modifier.size(size).clip(shape)
     if (entry.data.imageUrl.isNotBlank()) {
         FittedPoster(entry.data.imageUrl, null, modifier.background(GatePalette.glassStrong).border(0.5.dp, GatePalette.stroke, shape), blur = 12.dp)
     } else {
@@ -335,13 +337,13 @@ private fun EmptyTab(tab: EventsTab) {
 
 /** Back on the left; on the right Luma's capsule with the page's two actions. */
 @Composable
-private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: () -> Unit, onPreviewStudent: () -> Unit, onCreate: (() -> Unit)?, onEditProfile: (() -> Unit)?, onOpenWebPanel: (() -> Unit)?) {
+private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: (() -> Unit)?, onPreviewStudent: (() -> Unit)?, onCreate: (() -> Unit)?, onEditProfile: (() -> Unit)?, onOpenWebPanel: (() -> Unit)?) {
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().alpha(scrim).background(GatePalette.background)) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.5.dp).background(GatePalette.stroke))
         }
         Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 20.dp)) {
-            GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.event_gate_back), onBack, Modifier.align(Alignment.CenterStart), size = 40.dp)
+            if (onBack != null) GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.event_gate_back), onBack, Modifier.align(Alignment.CenterStart), size = 40.dp)
             Text(
                 title, color = GatePalette.textPrimary, style = GateType.body.copy(fontWeight = FontWeight.SemiBold), maxLines = 1,
                 modifier = Modifier.align(Alignment.Center).alpha(titleAlpha),
@@ -353,7 +355,7 @@ private fun ListTopBar(title: String, scrim: Float, titleAlpha: Float, onBack: (
                 if (onCreate != null) CapsuleAction(Icons.Rounded.Add, stringResource(Res.string.community_etkinlik_olustur), onCreate)
                 if (onEditProfile != null) CapsuleAction(Icons.Rounded.Edit, stringResource(Res.string.community_profile_edit_title), onEditProfile)
                 if (onOpenWebPanel != null) CapsuleAction(Icons.Rounded.OpenInBrowser, stringResource(Res.string.community_manager_web_panel_action), onOpenWebPanel)
-                CapsuleAction(Icons.Rounded.Visibility, stringResource(Res.string.community_ogrencilerin_gordugu_hali), onPreviewStudent)
+                if (onPreviewStudent != null) CapsuleAction(Icons.Rounded.Visibility, stringResource(Res.string.community_ogrencilerin_gordugu_hali), onPreviewStudent)
             }
         }
     }
