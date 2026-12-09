@@ -59,9 +59,9 @@ class MainActivity : ComponentActivity() {
 
     private fun receiveLink(url: String?) {
         if (url == null) return
-        if (!com.good4.quiz.presentation.join.QuizJoinLinks.receive(url)) {
-            com.good4.campuscloset.CampusEmailVerificationLinks.receive(url)
-        }
+        if (com.good4.quiz.presentation.join.QuizJoinLinks.receive(url)) return
+        if (com.good4.community.EventLinks.receive(url)) return
+        com.good4.campuscloset.CampusEmailVerificationLinks.receive(url)
     }
 
     override fun onResume() { super.onResume(); AndroidCampusPush.refresh() }

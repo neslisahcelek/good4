@@ -58,12 +58,16 @@ struct IOSApp: App {
             .onOpenURL { url in
                 // good4://quiz?session=<id> from the web join page or the host's QR code.
                 if QuizJoinLinks.shared.receive(url: url.absoluteString) { return }
+                // https://good4tr.com/e/<id> can also arrive here as a universal link.
+                if EventLinks.shared.receive(url: url.absoluteString) { return }
                 if !CampusEmailVerificationLinks.shared.receive(url: url.absoluteString) {
                     GIDSignIn.sharedInstance.handle(url)
                 }
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL {
+                    // Community event share link: https://good4tr.com/e/<id>
+                    if EventLinks.shared.receive(url: url.absoluteString) { return }
                     _ = CampusEmailVerificationLinks.shared.receive(url: url.absoluteString)
                 }
             }

@@ -80,6 +80,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="good4tr-v2.firebaseapp.com" android:pathPrefix="/__/auth/links" />
             </intent-filter>
+            <!-- Community event share links: https://good4tr.com/e/<eventId> (verified via /.well-known/assetlinks.json) -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="good4tr.com" />
+                <data android:pathPrefix="/e/" />
+            </intent-filter>
             <!-- Live quiz join links from the web join page / host QR: good4://quiz?session=<id> -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
