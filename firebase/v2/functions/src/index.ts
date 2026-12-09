@@ -33,7 +33,8 @@ import { resumeNotificationJobService, registerPushDeviceService as registerNoti
   notificationHistoryService, processNotificationPage, prepareEventReminders } from "./notifications.js";
 import { getAuth } from "firebase-admin/auth";
 import { randomUUID } from "node:crypto";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
+import { eventSharePageResponse } from "./eventSharePage.js";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import {
   assignOrganizationMemberService,
@@ -1366,3 +1367,29 @@ export const cleanupQuizSessions = onSchedule({
   const counts = await cleanupQuizDataService(db, Date.now());
   console.log("quizData cleanup", counts);
 });
+
+// Public share page for a community event, served at good4tr.com/e/{eventId}
+// through a Hosting rewrite. Read-only and cached at the Hosting CDN; it never
+// registers anyone (registration stays in the app).
+export const eventSharePage = onRequest(
+  { region: "europe-west1", memory: "256MiB", timeoutSeconds: 10, maxInstances: 2, minInstances: 0, concurrency: 40, invoker: "public" },
+  async (request, response) => {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.set("Allow", "GET, HEAD").status(405).send("");
+      return;
+    }
+    try {
+      const result = await eventSharePageResponse(db, request.path);
+      response
+        .set("Content-Type", "text/html; charset=utf-8")
+        .set("Cache-Control", result.cacheControl)
+        .set("X-Content-Type-Options", "nosniff")
+        .set("Referrer-Policy", "strict-origin-when-cross-origin")
+        .status(result.status)
+        .send(result.html);
+    } catch (error) {
+      console.error("eventSharePage failed", error);
+      response.set("Cache-Control", "no-store").status(500).send("Etkinlik şu an gösterilemiyor. Biraz sonra tekrar deneyin.");
+    }
+  },
+);

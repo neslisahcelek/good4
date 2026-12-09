@@ -527,6 +527,10 @@ const feedbackByOutcome: Record<RedeemOutcome, Feedback> = {
 export type PortalEntrance = "staff" | "community";
 export const STAFF_PANEL_URL = "https://panel.good4tr.com";
 export const COMMUNITY_PANEL_URL = "https://good4tr.com/topluluk-paneli";
+/** Public share page of a published community event (served by the eventSharePage function). */
+export function eventShareUrl(eventId: string): string {
+  return `https://good4tr.com/e/${encodeURIComponent(eventId)}`;
+}
 
 /** Google sign-in for both entrances: communities apply and sign in at /topluluk-basvuru and /topluluk-paneli, businesses at the staff panel. */
 export async function signInWithGoogle(): Promise<void> {
@@ -1184,6 +1188,7 @@ function CommunityPanel({
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [copiedEventId, setCopiedEventId] = useState("");
   const [editingId, setEditingId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -1363,6 +1368,19 @@ function CommunityPanel({
     setDailyLimit(entry.dailyLimit ? String(entry.dailyLimit) : "");
     setFreeItem(entry.freeItem ?? "");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function copyEventLink(entry: CommunityEntry) {
+    const url = eventShareUrl(entry.id);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // Clipboard can be unavailable (older browsers, denied permission): show the link to copy by hand.
+      window.prompt("Etkinlik linki", url);
+      return;
+    }
+    setCopiedEventId(entry.id);
+    window.setTimeout(() => setCopiedEventId((current) => (current === entry.id ? "" : current)), 2000);
   }
 
   function duplicateEntry(entry: CommunityEntry) {
@@ -1718,6 +1736,8 @@ function CommunityPanel({
               onEdit={() => editEntry(selectedEvent)}
               onCancel={() => setPendingCancellation(selectedEvent)}
               onDuplicate={() => duplicateEntry(selectedEvent)}
+              onCopyLink={() => void copyEventLink(selectedEvent)}
+              linkCopied={copiedEventId === selectedEvent.id}
               onAnnounce={gate.openAnnouncement}
               onExport={() => void gate.exportAttendance(selectedEvent)}
               onLoadMore={gate.loadMore}

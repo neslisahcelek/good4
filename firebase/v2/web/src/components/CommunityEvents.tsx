@@ -251,7 +251,7 @@ type GuestFilter = "all" | "arrived" | "waiting";
 
 export function EventDetail({
   event, hostName, participants, participantsLoading, hasMoreParticipants, canManage, busy, messages,
-  onBack, onEdit, onCancel, onDuplicate, onAnnounce, onExport, onLoadMore, onManualAdmit, onUndo,
+  onBack, onEdit, onCancel, onDuplicate, onAnnounce, onExport, onLoadMore, onManualAdmit, onUndo, onCopyLink, linkCopied = false,
 }: {
   event: GateEvent;
   hostName: string;
@@ -270,6 +270,9 @@ export function EventDetail({
   onLoadMore: () => void;
   onManualAdmit: (participant: GateParticipant) => void;
   onUndo: (participant: GateParticipant) => void;
+  /** Copies the public good4tr.com/e/{id} page; only offered once the event is published. */
+  onCopyLink?: () => void;
+  linkCopied?: boolean;
 }) {
   const phase = eventPhase(event);
   const ended = phase === "ended";
@@ -311,6 +314,7 @@ export function EventDetail({
           {canManage ? (
             <div className="gate-actions">
               {editable ? <Button variant="primary" onClick={onEdit}>Düzenle</Button> : null}
+              {onCopyLink && phase !== "draft" && phase !== "cancelled" ? <Button onClick={onCopyLink}>{linkCopied ? "Link kopyalandı" : "Paylaşım linkini kopyala"}</Button> : null}
               {phase !== "draft" && phase !== "cancelled" && !ended ? <Button onClick={onAnnounce}>Kayıtlılara duyuru</Button> : null}
               <Button onClick={onDuplicate}>Kopyasını oluştur</Button>
               {phase !== "draft" ? <Button onClick={onExport}>Katılım listesi (CSV)</Button> : null}

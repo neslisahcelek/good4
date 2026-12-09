@@ -39,6 +39,13 @@
         "destination": "/campus-email-verification.html"
       },
       {
+        "source": "/e/**",
+        "function": {
+          "functionId": "eventSharePage",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
