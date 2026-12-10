@@ -1,0 +1,68 @@
+/* Venue sign-up and checkout: a phone-first page in the app's Gate language (see gate.css tokens). */
+@import "./gate.css";
+
+.venue { min-height: 100dvh; display: flex; justify-content: center; }
+.venue * { box-sizing: border-box; }
+.venue__page, .venue__checkout { width: min(100%, 460px); padding: 20px 20px 28px; display: flex; flex-direction: column; }
+
+.venue__brand, .venue__checkout-top { display: flex; align-items: center; gap: 8px; color: var(--g-muted); font-size: 13px; font-weight: 500; }
+.venue__brand img, .venue__checkout-top img { width: 28px; height: 28px; border-radius: 8px; }
+
+.venue__invite { margin-top: 28px; }
+.venue__community { display: flex; align-items: center; gap: 10px; }
+.venue__community div { display: flex; flex-direction: column; }
+.venue__community strong { font-size: 14px; font-weight: 600; }
+.venue__community small { color: var(--g-muted); font-size: 12px; }
+.venue__mark { width: 36px; height: 36px; border-radius: 10px; background: var(--g-success); color: #fff; display: grid; place-items: center; font-weight: 600; }
+.venue__invite h1 { margin: 18px 0 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
+.venue__invite p { margin: 8px 0 0; color: var(--g-muted); font-size: 15px; line-height: 1.45; }
+
+.venue__offer { margin-top: 20px; padding: 16px 18px; border-radius: 18px; background: var(--g-poster); color: #fff; display: flex; flex-direction: column; gap: 4px; }
+.venue__offer-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+.venue__offer strong { font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.venue__offer span:last-child { font-size: 13px; opacity: 0.88; }
+
+.venue__form { margin-top: 22px; display: flex; flex-direction: column; gap: 14px; }
+.venue__field { display: flex; flex-direction: column; gap: 6px; }
+.venue__field label { font-size: 13px; font-weight: 600; }
+.venue__field input { height: 50px; padding: 0 14px; border: 1px solid var(--g-stroke); border-radius: 14px; background: var(--g-card); font: inherit; font-size: 16px; color: var(--g-ink); outline: none; }
+.venue__field input:focus { border-color: var(--g-ink); box-shadow: 0 0 0 3px var(--g-glass-strong); }
+.venue__field input[aria-invalid="true"] { border-color: var(--g-error); }
+.venue__field small { color: var(--g-error); font-size: 12px; }
+
+.venue__check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--g-muted); margin-top: 2px; }
+.venue__check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--g-ink); }
+.venue__check a { color: var(--g-ink); }
+
+.venue__primary { height: 54px; border: 0; border-radius: 999px; background: var(--g-ink); color: var(--g-bg); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 6px; }
+.venue__primary:disabled { opacity: 0.3; cursor: default; }
+.venue__primary--light { background: #fff; color: var(--g-success); width: 100%; }
+
+.venue__footnote { margin: auto 0 0; padding-top: 24px; text-align: center; color: var(--g-muted); font-size: 12px; opacity: 0.8; }
+
+/* Checkout */
+.venue__checkout { min-height: 100dvh; }
+.venue__code-area { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding-bottom: 40px; }
+.venue__code-area h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.03em; }
+.venue__code-area p { margin: 6px 0 0; color: var(--g-muted); font-size: 15px; }
+.venue__digits { position: relative; display: flex; gap: 12px; margin-top: 30px; cursor: text; }
+.venue__digit { width: 64px; height: 80px; border-radius: 18px; background: var(--g-card); border: 1px solid var(--g-stroke); display: grid; place-items: center; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; transition: border-color 0.15s, box-shadow 0.15s; }
+.venue__digit.is-active { border-color: var(--g-ink); box-shadow: 0 0 0 3px var(--g-glass-strong); }
+.venue__digit.is-error { border-color: var(--g-error); color: var(--g-error); }
+.venue__code-input { position: absolute; inset: 0; opacity: 0; font-size: 16px; width: 100%; height: 100%; caret-color: transparent; }
+.venue__status { min-height: 120px; margin-top: 22px; width: 100%; }
+.venue__checking { color: var(--g-muted); font-size: 14px; }
+.venue__error { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 16px; border-radius: 18px; background: rgba(214, 72, 59, 0.08); }
+.venue__error strong { color: var(--g-error); font-size: 16px; }
+.venue__error span { color: var(--g-muted); font-size: 13px; line-height: 1.4; }
+.venue__error button { margin-top: 8px; border: 0; background: var(--g-ink); color: var(--g-bg); border-radius: 999px; height: 38px; padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer; }
+
+.venue__checkout--ok { background: var(--g-success); color: #fff; justify-content: space-between; width: 100%; max-width: none; align-items: center; }
+.venue__checkout--ok > * { width: min(100%, 420px); }
+.venue__result { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.venue__tick { width: 88px; height: 88px; border-radius: 50%; background: #fff; color: var(--g-success); font-weight: 700; display: grid; place-items: center; font-size: 46px; animation: venue-pop 0.35s ease-out; }
+.venue__result h1 { margin: 18px 0 0; font-size: 22px; font-weight: 600; opacity: 0.9; }
+.venue__discount { font-size: 44px; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; margin-top: 4px; }
+.venue__result p { margin: 10px 0 0; font-size: 16px; opacity: 0.92; }
+.venue__result small { margin-top: 6px; font-size: 13px; opacity: 0.75; }
+@keyframes venue-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }

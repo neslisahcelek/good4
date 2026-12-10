@@ -134,7 +134,7 @@ export function QuizPresenterReveal({
       <main className="quiz-presenter__body">
         <div className="presenter-reveal">
           {/* Question Summary Header */}
-          <section className="presenter-question-card" style={{ padding: "20px 28px" }}>
+          <section className="presenter-question-card">
             <div className="presenter-question-content">
               <div className="presenter-question-meta">
                 <span className="presenter-question-badge">
@@ -144,9 +144,7 @@ export function QuizPresenterReveal({
                   {s.presenterCorrectAnswer}
                 </span>
               </div>
-              <h2 className="presenter-question-text" style={{ fontSize: "clamp(20px, 2.4vw, 32px)" }}>
-                {question.text}
-              </h2>
+              <h2 className="presenter-question-text">{question.text}</h2>
             </div>
           </section>
 
@@ -176,14 +174,11 @@ export function QuizPresenterReveal({
                   {/* Vertical Rising Distribution Bar */}
                   <div className="distribution-graph-slot">
                     <div className="distribution-meta">
-                      {count} Kişi (%{percent})
+                      {count} kişi <small>%{percent}</small>
                     </div>
                     <div
-                      className={`distribution-bar ${style.barClass}`}
-                      style={{
-                        height: `${barHeightPercent}%`,
-                        maxHeight: "220px",
-                      }}
+                      className={`distribution-bar ${style.barClass} ${isCorrect ? "" : "distribution-bar--muted"}`}
+                      style={{ height: `${barHeightPercent}%`, maxHeight: "220px" }}
                       title={`${count} kişi (${percent}%)`}
                     />
                   </div>
@@ -198,9 +193,7 @@ export function QuizPresenterReveal({
                       {style.svg}
                     </div>
 
-                    <div className="answer-text" style={{ fontSize: "clamp(17px, 1.8vw, 24px)" }}>
-                      {optText}
-                    </div>
+                    <div className="answer-text">{optText}</div>
 
                     <div
                       className={`reveal-status-icon ${
@@ -208,7 +201,9 @@ export function QuizPresenterReveal({
                       }`}
                       aria-label={isCorrect ? "Doğru Seçenek" : "Yanlış Seçenek"}
                     >
-                      {isCorrect ? "✓" : "✕"}
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d={isCorrect ? "M5 12.5l4.5 4.5L19 7.5" : "M6 6l12 12M18 6L6 18"} />
+                      </svg>
                     </div>
                   </div>
                 </div>
@@ -218,15 +213,20 @@ export function QuizPresenterReveal({
 
           {/* Footer with Unanswered Notice & Next CTA */}
           <footer className="reveal-footer">
-            <div className="unanswered-banner">
+            <div className={`unanswered-banner ${reveal.unanswered > 0 ? "unanswered-banner--warning" : ""}`}>
               {reveal.unanswered > 0 ? (
                 <>
-                  <span>⚠️</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7.5v5.5M12 16.5v.01" />
+                  </svg>
                   <span>{s.presenterUnansweredCount(reveal.unanswered)}</span>
                 </>
               ) : (
                 <>
-                  <span>✓</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
                   <span>Tüm katılımcılar yanıt verdi</span>
                 </>
               )}
@@ -234,13 +234,12 @@ export function QuizPresenterReveal({
 
             <button
               type="button"
-              className="presenter-next-btn"
+              className="qp-btn qp-btn--primary"
               onClick={onNext}
               disabled={busyAction}
               aria-label={isLastQuestion ? s.presenterShowPodium : s.presenterNextQuestion}
             >
               <span>{isLastQuestion ? s.presenterShowPodium : s.presenterNextQuestion}</span>
-              <kbd className="kbd-badge">Space</kbd>
             </button>
           </footer>
         </div>

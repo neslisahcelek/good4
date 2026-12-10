@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.good4",
+      "sha256_cert_fingerprints": [
+        "46:87:CF:AB:9B:09:6B:13:6A:F3:1D:46:63:AE:E8:1F:7A:FC:00:1B:4F:EA:F6:37:3C:58:85:C6:75:61:DC:D7",
+        "5E:56:29:4F:39:D7:E9:4A:6C:AF:27:0B:2F:21:A5:58:90:F2:0A:FF:27:2B:24:8B:D9:45:AD:6F:E7:78:BC:24",
+        "EA:3C:68:0A:1E:FE:01:43:E1:83:48:07:ED:62:C5:75:47:4C:79:5C:F1:94:29:7F:D9:DB:E6:E9:62:02:7C:E7"
+      ]
+    }
+  }
+]

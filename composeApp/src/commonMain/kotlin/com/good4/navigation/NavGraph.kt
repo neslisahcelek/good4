@@ -75,6 +75,8 @@ fun Good4NavGraph(
     val primaryUser by primaryAuth.authStateFlow.collectAsStateWithLifecycle(initialValue = primaryAuth.currentUser)
     val campusLink by CampusEmailVerificationLinks.pending.collectAsStateWithLifecycle()
     val quizJoinSessionId by QuizJoinLinks.pending.collectAsStateWithLifecycle()
+    val eventLinkId by com.good4.community.EventLinks.pending.collectAsStateWithLifecycle()
+    val communityRepository: com.good4.community.CommunityRepository = koinInject()
     val currentEntry by navController.currentBackStackEntryAsState()
     val pushManager = androidx.compose.runtime.remember(primaryAuth) { com.good4.notification.PushRegistrationManager(primaryAuth) }
     val pushDestination by com.good4.notification.CampusPushNotifications.pending.collectAsStateWithLifecycle()
@@ -194,6 +196,21 @@ fun Good4NavGraph(
             || destination.hasRoute<Route.BusinessRegister>() || destination.hasRoute<Route.EmailVerification>()) return@LaunchedEffect
         QuizJoinLinks.consume(sessionId)
         navController.navigate(Route.QuizPlay(sessionId)) { launchSingleTop = true }
+    }
+    // Event share link (good4tr.com/e/<id>). Same wait as the quiz link; the link has no community id,
+    // so it is read from the event. An unknown or unpublished event opens with the "unavailable" notice.
+    LaunchedEffect(eventLinkId, primaryUser?.uid, currentEntry?.destination) {
+        val eventId = eventLinkId ?: return@LaunchedEffect
+        if (primaryUser == null) return@LaunchedEffect
+        val destination = currentEntry?.destination ?: return@LaunchedEffect
+        if (destination.hasRoute<Route.ForceUpdate>() || destination.hasRoute<Route.Splash>()
+            || destination.hasRoute<Route.SessionRestore>() || destination.hasRoute<Route.Login>()
+            || destination.hasRoute<Route.RegisterOptions>() || destination.hasRoute<Route.StudentRegister>()
+            || destination.hasRoute<Route.BusinessRegister>() || destination.hasRoute<Route.EmailVerification>()) return@LaunchedEffect
+        // Read before consuming: if this effect restarts mid-read, the link is still pending and retried.
+        val organizationId = communityRepository.publishedEventOrganizationId(eventId).orEmpty()
+        com.good4.community.EventLinks.consume(eventId)
+        navController.navigate(Route.NotificationEvent(organizationId, eventId)) { launchSingleTop = true }
     }
     val notificationsViewModel: NotificationsViewModel = koinViewModel()
     LifecycleResumeEffect(notificationsViewModel) {

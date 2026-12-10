@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { quizStrings as s } from "../quizStrings";
-import { QuizPresenterTopBar } from "./QuizPresenterTopBar";
+import { QuizPresenterTopBar, avatarInitial, getAvatarTone } from "./QuizPresenterTopBar";
 import "./QuizPresenter.css";
 
 export interface QuizPresenterLobbyProps {
@@ -18,31 +18,6 @@ export interface QuizPresenterLobbyProps {
   onClose?: () => void;
   isFullscreen?: boolean;
   onNewTab?: () => void;
-}
-
-const AVATAR_COLORS = [
-  "#e53935",
-  "#d81b60",
-  "#8e24aa",
-  "#5e35b1",
-  "#3949ab",
-  "#1e88e5",
-  "#039be5",
-  "#00acc1",
-  "#00897b",
-  "#43a047",
-  "#7cb342",
-  "#f4511e",
-];
-
-function getAvatarColor(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash << 5) - hash + key.charCodeAt(i);
-    hash |= 0;
-  }
-  const index = Math.abs(hash) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[index];
 }
 
 export function QuizPresenterLobby({
@@ -72,7 +47,7 @@ export function QuizPresenterLobby({
       width: 280,
       margin: 1,
       color: {
-        dark: "#0F1115",
+        dark: "#14201A",
         light: "#FFFFFF",
       },
       errorCorrectionLevel: "M",
@@ -146,18 +121,7 @@ export function QuizPresenterLobby({
                     className="lobby-qr-image"
                   />
                 ) : (
-                  <div
-                    style={{
-                      width: 230,
-                      height: 230,
-                      display: "grid",
-                      placeItems: "center",
-                      color: "#64748b",
-                      fontSize: 14,
-                    }}
-                  >
-                    QR Yükleniyor…
-                  </div>
+                  <div className="lobby-qr-loading">QR Yükleniyor…</div>
                 )}
               </div>
 
@@ -168,17 +132,14 @@ export function QuizPresenterLobby({
                   className="lobby-session-code"
                   onClick={handleCopySessionCode}
                   title="Oturum kodunu kopyala"
-                  style={{ background: "transparent", border: "1px dashed rgba(255, 255, 255, 0.3)", cursor: "pointer" }}
                 >
                   {sessionId}
-                  {copied ? (
-                    <span style={{ fontSize: "12px", marginLeft: "8px", color: "#81c784" }}>Kopyalandı!</span>
-                  ) : null}
+                  {copied ? <span className="lobby-session-copied">Kopyalandı</span> : null}
                 </button>
               </div>
 
               <div className="lobby-instructions">
-                <div style={{ fontWeight: 700, fontSize: "14px", color: "#ffffff", marginBottom: "4px" }}>
+                <div className="lobby-instructions__title">
                   {s.presenterHowToJoin}
                 </div>
                 <div className="lobby-step-item">
@@ -202,34 +163,42 @@ export function QuizPresenterLobby({
 
                 <button
                   type="button"
-                  className="lobby-lock-button"
+                  className="qp-btn qp-btn--secondary qp-btn--small"
                   onClick={onToggleLock}
                   disabled={busyAction}
                   title={locked ? s.presenterUnlockLobby : s.presenterLockLobby}
                 >
-                  {locked ? "🔒 " + s.presenterUnlockLobby : "🔓 " + s.presenterLockLobby}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d={locked ? "M8 11V7a4 4 0 0 1 8 0v4" : "M8 11V7a4 4 0 0 1 7.7-1.5"} />
+                  </svg>
+                  {locked ? s.presenterUnlockLobby : s.presenterLockLobby}
                 </button>
               </div>
 
               {players.length === 0 ? (
                 <div className="lobby-empty-players">
-                  <div className="lobby-empty-pulse">👥</div>
+                  <div className="lobby-empty-pulse" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <circle cx="9" cy="8" r="3.5" />
+                      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+                      <path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14a6.5 6.5 0 0 1 3 6" />
+                    </svg>
+                  </div>
                   <div className="lobby-empty-text">{s.presenterWaitingForPlayers}</div>
                 </div>
               ) : (
                 <div className="lobby-players-grid">
                   {players.map((player) => {
-                    const initial = (player.nickname || "?").charAt(0).toUpperCase();
-                    const color = getAvatarColor(player.userId || player.nickname);
 
                     return (
                       <div
                         key={player.userId}
                         className="player-chip"
-                        title={`${player.nickname} — Çıkarmak için '✕' butonuna tıklayın`}
+                        title={player.nickname}
                       >
-                        <span className="player-chip__avatar" style={{ backgroundColor: color }}>
-                          {initial}
+                        <span className="player-chip__avatar" style={getAvatarTone(player.nickname)}>
+                          {avatarInitial(player.nickname)}
                         </span>
                         <span className="player-chip__name">{player.nickname}</span>
                         <button
@@ -242,7 +211,9 @@ export function QuizPresenterLobby({
                           aria-label={`${player.nickname} ${s.presenterKickPlayer}`}
                           title={`${player.nickname} isimli katılımcıyı çıkar`}
                         >
-                          ✕
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                            <path d="M6 6l12 12M18 6L6 18" />
+                          </svg>
                         </button>
                       </div>
                     );
@@ -256,13 +227,12 @@ export function QuizPresenterLobby({
           <footer className="lobby-footer">
             <button
               type="button"
-              className="presenter-start-btn"
+              className="qp-btn qp-btn--primary qp-btn--large"
               onClick={onStartGame}
               disabled={busyAction || players.length === 0}
               aria-label={s.presenterStartGame}
             >
               <span>{s.presenterStartGame}</span>
-              <kbd className="kbd-badge">Space</kbd>
             </button>
           </footer>
         </div>

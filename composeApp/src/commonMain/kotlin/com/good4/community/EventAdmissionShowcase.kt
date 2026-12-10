@@ -86,6 +86,8 @@ fun EventAdmissionShowcase(stage: String) {
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             when (stage) {
+                "flow-community" -> EventEntryShowcaseFlow("community")
+                "flow-student" -> EventEntryShowcaseFlow("student")
                 "ticket" -> EventTicketDialog(communityId, entry, ayse, onDismiss = {})
                 "gate", "gate-dark", "gate-square", "gate-square-dark", "gate-none", "gate-none-dark",
                 "gate-manual", "gate-manual-dark", "gate-undo", "gate-undo-dark", "gate-ended", "gate-ended-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {

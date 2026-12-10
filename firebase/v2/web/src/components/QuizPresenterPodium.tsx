@@ -1,5 +1,5 @@
 import { quizStrings as s } from "../quizStrings";
-import { QuizPresenterTopBar } from "./QuizPresenterTopBar";
+import { QuizPresenterTopBar, avatarInitial, getAvatarTone } from "./QuizPresenterTopBar";
 import "./QuizPresenter.css";
 
 export interface QuizPresenterPodiumProps {
@@ -20,31 +20,6 @@ export interface QuizPresenterPodiumProps {
   onNewTab?: () => void;
 }
 
-const AVATAR_COLORS = [
-  "#e53935",
-  "#d81b60",
-  "#8e24aa",
-  "#5e35b1",
-  "#3949ab",
-  "#1e88e5",
-  "#039be5",
-  "#00acc1",
-  "#00897b",
-  "#43a047",
-  "#7cb342",
-  "#f4511e",
-];
-
-function getAvatarColor(key: string): string {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash << 5) - hash + key.charCodeAt(i);
-    hash |= 0;
-  }
-  const index = Math.abs(hash) % AVATAR_COLORS.length;
-  return AVATAR_COLORS[index];
-}
-
 function formatScore(score: number): string {
   return new Intl.NumberFormat("tr-TR").format(score);
 }
@@ -61,10 +36,41 @@ export function QuizPresenterPodium({
   isFullscreen,
   onNewTab,
 }: QuizPresenterPodiumProps) {
-  // Find top 3 winners for the Olympic podium
+  // Find top 3 winners for the podium
   const rank1 = podium.find((p) => p.rank === 1) || podium[0];
   const rank2 = podium.find((p) => p.rank === 2) || podium[1];
   const rank3 = podium.find((p) => p.rank === 3) || podium[2];
+
+  // Player docs arrive in Firestore id order: rank the table by score, ties share a place.
+  const ranked = [...players].sort(
+    (a, b) => b.score - a.score || a.nickname.localeCompare(b.nickname, "tr")
+  );
+  const rankOf = (index: number): number => {
+    let i = index;
+    while (i > 0 && ranked[i - 1].score === ranked[index].score) i--;
+    return i + 1;
+  };
+
+  const renderColumn = (
+    entry: { nickname: string; score: number } | undefined,
+    place: 1 | 2 | 3,
+    tone: "gold" | "silver" | "bronze"
+  ) => (
+    <div className={`podium-column podium-column--rank${place}`}>
+      {entry ? (
+        <div className="podium-user-bubble">
+          <span className="podium-avatar" style={getAvatarTone(entry.nickname)}>
+            {avatarInitial(entry.nickname)}
+          </span>
+          <div className="podium-player-name">{entry.nickname}</div>
+          <div className="podium-player-score">{formatScore(entry.score)} Puan</div>
+        </div>
+      ) : null}
+      <div className={`podium-pedestal podium-pedestal--${tone} ${entry ? "" : "podium-pedestal--empty"}`}>
+        <span className="podium-step-number">{place}</span>
+      </div>
+    </div>
+  );
 
   return (
     <div className="quiz-presenter" role="region" aria-label="Final Podyumu ve Sıralama">
@@ -84,88 +90,24 @@ export function QuizPresenterPodium({
         <div className="presenter-podium">
           {/* Hero Celebration Heading */}
           <div className="podium-hero">
-            <h1 className="podium-hero-title">🏆 {s.presenterPodiumHeading}</h1>
+            <h1 className="podium-hero-title">{s.presenterPodiumHeading}</h1>
             <p className="podium-hero-subtitle">
               Yarışmayı başarıyla tamamlayan tüm katılımcıları tebrik ederiz!
             </p>
           </div>
 
-          {/* 3-Step Olympic Podium: Rank 2 (Left), Rank 1 (Center), Rank 3 (Right) */}
+          {/* Podium: 2nd left, 1st centre, 3rd right */}
           <section className="podium-stage" aria-label="İlk 3 Podyumu">
-            {/* 2. Sıra: Gümüş (Solda) */}
-            <div className="podium-column podium-column--rank2">
-              {rank2 ? (
-                <>
-                  <div className="podium-user-bubble">
-                    <div className="podium-trophy" role="img" aria-label="Gümüş Madalya">
-                      🥈
-                    </div>
-                    <div className="podium-player-name">{rank2.nickname}</div>
-                    <div className="podium-player-score">{formatScore(rank2.score)} Puan</div>
-                  </div>
-                  <div className="podium-pedestal podium-pedestal--silver">
-                    <span className="podium-step-number">2</span>
-                  </div>
-                </>
-              ) : (
-                <div className="podium-pedestal podium-pedestal--silver" style={{ opacity: 0.3 }}>
-                  <span className="podium-step-number">2</span>
-                </div>
-              )}
-            </div>
-
-            {/* 1. Sıra: Altın (Ortada, En Yüksek) */}
-            <div className="podium-column podium-column--rank1">
-              {rank1 ? (
-                <>
-                  <div className="podium-user-bubble">
-                    <div className="podium-trophy podium-trophy--gold" role="img" aria-label="Altın Taç / Kupa">
-                      👑
-                    </div>
-                    <div className="podium-player-name">{rank1.nickname}</div>
-                    <div className="podium-player-score" style={{ color: "#ffd54f" }}>
-                      {formatScore(rank1.score)} Puan
-                    </div>
-                  </div>
-                  <div className="podium-pedestal podium-pedestal--gold">
-                    <span className="podium-step-number">1</span>
-                  </div>
-                </>
-              ) : (
-                <div className="podium-pedestal podium-pedestal--gold" style={{ opacity: 0.3 }}>
-                  <span className="podium-step-number">1</span>
-                </div>
-              )}
-            </div>
-
-            {/* 3. Sıra: Bronz (Sağda) */}
-            <div className="podium-column podium-column--rank3">
-              {rank3 ? (
-                <>
-                  <div className="podium-user-bubble">
-                    <div className="podium-trophy" role="img" aria-label="Bronz Madalya">
-                      🥉
-                    </div>
-                    <div className="podium-player-name">{rank3.nickname}</div>
-                    <div className="podium-player-score">{formatScore(rank3.score)} Puan</div>
-                  </div>
-                  <div className="podium-pedestal podium-pedestal--bronze">
-                    <span className="podium-step-number">3</span>
-                  </div>
-                </>
-              ) : (
-                <div className="podium-pedestal podium-pedestal--bronze" style={{ opacity: 0.3 }}>
-                  <span className="podium-step-number">3</span>
-                </div>
-              )}
-            </div>
+            {renderColumn(rank2, 2, "silver")}
+            {renderColumn(rank1, 1, "gold")}
+            {renderColumn(rank3, 3, "bronze")}
           </section>
 
           {/* Tam Katılımcı Sıralama Tablosu */}
           <section className="presenter-leaderboard-card" aria-label={s.presenterLeaderboardHeading}>
             <div className="presenter-leaderboard-title">
               <span>{s.presenterLeaderboardHeading}</span>
-              <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--qp-text-secondary)" }}>
+              <span className="presenter-leaderboard-count">
                 {s.presenterPlayersCount(players.length)}
               </span>
             </div>
@@ -174,40 +116,25 @@ export function QuizPresenterPodium({
               <table className="presenter-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "80px" }}>{s.presenterRankHeader}</th>
+                    <th>{s.presenterRankHeader}</th>
                     <th>{s.presenterPlayerHeader}</th>
-                    <th style={{ width: "160px" }}>{s.presenterCorrectCountHeader}</th>
-                    <th style={{ width: "160px", textAlign: "right" }}>{s.presenterScoreHeader}</th>
+                    <th>{s.presenterCorrectCountHeader}</th>
+                    <th className="is-num">{s.presenterScoreHeader}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {players.map((p, idx) => {
-                    const rank = p.rank || idx + 1;
-                    const initial = (p.nickname || "?").charAt(0).toUpperCase();
-                    const color = getAvatarColor(p.nickname);
-
-                    let badgeClass = "presenter-rank-badge--normal";
-                    let rankPrefix = `#${rank}`;
-                    if (rank === 1) {
-                      badgeClass = "presenter-rank-badge--1";
-                      rankPrefix = "🥇 1";
-                    } else if (rank === 2) {
-                      badgeClass = "presenter-rank-badge--2";
-                      rankPrefix = "🥈 2";
-                    } else if (rank === 3) {
-                      badgeClass = "presenter-rank-badge--3";
-                      rankPrefix = "🥉 3";
-                    }
-
+                  {ranked.map((p, idx) => {
+                    const rank = rankOf(idx);
+                    const badgeClass = rank <= 3 ? `presenter-rank-badge--${rank}` : "presenter-rank-badge--normal";
                     return (
-                      <tr key={idx}>
+                      <tr key={`${p.nickname}-${idx}`} className={rank === 1 ? "is-top" : undefined}>
                         <td>
-                          <span className={`presenter-rank-badge ${badgeClass}`}>{rankPrefix}</span>
+                          <span className={`presenter-rank-badge ${badgeClass}`}>{rank}</span>
                         </td>
                         <td>
                           <div className="presenter-player-cell">
-                            <span className="player-chip__avatar" style={{ backgroundColor: color }}>
-                              {initial}
+                            <span className="player-chip__avatar" style={getAvatarTone(p.nickname)}>
+                              {avatarInitial(p.nickname)}
                             </span>
                             <span>{p.nickname}</span>
                           </div>
@@ -215,7 +142,7 @@ export function QuizPresenterPodium({
                         <td>
                           <span className="presenter-correct-cell">{p.correctCount} Doğru</span>
                         </td>
-                        <td style={{ textAlign: "right" }}>
+                        <td className="is-num">
                           <span className="presenter-score-cell">{formatScore(p.score)} P</span>
                         </td>
                       </tr>
@@ -228,11 +155,11 @@ export function QuizPresenterPodium({
 
           {/* Alt Aksiyon Butonları */}
           <footer className="podium-actions">
-            <button type="button" className="podium-exit-btn" onClick={onExit}>
+            <button type="button" className="qp-btn qp-btn--secondary" onClick={onExit}>
               {s.presenterExit}
             </button>
             {onViewReport ? (
-              <button type="button" className="podium-report-btn" onClick={onViewReport}>
+              <button type="button" className="qp-btn qp-btn--primary" onClick={onViewReport}>
                 {s.presenterReport}
               </button>
             ) : null}

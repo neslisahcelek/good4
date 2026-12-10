@@ -26,13 +26,24 @@
     "public": "web/dist",
     "ignore": [
       "firebase.json",
-      "**/.*",
+      "**/.!(well-known)*",
       "**/node_modules/**"
     ],
     "rewrites": [
       {
+        "source": "/guncelle",
+        "destination": "/guncelle.html"
+      },
+      {
         "source": "/campus-email-verification",
         "destination": "/campus-email-verification.html"
+      },
+      {
+        "source": "/e/**",
+        "function": {
+          "functionId": "eventSharePage",
+          "region": "europe-west1"
+        }
       },
       {
         "source": "**",
@@ -40,6 +51,15 @@
       }
     ],
     "headers": [
+      {
+        "source": "/.well-known/apple-app-site-association",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      },
       {
         "source": "/",
         "headers": [

@@ -1,0 +1,38 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "NM79R577GW.com.good4.iosApp",
+          "NM79R577GW.com.good4.iosApp.test"
+        ],
+        "components": [
+          {
+            "/": "/e/*",
+            "comment": "Community event share pages (good4tr.com/e/<id>)"
+          },
+          {
+            "/": "/__/auth/links*",
+            "comment": "Firebase email sign-in links (firebaseapp.com)"
+          },
+          {
+            "/": "/campus-email-verification*",
+            "comment": "Campus email verification landing (firebaseapp.com)"
+          }
+        ],
+        "appID": "NM79R577GW.com.good4.iosApp",
+        "paths": [
+          "/e/*",
+          "/__/auth/links*",
+          "/campus-email-verification*"
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "NM79R577GW.com.good4.iosApp"
+    ]
+  }
+}

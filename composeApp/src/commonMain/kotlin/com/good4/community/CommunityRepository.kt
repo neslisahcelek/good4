@@ -290,6 +290,15 @@ class CommunityRepository(
         }
     }
 
+    /** Community of a published V2 event, for share links that carry only the event id. */
+    suspend fun publishedEventOrganizationId(eventId: String): String? {
+        if (!isV2) return null
+        return when (val result = store.getDocument("events", eventId, V2EventDto::class)) {
+            is Result.Success -> result.data.takeIf { it.status == "published" }?.organizationId?.takeIf { it.isNotBlank() }
+            is Result.Error -> null
+        }
+    }
+
     suspend fun publishedEntry(communityId: String, eventId: String): CommunityEntry? {
         if (!isV2) return entries(communityId, false).firstOrNull { it.id == eventId && it.data.status == "published" }
         return when (val result = store.getDocument("events", eventId, V2EventDto::class)) {

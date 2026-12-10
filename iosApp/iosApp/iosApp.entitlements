@@ -18,6 +18,7 @@
     <array>
         <string>webcredentials:good4tr.com</string>
         <string>applinks:good4tr-v2.firebaseapp.com</string>
+        <string>applinks:good4tr.com</string>
     </array>
 </dict>
 </plist>

@@ -112,6 +112,8 @@ export function QuizPresenterQuestion({
   const safeTotal = Math.max(1, totalSeconds || question.timeLimitSec || 20);
   const progressRatio = Math.max(0, Math.min(1, remainingSeconds / safeTotal));
   const strokeDashoffset = circumference * (1 - progressRatio);
+  // Same ring colours as the phone: lime, then yellow past half time, red for the last seconds.
+  const timerTone = isUrgent ? "presenter-timer-stroke--urgent" : progressRatio <= 0.5 ? "presenter-timer-stroke--warn" : "";
 
   const isTrueFalse = question.type === "true_false";
 
@@ -196,7 +198,7 @@ export function QuizPresenterQuestion({
               <svg className="presenter-timer-svg" viewBox="0 0 96 96">
                 <circle className="presenter-timer-bg" cx="48" cy="48" r={radius} />
                 <circle
-                  className={`presenter-timer-stroke ${isUrgent ? "presenter-timer-stroke--urgent" : ""}`}
+                  className={`presenter-timer-stroke ${timerTone}`}
                   cx="48"
                   cy="48"
                   r={radius}
@@ -224,13 +226,12 @@ export function QuizPresenterQuestion({
 
             <button
               type="button"
-              className="presenter-early-btn"
+              className="qp-btn qp-btn--secondary"
               onClick={onEarlyReveal}
               disabled={busyAction}
               aria-label={s.presenterEarlyReveal}
             >
               <span>{s.presenterEarlyReveal}</span>
-              <kbd className="kbd-badge">Space</kbd>
             </button>
           </footer>
         </div>

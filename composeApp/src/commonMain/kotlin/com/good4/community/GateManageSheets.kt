@@ -39,7 +39,7 @@ data class GateMember(val userId: String, val name: String, val isManager: Boole
 
 /** Bottom panel with grab handle, used for the manage sheets below. */
 @Composable
-private fun ManageFrame(visible: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun ManageFrame(visible: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ProvideGateType {
         Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
@@ -63,7 +63,7 @@ private fun ManageFrame(visible: Boolean, onDismiss: () -> Unit, content: @Compo
 }
 
 @Composable
-private fun SheetHeading(title: String, body: String) {
+internal fun SheetHeading(title: String, body: String) {
     Text(title, color = GatePalette.textPrimary, style = GateType.title, modifier = Modifier.padding(top = 16.dp))
     Text(body, color = GatePalette.textSecondary, style = GateType.meta, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
 }

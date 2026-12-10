@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Good4’u güncelle</title>
+<script>
+  // Sends phones straight to their own store; everyone else sees both store links below.
+  (function () {
+    var ua = navigator.userAgent || "";
+    var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (/Android/i.test(ua)) {
+      location.replace("intent://details?id=com.good4#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.good4;end");
+    } else if (ios) {
+      location.replace("https://apps.apple.com/tr/app/good4/id6762288474?l=tr");
+    }
+  })();
+</script>
+<style>
+  @font-face { font-family: Geist; src: url("/fonts/geist_semibold.ttf"); font-weight: 600; }
+  @font-face { font-family: Geist; src: url("/fonts/geist_regular.ttf"); font-weight: 400; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fff; color: #1d1d1b; font-family: Geist, -apple-system, sans-serif; }
+  main { width: min(360px, 88vw); text-align: center; }
+  img { width: 72px; height: 72px; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; margin: 18px 0 8px; }
+  p { color: #6e6e6b; margin: 0 0 24px; }
+  a { display: block; margin-top: 10px; padding: 14px; border-radius: 999px; background: #1d1d1b; color: #fff; text-decoration: none; font-weight: 600; }
+  a + a { background: rgba(29, 29, 27, 0.06); color: #1d1d1b; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/good4-logo.png" alt="Good4">
+  <h1>Good4’u güncelle</h1>
+  <p>Mağaza açılmadıysa telefonuna uygun olanı seç.</p>
+  <a href="https://apps.apple.com/tr/app/good4/id6762288474?l=tr">App Store’da aç</a>
+  <a href="https://play.google.com/store/apps/details?id=com.good4">Google Play’de aç</a>
+</main>
+</body>
+</html>

@@ -14,6 +14,7 @@ const DownloadPage = lazy(() => import("./DownloadPage"));
 const LandingPage = lazy(() => import("./LandingPage"));
 const CampusEmailLinkPage = lazy(() => import("./CampusEmailLinkPage"));
 const QuizJoinBridgePage = lazy(() => import("./QuizJoinBridgePage"));
+const VenuePage = lazy(() => import("./VenuePage"));
 
 const normalizedPath = window.location.pathname.replace(/\/$/, "") || "/";
 const isPrivacyPage = normalizedPath === "/gizlilik" || normalizedPath === "/privacy";
@@ -23,6 +24,9 @@ const isStandalonePrivacyPolicy = normalizedPath === "/gizlilik-politikasi";
 const isCommunityApplicationPage = normalizedPath === "/topluluk-basvuru";
 const isDownloadPage = normalizedPath === "/indir";
 const isCampusEmailLinkPage = normalizedPath === "/campus-email-verification";
+// A venue signs up from the QR on a community's phone, then uses the same address as its checkout.
+// Sample-data UI only (nothing is sent yet), so it stays off production builds until it is wired up.
+const isVenuePage = import.meta.env.DEV && (normalizedPath === "/mekan" || normalizedPath.startsWith("/mekan/"));
 const isQuizBridgePage = normalizedPath === "/quiz" || normalizedPath.startsWith("/quiz/");
 // Community managers have their own entrance at /topluluk-paneli, on any host.
 const isCommunityPortalPage = normalizedPath === "/topluluk-paneli" || normalizedPath.startsWith("/topluluk-paneli/");
@@ -37,7 +41,9 @@ if (isCommunityPortalPage) document.title = "Good4 Topluluk Paneli";
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <Suspense fallback={<main className="loading-page" role="status" aria-label="Good4"><span className="spinner spinner--green" /></main>}>
-      {isQuizBridgePage ? (
+      {isVenuePage ? (
+        <VenuePage />
+      ) : isQuizBridgePage ? (
         <QuizJoinBridgePage />
       ) : isCampusEmailLinkPage ? (
         <CampusEmailLinkPage />
