@@ -123,7 +123,7 @@ jobs:
 
           # Kaçışlı \\n veya bozuk satır sonlarını OpenSSL 3 uyumlu PEM formatına normalize et
           pk_norm = pk.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n").strip()
-          match = re.search(r"(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)(.*?)(-----END [A-Z0-9 ]+PRIVATE KEY-----)", pk_norm, re.S)
+          match = re.search(r"(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)(.*?)(-----END [A-Z0-9 ]*PRIVATE KEY-----)", pk_norm, re.S)
           if not match:
               print("::error::private_key geçerli PEM başlık/sonluk (BEGIN/END PRIVATE KEY) içermiyor. Google Cloud'dan yeni JSON anahtarı üretip PLAY_STORE_JSON_KEY secret'ını güncelleyin.")
               sys.exit(1)
