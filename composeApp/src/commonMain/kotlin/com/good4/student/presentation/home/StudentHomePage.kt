@@ -327,6 +327,8 @@ private fun ShortcutCard(tile: HomeShortcutUi, communityManager: Boolean, onClic
     val appearance = tile.shortcut.appearance(communityManager)
     val accent = appearance.accent
     val shape = RoundedCornerShape(18.dp)
+    // The map card also leads to the campus cats, so they stay reachable when the floating bubble is hidden.
+    val openCats = if (tile.shortcut == com.good4.student.home.HomeShortcut.CAMPUS_MAP) com.good4.campuscats.LocalOpenCampusCats.current else null
     Box(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(GatePalette.dock)
             .border(0.5.dp, GatePalette.stroke, shape).clickable(onClick = onClick),
@@ -337,7 +339,7 @@ private fun ShortcutCard(tile: HomeShortcutUi, communityManager: Boolean, onClic
                 Brush.horizontalGradient(0.45f to Color.Transparent, 1f to accent.copy(alpha = if (GatePalette.isDark) 0.16f else 0.11f)),
             ),
         )
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = 58.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = if (openCats != null) 160.dp else 58.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 appearance.title, color = GatePalette.textPrimary, style = GateType.label.copy(fontSize = 15.sp, lineHeight = 18.sp),
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -359,6 +361,7 @@ private fun ShortcutCard(tile: HomeShortcutUi, communityManager: Boolean, onClic
                     .background(accent.copy(alpha = 0.18f)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
+        openCats?.let { com.good4.campuscats.CampusCatsCardEntry(it, Modifier.align(Alignment.CenterEnd).padding(end = 60.dp)) }
         // The tilted tile sits on a straight offset "shadow" tile, as on the current cards.
         Box(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(38.dp)) {
             Box(

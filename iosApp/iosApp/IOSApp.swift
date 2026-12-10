@@ -29,6 +29,7 @@ struct IOSApp: App {
         CampusNativePushBridge.shared.launcher = NativeCampusPush.shared
         CampusEmailAuthBridge.shared.launcher = NativeCampusEmailAuthLauncher()
         StoreReviewBridge.shared.launcher = NativeStoreReviewLauncher()
+        CatCameraBridge.shared.camera = CatCameraProvider()
         AppUpdateStorefrontBridge.shared.provider = NativeAppUpdateStorefrontProvider()
         GoogleSignInBridge.shared.launcher = NativeGoogleSignInLauncher()
         let appleLauncher = NativeAppleSignInLauncher()

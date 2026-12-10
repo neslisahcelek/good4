@@ -431,7 +431,7 @@
 				INFOPLIST_FILE = "iosApp/Info-AnalyticsDisabled.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(GOOD4_APP_DISPLAY_NAME)";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak ve görsel çekmek için kamera erişimi gereklidir.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek ve yakınınızdaki noktaları bulmanıza yardımcı olmak için konumunuza erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -492,7 +492,7 @@
 				INFOPLIST_FILE = iosApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "$(GOOD4_APP_DISPLAY_NAME)";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak ve görsel çekmek için kamera erişimi gereklidir.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek ve yakınınızdaki noktaları bulmanıza yardımcı olmak için konumunuza erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -613,7 +613,7 @@
 				INFOPLIST_FILE = "iosApp/Info-AnalyticsDisabled.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Good4Test;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak ve görsel çekmek için kamera erişimi gereklidir.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek ve yakınınızdaki noktaları bulmanıza yardımcı olmak için konumunuza erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

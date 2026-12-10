@@ -258,6 +258,9 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Kampüs Kedileri (campusCats, campusCatMeets, campusCatVotes, campusCatPhotos,
+    // campusCatNotes, campusCatReports, campusCatUserState) is read and written only
+    // through the campus cat callables; the default rule below keeps it closed.
     // Kampüs Dolabı (marketListings, marketConversations, marketUserState,
     // marketReports, marketViolations) is read and written only through the
     // market callables, so the default rule below keeps it closed to clients.
