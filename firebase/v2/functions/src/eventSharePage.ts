@@ -65,7 +65,7 @@ export async function loadPublicEvent(database: Firestore, eventId: string): Pro
   const organizationId = event.get("organizationId");
   if (typeof organizationId !== "string" || !organizationId) return null;
   const organization = await database.doc(`organizations/${organizationId}`).get();
-  if (!organization.exists || organization.get("type") !== "community" || organization.get("status") !== "active") return null;
+  if (!organization.exists || organization.get("type") !== "community" || organization.get("status") !== "active" || organization.get("listed") === false) return null;
   const endsAt = event.get("endsAt");
   return {
     id: eventId,

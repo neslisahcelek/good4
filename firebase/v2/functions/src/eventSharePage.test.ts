@@ -14,6 +14,7 @@ beforeEach(async () => {
   await Promise.all([
     db.doc("organizations/community-org").set({ type: "community", status: "active", name: "Akdeniz Pazarlama Kulübü" }),
     db.doc("organizations/inactive-org").set({ type: "community", status: "inactive", name: "Kapalı" }),
+    db.doc("organizations/unlisted-org").set({ type: "community", status: "active", listed: false, name: "Dahili Test Topluluğu" }),
     db.doc("events/miami").set({
       organizationId: "community-org", title: "THE MIAMI NIGHT", status: "published",
       description: "DJ performansı\nÖdüllü oyunlar", location: "Kampüs Amfi",
@@ -25,6 +26,7 @@ beforeEach(async () => {
     db.doc("events/draft").set({ organizationId: "community-org", title: "Taslak", status: "draft", startsAt: Timestamp.fromDate(new Date("2026-12-11T17:00:00Z")) }),
     db.doc("events/cancelled").set({ organizationId: "community-org", title: "İptal", status: "cancelled", startsAt: Timestamp.fromDate(new Date("2026-12-11T17:00:00Z")) }),
     db.doc("events/closed-org").set({ organizationId: "inactive-org", title: "Kapalı topluluk", status: "published", startsAt: Timestamp.fromDate(new Date("2026-12-11T17:00:00Z")) }),
+    db.doc("events/unlisted-org").set({ organizationId: "unlisted-org", title: "Dahili test etkinliği", status: "published", startsAt: Timestamp.fromDate(new Date("2026-12-11T17:00:00Z")) }),
     db.doc("events/past").set({
       organizationId: "community-org", title: "Geçmiş", status: "published", location: "Kütüphane",
       startsAt: Timestamp.fromDate(new Date("2026-11-01T17:00:00Z")), endsAt: Timestamp.fromDate(new Date("2026-11-01T19:00:00Z")),
@@ -73,13 +75,13 @@ test("published event renders title, community, time, place and Open Graph tags 
   assert.doesNotMatch(html, /manager-1|registrationCount|capacity|>57<|>200</);
 });
 
-test("draft, cancelled, unknown and inactive-community events are not shown", async () => {
-  for (const path of ["/e/draft", "/e/cancelled", "/e/closed-org", "/e/nope", "/e/", "/"]) {
+test("draft, cancelled, unknown, unlisted and inactive-community events are not shown", async () => {
+  for (const path of ["/e/draft", "/e/cancelled", "/e/closed-org", "/e/unlisted-org", "/e/nope", "/e/", "/"]) {
     const result = await eventSharePageResponse(db, path, NOW);
     assert.equal(result.status, 404, path);
     assert.match(result.html, /Etkinlik bulunamadı/);
     assert.match(result.html, /noindex/);
-    assert.doesNotMatch(result.html, /Taslak|İptal|Kapalı topluluk/);
+    assert.doesNotMatch(result.html, /Taslak|İptal|Kapalı topluluk|Dahili test etkinliği|Dahili Test Topluluğu/);
   }
 });
 
