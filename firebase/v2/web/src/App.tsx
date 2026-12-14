@@ -4,11 +4,13 @@ import { normalizeCouponCode as normalizeCode, couponCodeRoute, formatCommunityC
 import { FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createAccountRequestScope } from "./accountRequestScope";
 import {
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from "firebase/auth";
@@ -16,7 +18,7 @@ import { httpsCallable } from "firebase/functions";
 import { IllustratedEmpty } from "./components/PanelBlocks";
 import { BusinessApplicationForm, BusinessPendingPanel, type BusinessApplicationView } from "./components/BusinessOnboarding";
 import { AdminHome } from "./components/AdminHome";
-import { auth, functions, getFirestoreDb } from "./firebase";
+import { auth, authHandlerIsSameOrigin, functions, getFirestoreDb } from "./firebase";
 import { CampusEventsAdmin } from "./components/CampusEventsAdmin";
 import { socialText } from "./socialStrings";
 import { EVENT_CATEGORIES } from "../../functions/src/eventCategories";
@@ -536,7 +538,43 @@ export function eventShareUrl(eventId: string): string {
 export async function signInWithGoogle(): Promise<void> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  await signInWithPopup(auth, provider);
+  // Mobile browsers (iOS Safari especially) block the Google popup; a full-page redirect always works
+  // there, but only when the auth handler is on our own domain (see firebase.ts).
+  if (authHandlerIsSameOrigin && prefersRedirectSignIn()) {
+    await signInWithRedirect(auth, provider);
+    return;
+  }
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (error) {
+    if (authHandlerIsSameOrigin && authErrorCode(error) === "auth/popup-blocked") {
+      await signInWithRedirect(auth, provider);
+      return;
+    }
+    throw error;
+  }
+}
+
+function prefersRedirectSignIn(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia?.("(pointer: coarse)").matches ?? false;
+}
+
+let redirectErrorPromise: Promise<string> | null = null;
+/** Error message from a Google redirect sign-in that just returned to the page, or "" if none. Resolved once per page load. */
+export function googleRedirectErrorMessage(): Promise<string> {
+  if (!authHandlerIsSameOrigin) return Promise.resolve("");
+  if (!redirectErrorPromise) {
+    redirectErrorPromise = getRedirectResult(auth).then(
+      () => "",
+      (error: unknown) => (isPopupDismissed(error) ? "" : authErrorMessage(error)),
+    );
+  }
+  return redirectErrorPromise;
+}
+
+function authErrorCode(error: unknown): string {
+  return typeof error === "object" && error && "code" in error ? String(error.code) : "";
 }
 
 export function isPopupDismissed(error: unknown): boolean {
@@ -549,7 +587,7 @@ export function authErrorMessage(error: unknown): string {
     ? String(error.code)
     : "";
   if (code === "auth/popup-blocked") {
-    return "Tarayıcı Google penceresini engelledi. Açılır pencerelere izin verip tekrar deneyin.";
+    return "Google giriş penceresi açılamadı. Butona tekrar dokunun; olmazsa sayfayı yenileyip yeniden deneyin.";
   }
   if (["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(code)) {
     return "E-posta veya şifre hatalı.";
@@ -685,6 +723,16 @@ function LoginScreen({ portal }: { portal: PortalEntrance }) {
   const [message, setMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void googleRedirectErrorMessage().then((text) => {
+      if (active && text) setMessage(text);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleGoogle() {
     setMessage("");
