@@ -279,7 +279,14 @@ fun CommunitiesScreen(
     } else if (studentView && community != null) {
         val upcoming = studentEventsFor(state.entries, StudentEventFilter.UPCOMING, state.registeredEventIds, now)
         val past = studentEventsFor(state.entries, StudentEventFilter.PAST, state.registeredEventIds, now)
+        var cardOpen by rememberSaveable(community.id) { mutableStateOf(false) }
+        // Coming back from the door: the new sticker should be here.
+        LifecycleResumeEffect(community.id) {
+            viewModel.loadRunCard()
+            onPauseOrDispose { }
+        }
         CompositionLocalProvider(LocalCommunityAvatarGradients provides avatarGradients) {
+        Box(Modifier.fillMaxSize()) {
         StudentCommunityPage(
             now = now,
             community = community,
@@ -310,7 +317,17 @@ fun CommunitiesScreen(
             canLoadMore = state.entriesCursor != null,
             onLoadMore = viewModel::loadMoreEntries,
             onBlock = { pendingBlock = community },
+            runCard = when {
+                !community.data.runCardEnabled -> null
+                state.runs != null -> ({ RunCardEntry(state.runs.orEmpty()) { cardOpen = true } })
+                state.runCardFailed -> ({ ErrorLine(stringResource(Res.string.run_card_load_error), viewModel::loadRunCard) })
+                else -> null
+            },
         )
+        if (community.data.runCardEnabled) RunCardLayer(
+            community, state.runs.orEmpty(), state.newRun, cardOpen, { cardOpen = it }, viewModel::markRunsSeen,
+        )
+        }
         }
     } else {
         Good4NestedScaffold(

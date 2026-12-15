@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -160,7 +161,7 @@ private fun StoryArt(story: RunStory, clubName: String, clubLogo: Painter?) {
             }
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (clubLogo != null) {
-                    Image(clubLogo, null, Modifier.size(54.dp).clip(CircleShape))
+                    Image(clubLogo, null, Modifier.size(54.dp).clip(CircleShape), contentScale = ContentScale.Crop)
                     Text(stringResource(Res.string.run_story_mark), color = CommunityAccent,
                         style = GateType.title, modifier = Modifier.padding(horizontal = 12.dp))
                 }

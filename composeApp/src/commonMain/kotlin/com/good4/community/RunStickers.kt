@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import com.good4.core.presentation.SocialSportLine
 import com.good4.core.presentation.CommunityAccent
 import com.good4.core.presentation.SocialSportPoster
@@ -76,7 +77,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The art a community picks for an event; the event's own name and date are written on its strip. */
-internal enum class RunSticker(val id: String, val label: StringResource, val art: DrawableResource, val stripInk: Color) {
+enum class RunSticker(val id: String, val label: StringResource, val art: DrawableResource, val stripInk: Color) {
     COFFEE_NIGHT("coffee-night", Res.string.run_sticker_coffee_night, Res.drawable.run_sticker_coffee_night, Color.White),
     COFFEE_DAY("coffee-day", Res.string.run_sticker_coffee_day, Res.drawable.run_sticker_coffee_day, Color.White),
     VOLLEYBALL("volleyball", Res.string.run_sticker_volleyball, Res.drawable.run_sticker_volleyball, StickerInk),
@@ -104,7 +105,7 @@ internal enum class RunMilestone(val count: Int, val art: DrawableResource) {
 }
 
 /** One attended event on the card. */
-internal data class EarnedRun(val eventId: String, val sticker: RunSticker, val title: String, val date: String)
+data class EarnedRun(val eventId: String, val sticker: RunSticker, val title: String, val date: String)
 
 private val StickerInk = Color(0xFF1D1D1B)
 internal val CardGreen = Color(0xFF07402D)
@@ -340,7 +341,8 @@ private fun CardDetail(item: Collectible, onClose: () -> Unit, onShare: (RunStor
 
 @Composable
 internal fun TrackLines(modifier: Modifier, color: Color = CardLane) {
-    Canvas(modifier) {
+    // The lanes run past their box; without the clip they show under the bottom bar.
+    Canvas(modifier.clipToBounds()) {
         val w = size.width
         val h = size.height
         rotate(-22f, pivot = center) {

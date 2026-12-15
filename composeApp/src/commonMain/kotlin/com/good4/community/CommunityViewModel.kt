@@ -88,7 +88,12 @@ data class CommunityState(
     val waitlistPositions: Map<String, Int> = emptyMap(),
     val waitlistLoadingIds: Set<String> = emptySet(),
     /** Ticket codes shown inline on the student's event page, keyed by event. */
-    val ticketTokens: Map<String, String> = emptyMap()
+    val ticketTokens: Map<String, String> = emptyMap(),
+    /** The student's runs with the open community, oldest first; null until they are loaded. */
+    val runs: List<EarnedRun>? = null,
+    val runCardFailed: Boolean = false,
+    /** A sticker the student just won and has not seen yet. */
+    val newRun: EarnedRun? = null
 ) {
     val canManage: Boolean get() = access.active && selected?.id in access.communityIds
     /** Door helpers scan and admit; editing, notes and the team stay with managers. */
@@ -112,6 +117,17 @@ internal fun CommunityState.withStudentRegistration(entryId: String, registered:
     )
 }
 
+/** How often the event page asks whether the door let the student in. */
+private const val RUN_CARD_REFRESH_MS = 20_000L
+
+/**
+ * A run club's event goes live with a sticker. Drafts can wait, and an event that was already live
+ * without one stays editable.
+ */
+internal fun CommunityState.needsSticker(editor: EventEditorState, status: String): Boolean =
+    selected?.data?.runCardEnabled == true && status == "published" &&
+        (editor.entryId == null || editor.initial.status == "draft" || editor.initial.runStickerId.isNotBlank())
+
 class CommunityViewModel(private val repository: CommunityRepository, private val admission: EventAdmissionGateway = NativeEventAdmissionGateway, private val analytics: AnalyticsTracker = NoOpAnalyticsTracker) : ViewModel() {
     private val mutable = MutableStateFlow(CommunityState())
     val state = mutable.asStateFlow()
@@ -119,6 +135,8 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
     private var couponIssueJob: Job? = null
     private var loadingJob: Job? = null
     private var registrationJob: Job? = null
+    private var runCardJob: Job? = null
+    private var runCardUpdatesJob: Job? = null
     private var featuredEventsJob: Job? = null
     private var featuredEventsKey: String? = null
     private var followingJob: Job? = null
@@ -141,6 +159,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     observedUserId = user?.uid
                     loadingJob?.cancel()
                     registrationJob?.cancel()
+                    stopRunCard()
                     featuredEventsJob?.cancel()
                     followingJob?.cancel()
                     featuredEventsKey = null
@@ -294,6 +313,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         couponCountdownJob?.cancel()
         loadingJob?.cancel()
         registrationJob?.cancel()
+        stopRunCard()
         mutable.update {
             it.copy(
                 selected = community,
@@ -321,9 +341,11 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 eventEditor = null,
                 gateResult = null, gateError = null, gateNotice = null,
                 staffMembers = emptyList(), staffInviteCode = null,
-                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap()
+                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap(),
+                runs = null, runCardFailed = false, newRun = null
             )
         }
+        loadRunCard()
         loadingJob = viewModelScope.launch {
             try {
                 val access = repository.access()
@@ -405,6 +427,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         couponCountdownJob?.cancel()
         loadingJob?.cancel()
         registrationJob?.cancel()
+        stopRunCard()
         mutable.update {
             it.copy(
                 selected = null,
@@ -427,7 +450,8 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 eventEditor = null,
                 gateResult = null, gateError = null, gateNotice = null,
                 staffMembers = emptyList(), staffInviteCode = null,
-                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap()
+                eventMessages = emptyMap(), waitlistPositions = emptyMap(), ticketTokens = emptyMap(),
+                runs = null, runCardFailed = false, newRun = null
             )
         }
     }
@@ -695,6 +719,55 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
     private fun CommunityState.withWaitlist(eventId: String, position: Int?) =
         copy(waitlistPositions = if (position == null) waitlistPositions - eventId else waitlistPositions + (eventId to position))
 
+    // ---------------------------------------------------------------- Student: run card
+
+    private fun stopRunCard() {
+        runCardJob?.cancel()
+        runCardUpdatesJob?.cancel()
+    }
+
+    /** Reads the card again; a read that is already running is left alone. */
+    fun loadRunCard() {
+        val community = mutable.value.selected ?: return
+        val uid = repository.currentUserId ?: return
+        if (!community.data.runCardEnabled || mutable.value.canManage || runCardJob?.isActive == true) return
+        val generation = selectionGeneration
+        runCardJob = viewModelScope.launch {
+            try {
+                val runs = repository.runCard(community.id)
+                if (generation != selectionGeneration || uid != repository.currentUserId) return@launch
+                val fresh = newlyEarnedRun(runs, loadSeenRunIds(uid), eventNow().date)
+                mutable.update {
+                    // The ticket is a dialog of its own and would cover the celebration.
+                    if (fresh != null) it.copy(runs = runs, runCardFailed = false, newRun = fresh, ticket = null, ticketEventId = null)
+                    else it.copy(runs = runs, runCardFailed = false, newRun = null)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (generation == selectionGeneration && uid == repository.currentUserId) mutable.update { it.copy(runCardFailed = true) }
+            }
+        }
+    }
+
+    /** While the student waits at the door, the sticker should appear without leaving the page. */
+    fun startRunCardUpdates() {
+        runCardUpdatesJob?.cancel()
+        runCardUpdatesJob = viewModelScope.launch {
+            while (true) {
+                loadRunCard()
+                delay(RUN_CARD_REFRESH_MS)
+            }
+        }
+    }
+
+    fun stopRunCardUpdates() { runCardUpdatesJob?.cancel() }
+
+    fun markRunsSeen() {
+        val uid = repository.currentUserId ?: return
+        saveSeenRunIds(uid, loadSeenRunIds(uid) + mutable.value.runs.orEmpty().map { it.eventId })
+        mutable.update { it.copy(newRun = null) }
+    }
+
     /** Loads the student's ticket code for the inline QR, without opening the ticket dialog. */
     fun loadTicketToken(entry: CommunityEntry) {
         val community = mutable.value.selected ?: return
@@ -722,7 +795,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         mutable.update { state ->
             val editor = state.eventEditor ?: return@update state
             state.copy(eventEditor = editor.copy(draft = draft, fieldErrors = if (editor.showErrors)
-                validateEventFields(draft, editor.initial.takeIf { editor.entryId != null }, eventNow()) else emptyMap()))
+                validateEventFields(draft, editor.initial.takeIf { editor.entryId != null }, eventNow(), state.needsSticker(editor, draft.status)) else emptyMap()))
         }
     }
 
@@ -735,7 +808,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         if (mutable.value.saving) return
         val draft = editor.draft.copy(title = editor.draft.title.trim(), description = editor.draft.description.trim(),
             location = editor.draft.location.trim(), kind = "event", status = status)
-        val errors = validateEventFields(draft, editor.initial.takeIf { editor.entryId != null }, eventNow())
+        val errors = validateEventFields(draft, editor.initial.takeIf { editor.entryId != null }, eventNow(), mutable.value.needsSticker(editor, status))
         mutable.update { it.copy(eventEditor = editor.copy(draft = draft, showErrors = errors.isNotEmpty(), fieldErrors = errors)) }
         if (errors.isEmpty()) save(editor.entryId, draft, editor.image) { closeEventEditor() }
     }
@@ -970,6 +1043,7 @@ internal val communityServerMessages = mapOf(
     "EVENT_END_BEFORE_START" to Res.string.community_error_event_end_before_start,
     "EVENT_DURATION_TOO_LONG" to Res.string.community_error_event_duration_too_long,
     "EVENT_CATEGORY_INVALID" to Res.string.community_error_event_category_invalid,
+    "RUN_CARD_NOT_ENABLED" to Res.string.run_card_error_closed, "RUN_STICKER_INVALID" to Res.string.run_sticker_row_hint,
     "CAPACITY_INVALID" to Res.string.community_error_capacity_invalid,
     "EVENT_NOT_EDITABLE" to Res.string.community_error_event_not_editable,
     "EVENT_ALREADY_PUBLISHED" to Res.string.community_error_event_already_published,

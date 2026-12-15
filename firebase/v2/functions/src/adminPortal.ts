@@ -38,6 +38,7 @@ export interface AdminCommunitySummary {
   status: string;
   listed: boolean;
   isTest: boolean;
+  runCardEnabled: boolean;
 }
 
 export interface LegacyBusinessSummary {
@@ -456,6 +457,7 @@ export async function getAdminDashboardService(
       status: String(document.get("status") ?? "active"),
       listed: document.get("listed") !== false,
       isTest: Boolean(document.get("isTest")),
+      runCardEnabled: document.get("runCardEnabled") === true,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "tr"));
   const linkedLegacyIds = new Set(businesses.map((business) => business.legacyTestBusinessId).filter(Boolean));

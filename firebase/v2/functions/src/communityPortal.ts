@@ -35,6 +35,7 @@ export interface CommunityPortalEntry {
   participants: Array<{ userId: string; displayName: string; registeredAt: string | null; checkedIn: boolean }>;
   imageUrl?: string;
   waitlistCount?: number;
+  runStickerId?: string;
 }
 
 export interface CommunityPortalDashboard {
@@ -45,6 +46,7 @@ export interface CommunityPortalDashboard {
     logoUrl: string;
     coverUrl: string;
     listed?: boolean;
+    runCardEnabled?: boolean;
   };
   followerCount: number;
   businesses: Array<{ id: string; name: string }>;
@@ -170,6 +172,7 @@ export async function getCommunityPortalDashboardService(
       registrationCount: integer(entry.get("registrationCount")),
       attendanceCount: integer(entry.get("attendanceCount")), participants: [],
       imageUrl: String(entry.get("imageUrl") ?? ""), waitlistCount: integer(entry.get("waitlistCount")),
+      runStickerId: String(entry.get("runStickerId") ?? ""),
     };
   });
   const couponEntries: CommunityPortalEntry[] = (legacyEntriesSnapshot?.docs ?? []).map((entry) => {
@@ -197,6 +200,7 @@ export async function getCommunityPortalDashboardService(
       logoUrl: String(organization.get("logoUrl") ?? legacyCommunity?.get("logoUrl") ?? ""),
       coverUrl: String(organization.get("coverUrl") ?? legacyCommunity?.get("coverUrl") ?? ""),
       listed: organization.get("listed") !== false,
+      runCardEnabled: organization.get("runCardEnabled") === true,
     },
     followerCount: integer(organization.get("followerCount")),
     nextCursor: (includeLegacy ? legacyEntriesSnapshot : eventsSnapshot)?.size === pageSize
@@ -220,7 +224,7 @@ export async function saveCommunityPortalEntryService(
       date: input.date, time: input.time, endDate: input.endDate, endTime: input.endTime,
       location: input.location, capacity: input.capacity,
       status: input.status === "draft" ? "draft" : "published", imageUrl: input.imageUrl,
-      categoryId: input.categoryId,
+      categoryId: input.categoryId, runStickerId: input.runStickerId,
     });
     return { entryId: result.eventId, status: result.status === "draft" ? "draft" : "published" };
   }

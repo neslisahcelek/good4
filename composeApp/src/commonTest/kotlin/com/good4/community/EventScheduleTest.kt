@@ -73,6 +73,8 @@ class EventScheduleTest {
         assertEquals(emptyMap(), validateEventFields(complete, null, now))
         assertEquals(setOf(EventField.END), validateEventFields(complete.copy(endTime = "17:00"), null, now).keys)
         assertEquals(setOf(EventField.CAPACITY), validateEventFields(complete.copy(capacity = 100_001), null, now).keys)
+        assertEquals(setOf(EventField.STICKER), validateEventFields(complete, null, now, needsSticker = true).keys)
+        assertEquals(emptyMap(), validateEventFields(complete.copy(runStickerId = "night"), null, now, needsSticker = true))
     }
 
     @Test

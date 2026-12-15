@@ -73,7 +73,7 @@ fun MainViewController(): UIViewController {
         }
     ) {
         if (runStickerDemo) {
-            com.good4.community.RunStickerDemo { platform.UIKit.UIAccessibilityIsReduceMotionEnabled() }
+            com.good4.community.RunStickerDemo { com.good4.core.util.isReduceMotionEnabled() }
         } else if (campusCatsShowcase != null) {
             Good4Theme {
                 when (campusCatsShowcase) {

@@ -39,7 +39,9 @@ data class CommunityDto(
     val coverUrl: String = "",
     /** Instagram username without "@", as `InstagramHandle.normalize` leaves it. */
     val instagram: String = "",
-    val listed: Boolean = true
+    val listed: Boolean = true,
+    /** Good4 turned on stickers and the run card for this community. */
+    val runCardEnabled: Boolean = false
 )
 
 @Serializable
@@ -55,7 +57,8 @@ data class V2OrganizationDto(
     val name: String = "", val type: String = "", val status: String = "",
     val university: String = "", val description: String = "", val logoUrl: String = "", val coverUrl: String = "",
     val instagram: String = "",
-    val listed: Boolean = true
+    val listed: Boolean = true,
+    val runCardEnabled: Boolean = false
 )
 
 @Serializable
@@ -99,7 +102,7 @@ data class V2EventDto(
     val startsAt: Long = 0, val endsAt: Long = 0, val timezone: String = "Europe/Istanbul",
     val location: String = "", val imageUrl: String = "", val capacity: Int = 0,
     val registrationCount: Int = 0, val attendanceCount: Int = 0, val status: String = "published",
-    val categoryId: String = "", val waitlistCount: Int = 0
+    val categoryId: String = "", val waitlistCount: Int = 0, val runStickerId: String = ""
 )
 
 /** A community's note on an event page ("the room changed"). */
@@ -140,7 +143,9 @@ data class CommunityEntryDto(
     val categoryId: String = "",
     val registrationCount: Int = 0,
     val attendanceCount: Int = 0,
-    val waitlistCount: Int = 0
+    val waitlistCount: Int = 0,
+    /** [RunSticker] id that attendees earn; blank for events without one. */
+    val runStickerId: String = ""
 )
 
 @Serializable
@@ -217,7 +222,8 @@ class CommunityRepository(
             is Result.Success -> result.data.map {
                 Community(it.id, CommunityDto(it.data.name, it.data.university, it.data.description, it.data.logoUrl, it.data.coverUrl,
                     // Stored values may still be pasted links; keep only a username the page can link to safely.
-                    instagram = InstagramHandle.normalize(it.data.instagram).orEmpty(), listed = it.data.listed))
+                    instagram = InstagramHandle.normalize(it.data.instagram).orEmpty(), listed = it.data.listed,
+                    runCardEnabled = it.data.runCardEnabled))
             }.sortedBy { it.data.name }
             is Result.Error -> error("Topluluklar yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.")
         }
@@ -465,7 +471,8 @@ class CommunityRepository(
             attendanceCount = event.attendanceCount,
             waitlistCount = event.waitlistCount,
             status = event.status,
-            categoryId = event.categoryId
+            categoryId = event.categoryId,
+            runStickerId = event.runStickerId
         ))
     }
 
@@ -490,6 +497,8 @@ class CommunityRepository(
                 put("categoryId", entry.categoryId)
                 put("status", if (entry.status == "draft") "draft" else "published")
                 put("imageUrl", entry.imageUrl)
+                // Absent keeps the saved one; the server refuses it for communities without the run card.
+                if (entry.runStickerId.isNotBlank()) put("runStickerId", entry.runStickerId)
             })
             return
         }
@@ -748,6 +757,16 @@ class CommunityRepository(
                 waitlistPosition = item["waitlistPosition"]?.jsonPrimitive?.intOrNull,
             )
         }
+
+    /** The student's runs with [communityId], oldest first; a run whose sticker this version can't draw is left out. */
+    suspend fun runCard(communityId: String): List<EarnedRun> =
+        callV2Function("getMyRunCard", buildJsonObject { put("organizationId", communityId) })["runs"]
+            ?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { item ->
+                fun text(key: String) = item[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val sticker = RunSticker.fromId(text("stickerId")) ?: return@mapNotNull null
+                val startsAt = runCatching { Instant.parse(text("startsAt")) }.getOrNull() ?: return@mapNotNull null
+                EarnedRun(text("eventId"), sticker, text("title"), startsAt.toLocalDateTime(EventTimeZone).date.toString())
+            }
 
     suspend fun createCouponCode(communityId: String, entry: CommunityEntry): String {
         if (isV2) {

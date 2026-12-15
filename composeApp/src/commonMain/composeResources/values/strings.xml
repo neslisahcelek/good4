@@ -2310,4 +2310,6 @@
     <string name="run_new_badge">Yeni rozet</string>
     <string name="run_share_card">Kartımı paylaş</string>
     <string name="run_finish">Tamam</string>
+    <string name="run_card_load_error">Koşu Kartın yüklenemedi. Tekrar denemek için dokun.</string>
+    <string name="run_card_error_closed">Koşu Kartı bu topluluk için kapalı.</string>
 </resources>

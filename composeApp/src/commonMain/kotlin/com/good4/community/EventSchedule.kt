@@ -216,12 +216,13 @@ internal fun CommunityEntryDto.matchingDuration(): EventDuration? {
 
 enum class EventField(val labelResource: StringResource) {
     TITLE(Res.string.campus_closet_baslik), CATEGORY(Res.string.campus_closet_kategori), DESCRIPTION(Res.string.campus_closet_aciklama),
-    START(Res.string.community_baslangic), END(Res.string.community_bitis), LOCATION(Res.string.community_konum), CAPACITY(Res.string.community_kontenjan);
+    START(Res.string.community_baslangic), END(Res.string.community_bitis), LOCATION(Res.string.community_konum), CAPACITY(Res.string.community_kontenjan),
+    STICKER(Res.string.run_sticker_row_title);
     val label: String @Composable get() = stringResource(labelResource)
 }
 
 /** Per-field messages for the event form, in the order the fields appear. */
-internal fun validateEventFields(entry: CommunityEntryDto, initial: CommunityEntryDto?, now: LocalDateTime): Map<EventField, UiText> {
+internal fun validateEventFields(entry: CommunityEntryDto, initial: CommunityEntryDto?, now: LocalDateTime, needsSticker: Boolean = false): Map<EventField, UiText> {
     val errors = linkedMapOf<EventField, UiText>()
     if (entry.title.isBlank()) errors[EventField.TITLE] = UiText.StringResourceId(Res.string.community_etkinlige_bir_baslik_ver)
     else if (entry.title.length > 120) errors[EventField.TITLE] = UiText.StringResourceId(Res.string.community_baslik_en_fazla_120_karakter_olabilir)
@@ -245,6 +246,7 @@ internal fun validateEventFields(entry: CommunityEntryDto, initial: CommunityEnt
     }
     if (entry.location.isBlank()) errors[EventField.LOCATION] = UiText.StringResourceId(Res.string.community_etkinligin_yerini_yaz)
     if (entry.capacity > 100_000) errors[EventField.CAPACITY] = UiText.StringResourceId(Res.string.community_en_fazla_100_000)
+    if (needsSticker && RunSticker.fromId(entry.runStickerId) == null) errors[EventField.STICKER] = UiText.StringResourceId(Res.string.run_sticker_row_hint)
     return errors
 }
 

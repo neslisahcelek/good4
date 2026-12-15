@@ -10,8 +10,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.good4.core.util.shareText
 import good4.composeapp.generated.resources.*
 import kotlinx.datetime.LocalDateTime
@@ -49,6 +51,15 @@ internal fun StudentEventScreen(
     LaunchedEffect(entry.id) {
         viewModel.loadEventMessages(entry.id)
         viewModel.refreshWaitlist(entry)
+    }
+    val sticker = data.runSticker(community.data)
+    val earned = state.runs.orEmpty().any { it.eventId == entry.id }
+    // From the opening of the door until the entry is recorded; the sticker then shows up on its own.
+    val waitingForSticker = sticker != null && !earned && entry.id in state.registeredEventIds && data.isDoorOpen(now)
+    var cardOpen by rememberSaveable(entry.id) { mutableStateOf(false) }
+    LifecycleResumeEffect(entry.id, waitingForSticker) {
+        if (waitingForSticker) viewModel.startRunCardUpdates()
+        onPauseOrDispose { viewModel.stopRunCardUpdates() }
     }
     LaunchedEffect(entry.id, registered) { if (registered) viewModel.loadTicketToken(entry) }
     CommunityBackHandler {
@@ -89,6 +100,8 @@ internal fun StudentEventScreen(
             message = message,
             messageIsError = state.error != null,
             onDismissMessage = { viewModel.clearError(); viewModel.clearRegistrationFeedback() },
+            // A past event the student missed has nothing left to win.
+            reward = sticker?.takeIf { earned || !data.hasEnded(now) }?.let { { RunStickerReward(it, data, earned) } },
         )
         GateActionSheet(
             visible = menuOpen,
@@ -109,6 +122,9 @@ internal fun StudentEventScreen(
             destructive = true,
             onConfirm = { confirmCancel = false; viewModel.toggleRegistration(entry) },
             onDismiss = { confirmCancel = false },
+        )
+        if (community.data.runCardEnabled) RunCardLayer(
+            community, state.runs.orEmpty(), state.newRun, cardOpen, { cardOpen = it }, viewModel::markRunsSeen,
         )
     }
 }
