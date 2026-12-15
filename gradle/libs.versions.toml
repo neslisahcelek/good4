@@ -19,6 +19,9 @@ koin = "4.1.1"
 ktor = "3.0.0"
 coil3 = "3.0.4"
 maplibre-compose = "0.9.1"
+camerax = "1.4.2"
+mlkit-object-detection = "17.0.2"
+mlkit-image-labeling = "17.0.9"
 ksp = "2.1.21-2.0.2"
 sqlite = "2.5.0"
 room = "2.7.0"
@@ -32,6 +35,12 @@ androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscree
 jetbrains-compose-navigation = { group = "org.jetbrains.androidx.navigation", name = "navigation-compose", version.ref= "navigationCompose"}
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinSerialization" }
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinx-datetime" }
+
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+mlkit-object-detection = { module = "com.google.mlkit:object-detection", version.ref = "mlkit-object-detection" }
+mlkit-image-labeling = { module = "com.google.mlkit:image-labeling", version.ref = "mlkit-image-labeling" }
 
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase-bom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }

@@ -2063,6 +2063,8 @@
     <string name="community_coupon_live_body">%1$s kaydoldu. Öğrenciler kuponu şimdi görebilir.</string>
     <string name="community_coupon_done">Bitti</string>
     <!-- Campus cats: catch screen (prototype) -->
+    <string name="cat_camera_unavailable_title">Kamera açılamadı</string>
+    <string name="cat_camera_unavailable_body">Kedi yakalamak için telefonunun ayarlarından Good4’a kamera izni ver, sonra tekrar dene.</string>
     <string name="cat_catch_searching">Etrafta bir kedi var mı? Kameraya al</string>
     <string name="cat_catch_distance">Biraz daha yaklaş · %1$s m</string>
     <string name="cat_catch_too_close">Çok yaklaştın, onu ürkütmeyelim</string>

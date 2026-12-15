@@ -1,5 +1,8 @@
 package com.good4.core.presentation.components
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -128,6 +131,20 @@ actual fun ProductImagePicker(
         }
     }
 
+    fun openCamera() {
+        try {
+            val uri = createTempImageUri(context)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (_: Exception) {
+            onError(cameraOpenFailedMessage)
+        }
+    }
+    // The manifest declares CAMERA (campus cats), so Android refuses the camera app without the grant.
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) openCamera() else onError(cameraOpenFailedMessage) }
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -155,13 +172,8 @@ actual fun ProductImagePicker(
             }
             OutlinedButton(
                 onClick = {
-                    try {
-                        val uri = createTempImageUri(context)
-                        pendingCameraUri = uri
-                        cameraLauncher.launch(uri)
-                    } catch (_: Exception) {
-                        onError(cameraOpenFailedMessage)
-                    }
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
+                    else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                 }
             ) {
                 Text(text = cameraLabel)
