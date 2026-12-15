@@ -1,14 +1,44 @@
 import { type Firestore, type Transaction, FieldValue, Timestamp } from "firebase-admin/firestore";
 
+/** Written in the same transaction that hides/deletes a record. Never discard a failed Storage job. */
+export function queuePhotoPrefixDeletion(
+  database: Firestore, transaction: Transaction, jobId: string, prefix: string, ownerUid?: unknown,
+): void {
+  transaction.set(database.doc(`marketPhotoDeletions/${jobId}`), {
+    prefix,
+    ...(typeof ownerUid === "string" ? { ownerUid } : {}),
+    attemptedAt: Timestamp.fromMillis(0),
+  }, { merge: true });
+}
+
 /** Written in the same transaction that hides/deletes a listing. Never discard a failed Storage job. */
 export function queueMarketPhotoDeletion(
   database: Firestore, transaction: Transaction, listingId: string, ownerUid?: unknown,
 ): void {
-  transaction.set(database.doc(`marketPhotoDeletions/${listingId}`), {
-    prefix: `market-listings/${listingId}/`,
-    ...(typeof ownerUid === "string" ? { ownerUid } : {}),
-    attemptedAt: Timestamp.fromMillis(0),
-  }, { merge: true });
+  queuePhotoPrefixDeletion(database, transaction, listingId, `market-listings/${listingId}/`, ownerUid);
+}
+
+/** Tries to delete [prefix] immediately; persists a retry job if Storage fails. */
+export async function deleteOrQueuePhotoPrefix(
+  database: Firestore,
+  jobId: string,
+  prefix: string,
+  deletePhotos: (prefix: string) => Promise<void>,
+  ownerUid?: unknown,
+  now = Date.now(),
+): Promise<boolean> {
+  try {
+    await deletePhotos(prefix);
+    return true;
+  } catch {
+    await database.doc(`marketPhotoDeletions/${jobId}`).set({
+      prefix,
+      ...(typeof ownerUid === "string" ? { ownerUid } : {}),
+      attemptedAt: Timestamp.fromMillis(now),
+      attempts: FieldValue.increment(1),
+    }, { merge: true }).catch(() => undefined);
+    return false;
+  }
 }
 
 export async function tryMarketPhotoDeletion(

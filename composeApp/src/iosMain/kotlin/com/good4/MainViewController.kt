@@ -57,14 +57,17 @@ fun MainViewController(): UIViewController {
         null
     }
 
+    if (campusCatsShowcase != null) {
+        // Only `live` talks to the server; the drawn-scene previews keep the guides' sample cats.
+        com.good4.campuscats.CampusCatsCloud.enabled = campusCatsShowcase == "live"
+    }
+
     val controller = ComposeUIViewController(
         configure = {
             enforceStrictPlistSanityCheck = false
         }
     ) {
         if (campusCatsShowcase != null) {
-            // Only `live` talks to the server; the drawn-scene previews keep the guides' sample cats.
-            com.good4.campuscats.CampusCatsCloud.enabled = campusCatsShowcase == "live"
             Good4Theme {
                 when (campusCatsShowcase) {
                     "live" -> com.good4.campuscats.CampusCatsApp()

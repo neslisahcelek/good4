@@ -56,13 +56,21 @@ enum class AnalyticsScreen(val feature: String, val value: String) {
     QUIZ_HOST("quiz", "quiz_host"),
     QUIZ_REPORT("quiz", "quiz_report"),
     MY_EVENTS("community", "my_events"),
-    STAFF_CODE("community", "staff_code")
+    STAFF_CODE("community", "staff_code"),
+    CAMPUS_CATS("campus_cats", "campus_cats_home"),
+    CAMPUS_CATS_MAP("campus_cats", "campus_cats_map"),
+    CAMPUS_CATS_ALBUM("campus_cats", "campus_cats_album"),
+    CAMPUS_CATS_ATLAS("campus_cats", "campus_cats_atlas"),
+    CAMPUS_CATS_RANKING("campus_cats", "campus_cats_ranking"),
+    CAMPUS_CATS_CAMERA("campus_cats", "campus_cats_camera"),
+    CAMPUS_CATS_PROFILE("campus_cats", "campus_cats_profile")
 }
 
 /** Only catalogued values can cross the analytics boundary. Never accept user text or IDs. */
 enum class AnalyticsTarget(val value: String) {
     COMMUNITIES("communities"), CLASS_SCHEDULE("class_schedule"), SOCIAL_ACTIVITIES("social_activities"),
     CAMPUS_EVENTS("campus_events"),
+    CAMPUS_CATS("campus_cats"),
     CAMPUS_CLOSET("campus_closet"), CAMPUS_MAP("campus_map"), ACADEMIC_CALENDAR("academic_calendar"),
     SUSPENDED_MEALS("suspended_meals"), TOP_UP("top_up"), TENNIS("tennis"),
     PHONE_NUMBERS("phone_numbers"), FEEDBACK("feedback"), ALL("all"),
@@ -100,6 +108,7 @@ enum class Interaction(val feature: String, val screen: String, val action: Stri
     COUPON_OPEN("community", "community_detail", "open_coupon"),
     COUPON_ISSUE("community", "coupon", "request_code"),
     EVENT_REGISTER("community", "event", "register"), EVENT_UNREGISTER("community", "event", "unregister"),
+    EVENT_SHARE("community", "event", "share_link"), EVENT_COPY_LINK("community", "event", "copy_link"),
     COMMUNITY_FOLLOW("community", "community_detail", "follow"),
     COMMUNITY_UNFOLLOW("community", "community_detail", "unfollow"),
     CLOSET_OPEN_LISTING("campus_closet", "closet_feed", "open_listing"),
@@ -143,7 +152,14 @@ enum class Interaction(val feature: String, val screen: String, val action: Stri
     QUIZ_HOST_REVEAL("quiz", "quiz_host", "reveal_question"),
     QUIZ_HOST_LOCK("quiz", "quiz_host", "toggle_lock"),
     QUIZ_HOST_KICK("quiz", "quiz_host", "kick_player"),
-    QUIZ_HOST_CANCEL("quiz", "quiz_host", "cancel_session");
+    QUIZ_HOST_CANCEL("quiz", "quiz_host", "cancel_session"),
+    CATS_CAMERA_OPEN("campus_cats", "campus_cats_home", "open_camera"),
+    CATS_MEET("campus_cats", "campus_cats_camera", "meet_cat"),
+    CATS_UNMEET("campus_cats", "campus_cats_camera", "undo_meet"),
+    CATS_DISCOVER("campus_cats", "campus_cats_camera", "discover_cat"),
+    CATS_VOTE("campus_cats", "campus_cats_profile", "vote_trait"),
+    CATS_NOTE("campus_cats", "campus_cats_profile", "add_note"),
+    CATS_REPORT("campus_cats", "campus_cats_profile", "report_content");
 
     internal fun parameters(target: AnalyticsTarget?) = buildMap {
         put("feature", feature); put("screen", screen); put("action", action)

@@ -33,7 +33,8 @@ let deps: CampusCatDeps;
 beforeEach(async () => {
   await Promise.all([
     "users", "campusCats", "campusCatMeets", "campusCatVotes", "campusCatPhotos",
-    "campusCatNotes", "campusCatReports", "campusCatUserState", "campusCatMonthly", "campusCatMonthAwards",
+    "campusCatNotes", "campusCatReports", "campusCatUserState", "campusCatMonthly",
+    "campusCatMonthAwards", "marketPhotoDeletions",
   ].map((collection) => db.recursiveDelete(db.collection(collection))));
   saved = [];
   deleted = [];
@@ -201,14 +202,43 @@ test("discoveries are limited per day", async () => {
   await discover("Ertesi gün", finder, false);
 });
 
-test("a photo over today's photo limit is dropped but the sighting still counts", async () => {
+test("a photo over today's photo limit is skipped before upload and the sighting still counts", async () => {
   const cat = await discover("Duman", finder, false);
   await db.doc(`campusCatUserState/${friend}`).set({ dayKey: "2026-12-09", photosToday: CAMPUS_CAT_LIMITS.photosPerDay });
   const result = await meetCampusCatService(db, friend, { catId: cat.id, photo: await photo() }, deps);
   assert.equal(result.photoSaved, false);
   assert.equal(result.sightings, 1);
-  assert.equal(deleted.length, 1);
+  assert.equal(saved.length, 0);
+  assert.equal(deleted.length, 0);
   assert.equal((await db.collection("campusCatPhotos").get()).size, 0);
+});
+
+test("undo only takes back the latest sighting once, cleans votes on first meet undo, and queues failed Storage deletes", async () => {
+  const cat = await discover("Duman", finder, false);
+  await meetCampusCatService(db, friend, { catId: cat.id, photo: await photo() }, deps);
+  await voteCampusCatService(db, friend, { catId: cat.id, traits: ["SWEET"] }, deps);
+  await meetCampusCatService(db, friend, { catId: cat.id }, deps);
+
+  // First undo rolls back the 2nd sighting; a repeated undo must fail so older sightings stay intact.
+  await undoCampusCatMeetService(db, friend, { catId: cat.id }, deps);
+  assert.equal((await db.doc(`campusCatMeets/${cat.id}_${friend}`).get()).get("sightings"), 1);
+  await assert.rejects(undoCampusCatMeetService(db, friend, { catId: cat.id }, deps), /CAT_UNDO_NOT_AVAILABLE/);
+
+  // Finder's 2nd sighting can be undone while keeping the original discovery.
+  await meetCampusCatService(db, finder, { catId: cat.id }, deps);
+  await undoCampusCatMeetService(db, finder, { catId: cat.id }, deps);
+  assert.equal((await db.doc(`campusCatMeets/${cat.id}_${finder}`).get()).get("sightings"), 1);
+  await assert.rejects(undoCampusCatMeetService(db, finder, { catId: cat.id }, deps), /CAT_UNDO_NOT_AVAILABLE/);
+
+  // Undoing a 1-sighting meet removes the user's vote too, and queues a durable retry job if Storage fails.
+  const cat2 = await discover("Pamuk", finder, false);
+  await meetCampusCatService(db, visitor, { catId: cat2.id, photo: await photo() }, deps);
+  await voteCampusCatService(db, visitor, { catId: cat2.id, traits: ["SHY"] }, deps);
+  deps.photos.deletePrefix = async () => { throw new Error("storage offline"); };
+  await undoCampusCatMeetService(db, visitor, { catId: cat2.id }, deps);
+  assert.equal((await db.doc(`campusCatVotes/${cat2.id}_${visitor}`).get()).exists, false);
+  assert.equal((await db.doc(`campusCats/${cat2.id}`).get()).get("voterCount"), 0);
+  assert.equal((await db.collection("marketPhotoDeletions").get()).size, 1);
 });
 
 test("three reports hide a photo; a moderator can bring it back", async () => {
@@ -254,6 +284,7 @@ test("account deletion removes the player's photos, notes, votes and sightings; 
   await voteCampusCatService(db, friend, { catId: cat.id, traits: ["SWEET"] }, deps);
   await voteCampusCatService(db, finder, { catId: cat.id, traits: ["SWEET", "SHY"] }, deps);
   await addCampusCatNoteService(db, finder, { catId: cat.id, text: "Kütüphanenin önünde uyuyor." }, deps);
+  await reportCampusCatContentService(db, friend, { targetType: "cat", targetId: cat.id, reason: "other" }, deps);
 
   await eraseCampusCatsForUser(db, finder, deps.photos.deletePrefix);
 
@@ -265,9 +296,12 @@ test("account deletion removes the player's photos, notes, votes and sightings; 
   const stored = await db.doc(`campusCats/${cat.id}`).get();
   assert.equal(stored.get("firstFinderUid"), "deleted-account");
   assert.equal(stored.get("firstFinderName"), "");
+  assert.equal(stored.get("metCount"), 1);
   assert.equal(stored.get("voterCount"), 1);
   assert.deepEqual(stored.get("traitCounts"), { SWEET: 1, NAUGHTY: 0, FRIENDLY: 0, SHY: 0 });
   assert.equal(stored.get("coverUrl"), null, "the cover was the deleted player's photo");
+  const reportsStillWithUid = await db.collection("campusCatReports").where("reportedUid", "==", finder).get();
+  assert.equal(reportsStillWithUid.size, 0, "reportedUid must be scrubbed on account deletion");
   const page = await getCampusCatService(db, friend, { catId: cat.id });
   assert.equal(page.photos.length, 1);
   assert.equal(page.photos[0]!.isMine, true);
@@ -324,18 +358,21 @@ test("the leaderboard ranks this month's players, ties to whoever got there firs
   assert.equal(finderView.badges.discoveries, 1, "a find counts once three players have met it");
 });
 
-test("the month's top three get the Ayın Kedi Dostu badge once", async () => {
+test("the month's top three get the Ayın Kedi Dostu badge once and disabled accounts are skipped", async () => {
   const cat = await discover("Duman", finder, false);
   await meetCampusCatService(db, friend, { catId: cat.id }, deps);
-  deps.now = () => Date.UTC(2026, 11, 31, 21, 10);
+  await db.doc(`users/${finder}`).update({ status: "disabled" });
+  deps.now = () => Date.UTC(2026, 11, 31, 21, 40);
   const result = await awardCampusCatsMonthService(db, deps);
-  assert.deepEqual(result, { month: "2026-12", awarded: 2 });
-  assert.deepEqual(notified.sort(), [finder, friend].sort());
+  assert.deepEqual(result, { month: "2026-12", awarded: 1 });
+  assert.deepEqual(notified, [friend]);
   assert.deepEqual((await awardCampusCatsMonthService(db, deps)).awarded, 0, "a retry awards nothing twice");
   const view = await getCampusCatsLeaderboardService(db, friend, Date.UTC(2027, 0, 2));
-  assert.deepEqual(view.badges.monthAwards, [{ month: "2026-12", rank: 2 }]);
+  assert.deepEqual(view.badges.monthAwards, [{ month: "2026-12", rank: 1 }]);
   assert.deepEqual(view.top, [], "the new month starts empty");
 
   await eraseCampusCatsForUser(db, friend, async () => undefined);
   assert.equal((await db.collection("campusCatMonthly").where("uid", "==", friend).get()).size, 0);
+  const awardDoc = await db.doc("campusCatMonthAwards/2026-12").get();
+  assert.deepEqual(awardDoc.get("winners"), [{ uid: "deleted-account", rank: 1 }]);
 });

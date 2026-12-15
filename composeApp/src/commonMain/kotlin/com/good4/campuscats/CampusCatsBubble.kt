@@ -38,7 +38,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -118,12 +118,16 @@ fun CampusCatsBubble(
         val sizePx = with(density) { ButtonSize.toPx() }
         val gapPx = with(density) { EdgeGap.toPx() }
         val minX = gapPx
-        val maxX = constraints.maxWidth - sizePx - gapPx
+        val maxX = maxOf(minX, constraints.maxWidth - sizePx - gapPx)
         val minY = with(density) { bars.calculateTopPadding().toPx() } + gapPx * 2
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val maxY = constraints.maxHeight - sizePx - with(density) { (navBottom + bottomInset).toPx() }
+        val maxY = maxOf(minY, constraints.maxHeight - sizePx - with(density) { (navBottom + bottomInset).toPx() })
         val scope = rememberCoroutineScope()
         val pos = remember { Animatable(Offset(maxX, maxY), Offset.VectorConverter) }
+        LaunchedEffect(minX, maxX, minY, maxY) {
+            val clamped = Offset(pos.value.x.coerceIn(minX, maxX), pos.value.y.coerceIn(minY, maxY))
+            if (clamped != pos.value) pos.snapTo(clamped)
+        }
         val openLabel = stringResource(Res.string.cats_bubble_open)
         var showSlogan by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) {
@@ -406,9 +410,9 @@ fun CampusCatsHomeEntry(
 fun CampusCatsCardEntry(onClick: () -> Unit, modifier: Modifier = Modifier) = ProvideGateType {
     val label = stringResource(Res.string.cats_map_entry)
     Row(
-        modifier.height(30.dp).clip(CircleShape).background(PrimaryGreen)
+        modifier.heightIn(min = 30.dp).clip(CircleShape).background(PrimaryGreen)
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }
-            .padding(start = 4.dp, end = 11.dp),
+            .padding(start = 4.dp, end = 11.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.size(26.dp, 23.4.dp)) { drawMascot(blink = 1f, tailSway = 0f, onGreen = true) }

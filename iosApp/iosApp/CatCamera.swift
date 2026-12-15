@@ -11,19 +11,26 @@ import Vision
 final class CatCameraProvider: NSObject, NativeCatCamera, CLLocationManagerDelegate {
     private let locationManager = CLLocationManager()
     private var location: CLLocation?
+    private var isActive = false
 
     func start(listener: NativeCatCameraListener) -> UIView {
+        isActive = true
         let view = CatCameraUIView(listener: listener)
         view.begin()
         // Where a cat was seen puts it on the campus map; the camera works without it.
         locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         locationManager.requestWhenInUseAuthorization()
-        locationManager.startUpdatingLocation()
+        let auth = locationManager.authorizationStatus
+        if auth == .authorizedWhenInUse || auth == .authorizedAlways {
+            locationManager.startUpdatingLocation()
+        }
         return view
     }
 
     func stop(view: UIView) {
+        isActive = false
+        location = nil
         (view as? CatCameraUIView)?.end()
         locationManager.stopUpdatingLocation()
     }
@@ -33,19 +40,27 @@ final class CatCameraProvider: NSObject, NativeCatCamera, CLLocationManagerDeleg
     func longitude() -> Double { location?.coordinate.longitude ?? .nan }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard isActive else { return }
         if let last = locations.last, last.horizontalAccuracy >= 0 { location = last }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard isActive else { return }
         if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
             manager.startUpdatingLocation()
         }
     }
 
-    func catPhotoPng(view: UIView) -> Data? {
-        (view as? CatCameraUIView)?.catPhotoPng()
+    func captureCatPhotoPng(view: UIView, callback: NativeCatPhotoCallback) {
+        guard let cameraView = view as? CatCameraUIView else {
+            DispatchQueue.main.async { callback.onPhoto(data: nil) }
+            return
+        }
+        cameraView.captureCatPhotoPng { data in
+            callback.onPhoto(data: data)
+        }
     }
 
     func hasTorch(view: UIView) -> Bool {
@@ -81,14 +96,21 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
     private var lastScreenCheck = Date.distantPast
     private var lastScreenScore = -1.0
     private var portraitFov: Double = 42
+
+    // Touched only on sessionQueue.
     private var captureDevice: AVCaptureDevice?
+    private var isEnded = false
+
+    // Touched only on the main thread.
+    private var torchSupported = false
+    private var mainEnded = false
 
     /// The back light, for catching cats in the dark.
-    var hasTorch: Bool { captureDevice?.hasTorch ?? false }
+    var hasTorch: Bool { torchSupported }
 
     func setTorch(_ on: Bool) {
         sessionQueue.async { [weak self] in
-            guard let device = self?.captureDevice, device.hasTorch, (try? device.lockForConfiguration()) != nil else { return }
+            guard let self, !self.isEnded, let device = self.captureDevice, device.hasTorch, (try? device.lockForConfiguration()) != nil else { return }
             if on, device.isTorchModeSupported(.on) { try? device.setTorchModeOn(level: 0.8) } else { device.torchMode = .off }
             device.unlockForConfiguration()
         }
@@ -118,13 +140,31 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
     }
 
     func end() {
-        sessionQueue.async { [session] in
-            if session.isRunning { session.stopRunning() }
+        DispatchQueue.main.async { [weak self] in
+            self?.mainEnded = true
+            self?.torchSupported = false
+            self?.previewLayer.session = nil
+        }
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.isEnded = true
+            self.synchronizer?.setDelegate(nil, queue: nil)
+            self.synchronizer = nil
+            self.videoOutput.setSampleBufferDelegate(nil, queue: nil)
+            if self.session.isRunning { self.session.stopRunning() }
+            self.captureDevice = nil
+        }
+        visionQueue.async { [weak self] in
+            self?.lastImage = nil
+            self?.lastBox = nil
         }
     }
 
     private func reportUnavailable() {
-        DispatchQueue.main.async { self.listener.onUnavailable() }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.mainEnded else { return }
+            self.listener.onUnavailable()
+        }
     }
 
     /// A back camera that can measure depth (LiDAR on Pro models, two lenses on the others).
@@ -139,7 +179,7 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
 
     private func configureAndRun() {
         sessionQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isEnded else { return }
             let depthDevice = self.depthCamera()
             guard let device = depthDevice ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
                   let input = try? AVCaptureDeviceInput(device: device),
@@ -148,6 +188,11 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
                 return
             }
             self.captureDevice = device
+            let hasTorch = device.hasTorch
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.mainEnded else { return }
+                self.torchSupported = hasTorch
+            }
             self.session.beginConfiguration()
             self.session.addInput(input)
 
@@ -161,6 +206,9 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
                 self.depthOutput.isFilteringEnabled = true
                 self.depthOutput.alwaysDiscardsLateDepthData = true
                 usesDepth = self.selectDepthFormat(device)
+                if !usesDepth {
+                    self.session.removeOutput(self.depthOutput)
+                }
             }
             if !usesDepth, self.session.canSetSessionPreset(.hd1920x1080) {
                 self.session.sessionPreset = .hd1920x1080
@@ -170,7 +218,8 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
             // Virtual two-lens cameras start on the ultra wide lens; move to the main lens like the Camera app.
             var zoom: CGFloat = 1
             if let switchOver = device.virtualDeviceSwitchOverVideoZoomFactors.first, (try? device.lockForConfiguration()) != nil {
-                zoom = CGFloat(truncating: switchOver)
+                let targetZoom = CGFloat(truncating: switchOver)
+                zoom = min(max(targetZoom, device.minAvailableVideoZoomFactor), device.activeFormat.videoMaxZoomFactor)
                 device.videoZoomFactor = zoom
                 device.unlockForConfiguration()
             }
@@ -188,7 +237,8 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
             } else {
                 self.videoOutput.setSampleBufferDelegate(self, queue: self.visionQueue)
             }
-            self.visionQueue.async { self.portraitFov = shortFov }
+            self.visionQueue.async { [weak self] in self?.portraitFov = shortFov }
+            guard !self.isEnded else { return }
             self.session.startRunning()
         }
     }
@@ -256,10 +306,14 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
             if now.timeIntervalSince(lastCatSeen) > 0.7, smoothed != nil {
                 smoothed = nil
                 lastBox = nil
+                lastImage = nil
                 smoothedMeters = nil
                 screenHistory.removeAll()
                 lastScreenScore = -1
-                DispatchQueue.main.async { self.listener.onNoCat() }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.mainEnded else { return }
+                    self.listener.onNoCat()
+                }
             }
             return
         }
@@ -301,7 +355,8 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
         let screenScoreNow = screenHistory.count >= 2 ? lastScreenScore : -1
         let fov = portraitFov
 
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.mainEnded else { return }
             let viewSize = self.bounds.size
             guard viewSize.width > 0, viewSize.height > 0 else { return }
             // Same maths as resizeAspectFill: scale the image to cover the view, centred.
@@ -349,11 +404,14 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
 
     // MARK: Photo
 
-    /// The last frame cropped around the cat. On iOS 17+ the cat is lifted out of the background
-    /// (transparent PNG, like a sticker); otherwise it is a square photo.
-    func catPhotoPng() -> Data? {
-        visionQueue.sync {
-            guard let image = lastImage, let box = lastBox else { return nil }
+    /// The last frame cropped around the cat, rendered off the main thread. On iOS 17+ the cat is
+    /// lifted out of the background (transparent PNG, like a sticker); otherwise it is a square photo.
+    func captureCatPhotoPng(onDone: @escaping (Data?) -> Void) {
+        visionQueue.async { [weak self] in
+            guard let self, let image = self.lastImage, let box = self.lastBox else {
+                DispatchQueue.main.async { onDone(nil) }
+                return
+            }
             let extent = image.extent
             // CIImage's origin is bottom left.
             let catRect = CGRect(
@@ -368,13 +426,18 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
             crop.origin.y = min(max(crop.minY, extent.minY), extent.maxY - side)
             let cropped = image.cropped(to: crop).transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
 
-            savePrototypeShots(frame: image, crop: cropped)
+            self.savePrototypeShots(frame: image, crop: cropped)
 
             var output = cropped
-            if #available(iOS 17.0, *), let lifted = liftSubject(cropped) { output = lifted }
+            if #available(iOS 17.0, *), let lifted = self.liftSubject(cropped) { output = lifted }
             output = Self.limitSide(output, to: Self.maxPhotoSide)
-            guard let cgImage = ciContext.createCGImage(output, from: output.extent) else { return nil }
-            return UIImage(cgImage: cgImage).pngData()
+            let data: Data?
+            if let cgImage = self.ciContext.createCGImage(output, from: output.extent) {
+                data = UIImage(cgImage: cgImage).pngData()
+            } else {
+                data = nil
+            }
+            DispatchQueue.main.async { onDone(data) }
         }
     }
 

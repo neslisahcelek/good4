@@ -2065,16 +2065,16 @@
     <!-- Campus cats: catch screen (prototype) -->
     <string name="cat_camera_unavailable_title">Kamera açılamadı</string>
     <string name="cat_camera_unavailable_body">Kedi yakalamak için telefonunun ayarlarından Good4’a kamera izni ver, sonra tekrar dene.</string>
+    <string name="cat_camera_open_settings">Ayarları aç</string>
+    <string name="error_camera_permission_denied">Kamera izni verilmedi. Ayarlardan Good4’a kamera izni verebilirsin.</string>
     <string name="cat_catch_searching">Etrafta bir kedi var mı? Kameraya al</string>
     <string name="cat_catch_distance">Biraz daha yaklaş · %1$s m</string>
     <string name="cat_catch_too_close">Çok yaklaştın, onu ürkütmeyelim</string>
     <string name="cat_catch_checking">Bir saniye, kediye bakıyorum…</string>
     <string name="cat_catch_picture">Bu bir ekran ya da fotoğraf gibi duruyor</string>
-    <string name="cat_catch_ready">Tam mesafedesin, yumağı at!</string>
     <string name="cat_catch_quality_perfect">Mükemmel atış!</string>
     <string name="cat_catch_quality_great">Çok iyi!</string>
     <string name="cat_catch_quality_nice">Fena değil!</string>
-    <string name="cat_catch_miss">Olmadı, bir daha dene</string>
     <string name="cat_catch_escaped">Son anda kaçtı! Bir daha dene</string>
     <string name="cat_catch_ready_tap">Tam mesafedesin, yakalamaya hazırsın</string>
     <string name="cat_catch_go">Yakala</string>
@@ -2118,7 +2118,6 @@
     <string name="cat_note_tag_food">Mama bekler</string>
     <string name="cat_note_tag_runs">Yaklaşınca kaçar</string>
     <string name="cat_note_tag_lap">Kucağa gelir</string>
-    <string name="cat_catch_wrapping">Yumakla oynuyor…</string>
     <string name="cat_catch_kind_hint">Yavaşça yaklaş, kediyi ürkütme</string>
     <string name="cat_found_throw">%1$s · %2$s m’den</string>
     <string name="cat_found_search_again">Başka kedi ara</string>
@@ -2225,10 +2224,18 @@
     <string name="cat_coat_gray">Gri</string>
     <string name="cat_coat_tuxedo">Smokin</string>
     <string name="cat_coat_calico">Üç renkli</string>
-    <string name="cat_catch_measurements">%1$s m (%2$s) · ekran olasılığı %%%3$s</string>
+    <string name="cat_catch_measurements">%1$s m (%2$s) · ekran olasılığı %%3$s</string>
     <string name="cat_catch_measure_depth">derinlik</string>
     <string name="cat_catch_measure_size">boyuttan tahmin</string>
     <string name="cat_catch_sim_label">SİMÜLASYON</string>
     <string name="cat_catch_sim_closer">Yaklaş</string>
     <string name="cat_catch_sim_away">Uzaklaş</string>
+    <string name="cats_zone_off_campus">Kampüs dışı</string>
+    <string name="cat_name_idea_1">Pamuk</string>
+    <string name="cat_name_idea_2">Boncuk</string>
+    <string name="cat_name_idea_3">Fıstık</string>
+    <string name="cat_name_idea_4">Zeytin</string>
+    <string name="cats_loading">Yükleniyor…</string>
+    <string name="cats_load_error">Veriler yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.</string>
+    <string name="cats_retry">Tekrar dene</string>
 </resources>

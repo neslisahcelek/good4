@@ -37,12 +37,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.good4.analytics.AnalyticsScreen
+import com.good4.analytics.AnalyticsTracker
+import com.good4.analytics.Interaction
+import com.good4.analytics.NoOpAnalyticsTracker
+import com.good4.core.presentation.DeepGreen
+import com.good4.core.presentation.LightGood4Colors
+import com.good4.core.presentation.TertiaryOlive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,14 +106,13 @@ private enum class CatsScreen { HOME, CAMERA }
 private enum class CatsTab { MAP, ALBUM, ATLAS, RANKING }
 
 private const val MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
-private val MetPin = Color(0xFF4B6400)
+private val MetPin = TertiaryOlive
 private val UnmetPin = Color(0xFF9EA3A8)
-private val MinePin = Color(0xFFA7D80A)
+private val MinePin = DeepGreen
 
 /**
  * Campus cats on their own: a home with the map of where cats are seen, the player's album and the
- * shared atlas, and a "Kedi ara" button that opens the camera. Data is the device journal plus the
- * guides' sample cats until the shared records exist.
+ * shared atlas, and a "Kedi ara" button that opens the camera.
  */
 @Composable
 fun CampusCatsApp(
@@ -108,24 +120,43 @@ fun CampusCatsApp(
     startProfile: String? = null,
     previewMet: Boolean = false,
     startRanking: Boolean = false,
+    viewModel: CampusCatsViewModel? = null,
     onClose: (() -> Unit)? = null
 ) = ProvideGateType {
+    val analytics: AnalyticsTracker = viewModel?.analytics ?: NoOpAnalyticsTracker
     var screen by rememberSaveable { mutableStateOf(CatsScreen.HOME) }
     var tab by rememberSaveable { mutableStateOf(if (startRanking) CatsTab.RANKING else CatsTab.MAP) }
     val toHome = { screen = CatsScreen.HOME }
     val toAlbum = { tab = CatsTab.ALBUM; screen = CatsScreen.HOME }
+    LaunchedEffect(screen, tab) {
+        val current = if (screen == CatsScreen.CAMERA) AnalyticsScreen.CAMPUS_CATS_CAMERA else when (tab) {
+            CatsTab.MAP -> AnalyticsScreen.CAMPUS_CATS_MAP
+            CatsTab.ALBUM -> AnalyticsScreen.CAMPUS_CATS_ALBUM
+            CatsTab.ATLAS -> AnalyticsScreen.CAMPUS_CATS_ATLAS
+            CatsTab.RANKING -> AnalyticsScreen.CAMPUS_CATS_RANKING
+        }
+        analytics.screenView(current)
+    }
     // Android back: the camera goes back to the cats home, the cats home back to the app.
     if (screen != CatsScreen.HOME) com.good4.community.CommunityBackHandler(onBack = toHome)
     else if (onClose != null) com.good4.community.CommunityBackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize()) {
         when (screen) {
             CatsScreen.HOME -> CatsHome(
-                tab, onTab = { tab = it },
-                onFind = { screen = CatsScreen.CAMERA },
-                startProfile = startProfile, previewMet = previewMet, onClose = onClose
+                tab = tab,
+                onTab = { tab = it },
+                onFind = {
+                    analytics.click(Interaction.CATS_CAMERA_OPEN)
+                    screen = CatsScreen.CAMERA
+                },
+                startProfile = startProfile,
+                previewMet = previewMet,
+                viewModel = viewModel,
+                analytics = analytics,
+                onClose = onClose
             )
             CatsScreen.CAMERA ->
-                if (useCamera) CatCatchLive(onBack = toHome, onOpenAlbum = toAlbum)
+                if (useCamera) CatCatchLive(onBack = toHome, onOpenAlbum = toAlbum, analytics = analytics)
                 else CatCatchShowcase("far", onBack = toHome, onOpenAlbum = toAlbum, keepInJournal = true)
         }
         CatsToasts()
@@ -133,11 +164,23 @@ fun CampusCatsApp(
 }
 
 @Composable
-private fun CatsHome(tab: CatsTab, onTab: (CatsTab) -> Unit, onFind: () -> Unit, startProfile: String? = null, previewMet: Boolean = false, onClose: (() -> Unit)? = null) {
-    val entries by CatJournal.entries.collectAsState()
-    val cloud by CampusCatsCloud.atlas.collectAsState()
-    LaunchedEffect(Unit) { CampusCatsCloud.refreshAtlas() }
+private fun CatsHome(
+    tab: CatsTab,
+    onTab: (CatsTab) -> Unit,
+    onFind: () -> Unit,
+    startProfile: String? = null,
+    previewMet: Boolean = false,
+    viewModel: CampusCatsViewModel? = null,
+    analytics: AnalyticsTracker = NoOpAnalyticsTracker,
+    onClose: (() -> Unit)? = null
+) {
+    val entries by CatJournal.entries.collectAsStateWithLifecycle()
+    val cloud by CampusCatsCloud.atlas.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        if (viewModel != null) viewModel.syncAndRefreshAtlas() else CampusCatsCloud.refreshAtlas()
+    }
     val cats = remember(entries, cloud) { atlasCats(entries, cloud) }
+    val canPlay = !CampusCatsCloud.enabled || cloud == null || cloud?.canPlay == true
     var profileId by rememberSaveable { mutableStateOf(startProfile) }
     val openProfile: (CampusCat) -> Unit = { profileId = it.id }
     Box(Modifier.fillMaxSize().background(GatePalette.background)) {
@@ -164,21 +207,28 @@ private fun CatsHome(tab: CatsTab, onTab: (CatsTab) -> Unit, onFind: () -> Unit,
                     CatsTab.MAP -> CatsMap(cats, entries, openProfile)
                     CatsTab.ALBUM -> CatsAlbum(cats, openProfile)
                     CatsTab.ATLAS -> CatsAtlas(cats, openProfile)
-                    CatsTab.RANKING -> CatsLeaderboard()
+                    CatsTab.RANKING -> CatsLeaderboard(viewModel = viewModel)
                 }
             }
         }
-        Row(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
-                .height(56.dp).clip(CircleShape).background(GatePalette.textPrimary).clickable(onClick = onFind)
-                .padding(horizontal = 26.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Rounded.CameraAlt, null, tint = GatePalette.background, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(stringResource(Res.string.cats_find_button), color = GatePalette.background, style = GateType.body.copy(fontWeight = FontWeight.SemiBold))
+        if (canPlay) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp)
+                    .height(56.dp).clip(CircleShape).background(GatePalette.textPrimary).clickable(onClick = onFind)
+                    .padding(horizontal = 26.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.CameraAlt, null, tint = GatePalette.background, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(stringResource(Res.string.cats_find_button), color = GatePalette.background, style = GateType.body.copy(fontWeight = FontWeight.SemiBold))
+            }
         }
-        val profileCat = cats.firstOrNull { it.id == profileId }
+        val profileCat = cats.firstOrNull { it.id == profileId || it.localId == profileId }
+        LaunchedEffect(profileCat?.id) {
+            val resolved = profileCat ?: return@LaunchedEffect
+            if (profileId != resolved.id) profileId = resolved.id
+            analytics.screenView(AnalyticsScreen.CAMPUS_CATS_PROFILE)
+        }
         AnimatedVisibility(
             visible = profileCat != null,
             enter = slideInVertically { it } + fadeIn(),
@@ -187,8 +237,15 @@ private fun CatsHome(tab: CatsTab, onTab: (CatsTab) -> Unit, onFind: () -> Unit,
             // Keep showing the last cat while the page slides away.
             var shown by remember { mutableStateOf(profileCat) }
             if (profileCat != null) shown = profileCat
-            if (profileCat != null) com.good4.community.CommunityBackHandler(onBack = { profileId = null })
-            shown?.let { CatProfileScreen(it, onClose = { profileId = null }, previewMet = previewMet) }
+            shown?.let {
+                CatProfileScreen(
+                    cat = it,
+                    onClose = { profileId = null },
+                    previewMet = previewMet,
+                    analytics = analytics,
+                    active = profileCat != null
+                )
+            }
         }
     }
 }
@@ -235,7 +292,8 @@ private fun CatsMap(cats: List<CampusCat>, entries: List<JournalEntry>, onOpen: 
             zoom = 16.2
         )
     )
-    val mapped = cats.filter { it.latitude != null && it.longitude != null }
+    val mapped = remember(cats) { cats.filter { it.latitude != null && it.longitude != null } }
+    val geoJson = remember(mapped) { mapped.toGeoJson() }
     Box(Modifier.fillMaxSize()) {
         MaplibreMap(
             styleUri = MAP_STYLE,
@@ -246,7 +304,7 @@ private fun CatsMap(cats: List<CampusCat>, entries: List<JournalEntry>, onOpen: 
             onMapClick = { _, _ -> selectedId = null; ClickResult.Pass },
             modifier = Modifier.fillMaxSize()
         ) {
-            val source = rememberGeoJsonSource(id = "campus-cats", data = GeoJsonData.JsonString(mapped.toGeoJson()))
+            val source = rememberGeoJsonSource(id = "campus-cats", data = GeoJsonData.JsonString(geoJson))
             CircleLayer(
                 id = "campus-cat-pins",
                 source = source,
@@ -270,7 +328,7 @@ private fun CatsMap(cats: List<CampusCat>, entries: List<JournalEntry>, onOpen: 
                 textField = format(span(feature.get("name").asString())),
                 textFont = const(listOf("Noto Sans Regular")),
                 textSize = const(13.sp),
-                textColor = const(Color(0xFF1D1D1B)),
+                textColor = const(LightGood4Colors.textPrimary),
                 textHaloColor = const(Color.White),
                 textHaloWidth = const(1.5.dp),
                 textAnchor = const(SymbolAnchor.Top),
@@ -307,7 +365,8 @@ private fun MapCatCard(cat: CampusCat, onOpen: () -> Unit, onClose: () -> Unit, 
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(cat.name, color = GatePalette.textPrimary, style = GateType.title)
-            Text(stringResource(Res.string.cats_map_card_seen, cat.zone), color = GatePalette.textSecondary, style = GateType.meta)
+            val zoneLabel = cat.zone.ifBlank { stringResource(Res.string.cats_zone_off_campus) }
+            Text(stringResource(Res.string.cats_map_card_seen, zoneLabel), color = GatePalette.textSecondary, style = GateType.meta)
             Text(
                 if (cat.mySightings > 0) stringResource(Res.string.cats_map_card_met, cat.mySightings)
                 else stringResource(Res.string.cats_map_card_not_met),
@@ -328,19 +387,35 @@ private fun MapCatCard(cat: CampusCat, onOpen: () -> Unit, onClose: () -> Unit, 
     }
 }
 
-private fun List<CampusCat>.toGeoJson(): String = joinToString(
-    separator = ",",
-    prefix = """{"type":"FeatureCollection","features":[""",
-    postfix = "]}"
-) { cat ->
-    val kind = when {
-        cat.discoveredByMe -> "mine"
-        cat.mySightings > 0 -> "met"
-        else -> "unmet"
+private fun List<CampusCat>.toGeoJson(): String = buildJsonObject {
+    put("type", "FeatureCollection")
+    putJsonArray("features") {
+        forEach { cat ->
+            val lat = cat.latitude ?: return@forEach
+            val lon = cat.longitude ?: return@forEach
+            val kind = when {
+                cat.discoveredByMe -> "mine"
+                cat.mySightings > 0 -> "met"
+                else -> "unmet"
+            }
+            add(buildJsonObject {
+                put("type", "Feature")
+                put("geometry", buildJsonObject {
+                    put("type", "Point")
+                    putJsonArray("coordinates") {
+                        add(kotlinx.serialization.json.JsonPrimitive(lon))
+                        add(kotlinx.serialization.json.JsonPrimitive(lat))
+                    }
+                })
+                put("properties", buildJsonObject {
+                    put("id", cat.id)
+                    put("name", cat.name)
+                    put("kind", kind)
+                })
+            })
+        }
     }
-    val name = cat.name.replace("\\", "").replace("\"", "")
-    """{"type":"Feature","geometry":{"type":"Point","coordinates":[${cat.longitude},${cat.latitude}]},"properties":{"id":"${cat.id}","name":"$name","kind":"$kind"}}"""
-}
+}.toString()
 
 // MARK: Album
 
@@ -370,8 +445,9 @@ private fun CatsAlbum(cats: List<CampusCat>, onOpen: (CampusCat) -> Unit) {
         sections.forEach { section ->
             item(key = "head-${section.zone ?: section.title}") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val displayZone = section.zone?.ifBlank { stringResource(Res.string.cats_zone_off_campus) }
                     Text(
-                        if (section.zone != null) stringResource(Res.string.cats_album_zone, section.zone)
+                        if (displayZone != null) stringResource(Res.string.cats_album_zone, displayZone)
                         else stringResource(Res.string.cats_album_mine_zone),
                         color = GatePalette.textPrimary,
                         style = GateType.headline.copy(fontWeight = FontWeight.SemiBold),
@@ -458,13 +534,14 @@ private fun AtlasRow(cat: CampusCat, onOpen: (CampusCat) -> Unit) {
                     )
                 }
             }
+            val zoneLabel = cat.zone.ifBlank { stringResource(Res.string.cats_zone_off_campus) }
             Text(
-                cat.coatType?.let { stringResource(Res.string.cats_atlas_meta, stringResource(coatLabel(it)), cat.zone) } ?: cat.zone,
+                cat.coatType?.let { stringResource(Res.string.cats_atlas_meta, stringResource(coatLabel(it)), zoneLabel) } ?: zoneLabel,
                 color = GatePalette.textSecondary,
                 style = GateType.meta
             )
             Text(
-                if (cat.discoveredByMe) stringResource(Res.string.cats_atlas_pending)
+                if (cat.discoveredByMe && !cat.confirmed) stringResource(Res.string.cats_atlas_pending)
                 else stringResource(Res.string.cats_atlas_found_by, cat.firstFinder) + " · " +
                     stringResource(Res.string.cats_atlas_met_count, cat.metCount),
                 color = GatePalette.textSecondary,
@@ -476,13 +553,19 @@ private fun AtlasRow(cat: CampusCat, onOpen: (CampusCat) -> Unit) {
 
 // MARK: Shared pieces
 
-/** The player's own photo of the cat when there is one, otherwise its drawing. */
+/** The player's own photo of the cat when there is one, decoded off the main thread, otherwise its drawing. */
 @Composable
 internal fun CatAvatar(cat: CampusCat, size: Dp) {
-    val photo = remember(cat.id, cat.mySightings) { if (cat.mySightings > 0) CatPhotoCache.get(cat.id) else null }
+    var photo by remember(cat.id) { mutableStateOf(if (cat.mySightings > 0) CatPhotoCache.peek(cat.id) else null) }
+    LaunchedEffect(cat.id, cat.mySightings) {
+        photo = if (cat.mySightings > 0) {
+            CatPhotoCache.peek(cat.id) ?: withContext(Dispatchers.Default) { CatPhotoCache.load(cat.id) }
+        } else null
+    }
     Box(Modifier.size(size).clip(CircleShape).background(PistachioGreen), contentAlignment = Alignment.Center) {
-        if (photo != null) {
-            Image(photo, cat.name, Modifier.fillMaxSize().padding(size * 0.04f), contentScale = ContentScale.Fit)
+        val loaded = photo
+        if (loaded != null) {
+            Image(loaded, cat.name, Modifier.fillMaxSize().padding(size * 0.04f), contentScale = ContentScale.Fit)
         } else {
             CatPortraitArt(cat.coat, Modifier.fillMaxSize())
         }
@@ -501,9 +584,37 @@ private fun CatSilhouette(modifier: Modifier) {
     }
 }
 
-private object CatPhotoCache {
-    private val cache = mutableMapOf<String, ImageBitmap?>()
-    fun get(catId: String): ImageBitmap? = cache.getOrPut(catId) {
-        CatJournal.photo(catId)?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
+internal object CatPhotoCache {
+    private const val MAX_ENTRIES = 24
+    private val cache = LinkedHashMap<String, ImageBitmap>()
+
+    fun peek(catId: String): ImageBitmap? = cache[catId]
+
+    fun load(catId: String): ImageBitmap? {
+        cache[catId]?.let { return it }
+        val decoded = CatJournal.photo(catId)?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } ?: return null
+        if (cache.size >= MAX_ENTRIES) {
+            cache.keys.firstOrNull()?.let(cache::remove)
+        }
+        cache[catId] = decoded
+        return decoded
+    }
+
+    fun invalidate(catId: String) {
+        cache.remove(catId)
+    }
+
+    fun clear() {
+        cache.clear()
+    }
+}
+
+@Preview
+@Composable
+private fun CampusCatsAtlasPreview() {
+    com.good4.core.presentation.Good4Theme {
+        ProvideGateType {
+            CatsAtlas(CampusCatsSample.atlas, onOpen = {})
+        }
     }
 }

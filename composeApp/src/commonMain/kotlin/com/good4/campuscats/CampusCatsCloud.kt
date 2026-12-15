@@ -1,9 +1,12 @@
 package com.good4.campuscats
 
 import com.good4.core.network.callV2Function
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +75,9 @@ private data class CloudDiscovery(val cat: CloudCat)
 
 internal enum class CatNotice { REPORTED }
 
+internal data class CatErrorEvent(val id: Long, val message: String)
+internal data class CatNoticeEvent(val id: Long, val notice: CatNotice)
+
 internal enum class CatReportTarget(val wire: String) { PHOTO("photo"), NOTE("note") }
 
 internal enum class CatReportReason(val wire: String) {
@@ -120,7 +126,7 @@ internal val SampleLeaderboard = CloudLeaderboard(
     badges = CloudBadges(friendCount = 7, friendTier = 1, discoveries = 1, monthAwards = emptyList())
 )
 
-internal fun CloudCat.toCampusCat(localSightings: Int = 0): CampusCat {
+internal fun CloudCat.toCampusCat(localSightings: Int = 0, localId: String? = null): CampusCat {
     val coatType = coat?.let { value -> CoatType.entries.firstOrNull { it.name == value } }
     return CampusCat(
         id = id,
@@ -133,7 +139,9 @@ internal fun CloudCat.toCampusCat(localSightings: Int = 0): CampusCat {
         latitude = latitude,
         longitude = longitude,
         discoveredByMe = discoveredByMe,
-        mySightings = maxOf(mySightings, localSightings)
+        confirmed = confirmed,
+        mySightings = maxOf(mySightings, localSightings),
+        localId = localId
     )
 }
 
@@ -148,70 +156,183 @@ internal object CampusCatsCloud {
     var enabled = true
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val voteJobs = mutableMapOf<String, Job>()
+    private var eventSeq = 0L
 
     private val atlasState = MutableStateFlow<CloudAtlas?>(null)
     /** Null until the first answer; the shared cats otherwise. */
     val atlas: StateFlow<CloudAtlas?> = atlasState.asStateFlow()
 
+    private val atlasLoadingState = MutableStateFlow(false)
+    val atlasLoading: StateFlow<Boolean> = atlasLoadingState.asStateFlow()
+
+    private val atlasErrorState = MutableStateFlow(false)
+    val atlasError: StateFlow<Boolean> = atlasErrorState.asStateFlow()
+
     private val pagesState = MutableStateFlow<Map<String, CloudCatPage>>(emptyMap())
     val pages: StateFlow<Map<String, CloudCatPage>> = pagesState.asStateFlow()
 
-    private val errorState = MutableStateFlow<String?>(null)
+    private val pageLoadingState = MutableStateFlow<Set<String>>(emptySet())
+    val pageLoadingIds: StateFlow<Set<String>> = pageLoadingState.asStateFlow()
+
+    private val pageErrorState = MutableStateFlow<Set<String>>(emptySet())
+    val pageErrors: StateFlow<Set<String>> = pageErrorState.asStateFlow()
+
+    private val errorState = MutableStateFlow<CatErrorEvent?>(null)
     /** Last failed request, for a short notice on screen; cleared with [clearError]. */
-    val error: StateFlow<String?> = errorState.asStateFlow()
+    val error: StateFlow<CatErrorEvent?> = errorState.asStateFlow()
     fun clearError() { errorState.value = null }
 
-    private val noticeState = MutableStateFlow<CatNotice?>(null)
+    private val noticeState = MutableStateFlow<CatNoticeEvent?>(null)
     /** A short "done" message for the player, such as a report sent; cleared with [clearNotice]. */
-    val notice: StateFlow<CatNotice?> = noticeState.asStateFlow()
+    val notice: StateFlow<CatNoticeEvent?> = noticeState.asStateFlow()
     fun clearNotice() { noticeState.value = null }
-
-    private suspend inline fun <reified T> call(name: String, data: JsonObject = JsonObject(emptyMap())): T =
-        json.decodeFromJsonElement(callV2Function(name, data))
-
-    private fun launchReporting(block: suspend () -> Unit) {
-        if (!enabled) return
-        scope.launch {
-            runCatching { block() }.onFailure { errorState.value = it.message }
-        }
-    }
 
     private val leaderboardState = MutableStateFlow<CloudLeaderboard?>(null)
     val leaderboard: StateFlow<CloudLeaderboard?> = leaderboardState.asStateFlow()
 
-    fun refreshLeaderboard() {
-        if (!enabled) { leaderboardState.value = SampleLeaderboard; return }
-        launchReporting { leaderboardState.value = call<CloudLeaderboard>("getCampusCatsLeaderboard") }
+    private val leaderboardLoadingState = MutableStateFlow(false)
+    val leaderboardLoading: StateFlow<Boolean> = leaderboardLoadingState.asStateFlow()
+
+    private val leaderboardErrorState = MutableStateFlow(false)
+    val leaderboardError: StateFlow<Boolean> = leaderboardErrorState.asStateFlow()
+
+    private fun reportError(throwable: Throwable) {
+        if (throwable is CancellationException) throw throwable
+        errorState.value = CatErrorEvent(++eventSeq, throwable.message?.takeIf { it.isNotBlank() } ?: "GENERIC")
     }
 
-    fun refreshAtlas() = launchReporting { atlasState.value = call<CloudAtlas>("getCampusCatsAtlas") }
+    private fun emitNotice(notice: CatNotice) {
+        noticeState.value = CatNoticeEvent(++eventSeq, notice)
+    }
 
-    fun refreshPage(catId: String) = launchReporting {
-        val page = call<CloudCatPage>("getCampusCat", buildJsonObject { put("catId", catId) })
-        pagesState.update { it + (catId to page) }
+    /** Clears all in-memory state and cancels in-flight network requests on sign-out or user switch. */
+    fun reset() {
+        scope.coroutineContext.cancelChildren()
+        voteJobs.clear()
+        atlasState.value = null
+        atlasLoadingState.value = false
+        atlasErrorState.value = false
+        pagesState.value = emptyMap()
+        pageLoadingState.value = emptySet()
+        pageErrorState.value = emptySet()
+        leaderboardState.value = null
+        leaderboardLoadingState.value = false
+        leaderboardErrorState.value = false
+        errorState.value = null
+        noticeState.value = null
+    }
+
+    private suspend inline fun <reified T> call(name: String, data: JsonObject = JsonObject(emptyMap())): T =
+        json.decodeFromJsonElement(callV2Function(name, data))
+
+    private fun launchReporting(onFailure: (() -> Unit)? = null, block: suspend () -> Unit): Job? {
+        if (!enabled) return null
+        return scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                onFailure?.invoke()
+                reportError(e)
+            }
+        }
+    }
+
+    fun refreshLeaderboard() {
+        if (!enabled) {
+            leaderboardState.value = SampleLeaderboard
+            leaderboardLoadingState.value = false
+            leaderboardErrorState.value = false
+            return
+        }
+        leaderboardLoadingState.value = true
+        leaderboardErrorState.value = false
+        scope.launch {
+            try {
+                leaderboardState.value = call<CloudLeaderboard>("getCampusCatsLeaderboard")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                leaderboardErrorState.value = true
+                reportError(e)
+            } finally {
+                leaderboardLoadingState.value = false
+            }
+        }
+    }
+
+    fun refreshAtlas() {
+        if (!enabled) return
+        atlasLoadingState.value = true
+        atlasErrorState.value = false
+        scope.launch {
+            try {
+                atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                atlasErrorState.value = true
+                reportError(e)
+            } finally {
+                atlasLoadingState.value = false
+            }
+        }
+    }
+
+    fun refreshPage(catId: String) {
+        if (!enabled) return
+        pageLoadingState.update { it + catId }
+        pageErrorState.update { it - catId }
+        scope.launch {
+            try {
+                val page = call<CloudCatPage>("getCampusCat", buildJsonObject { put("catId", catId) })
+                pagesState.update { it + (catId to page) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                pageErrorState.update { it + catId }
+                reportError(e)
+            } finally {
+                pageLoadingState.update { it - catId }
+            }
+        }
     }
 
     @OptIn(ExperimentalEncodingApi::class)
     private fun photoField(photo: ByteArray?) = photo?.let { Base64.encode(it) }
 
-    /** Sends a sighting of a shared cat; the album already has it. */
-    fun meet(catId: String, where: GeoPoint?, photo: ByteArray?) = launchReporting {
-        call<CloudMeet>("meetCampusCat", buildJsonObject {
-            put("catId", catId)
-            where?.let { put("latitude", it.latitude); put("longitude", it.longitude) }
-            photoField(photo)?.let { put("photo", it) }
-        })
-        atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
+    /** Sends a sighting of a shared cat; rolls back via [onFailure] if the server rejects it. */
+    fun meet(catId: String, where: GeoPoint?, photo: ByteArray?, onFailure: () -> Unit = {}) {
+        launchReporting(onFailure = onFailure) {
+            call<CloudMeet>("meetCampusCat", buildJsonObject {
+                put("catId", catId)
+                where?.let { put("latitude", it.latitude); put("longitude", it.longitude) }
+                photoField(photo)?.let { put("photo", it) }
+            })
+            atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
+        }
     }
 
-    fun undoMeet(catId: String) = launchReporting {
-        call<JsonObject>("undoCampusCatMeet", buildJsonObject { put("catId", catId) })
-        atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
-    }
-
-    /** Registers a cat the player named; [onRegistered] gets the shared id for the album entry. */
-    fun discover(name: String, coat: CoatType?, zone: String, where: GeoPoint?, photo: ByteArray?, onRegistered: (String) -> Unit) =
+    fun undoMeet(catId: String) {
         launchReporting {
+            call<JsonObject>("undoCampusCatMeet", buildJsonObject { put("catId", catId) })
+            atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
+        }
+    }
+
+    /** Registers a cat the player named; [onRegistered] gets the shared id, [onFailure] rolls back local state. */
+    fun discover(
+        name: String,
+        coat: CoatType?,
+        zone: String,
+        where: GeoPoint?,
+        photo: ByteArray?,
+        onRegistered: (String) -> Unit,
+        onFailure: () -> Unit = {}
+    ) {
+        launchReporting(onFailure = onFailure) {
             val result = call<CloudDiscovery>("discoverCampusCat", buildJsonObject {
                 put("name", name)
                 coat?.let { put("coat", it.name) }
@@ -222,9 +343,11 @@ internal object CampusCatsCloud {
             onRegistered(result.cat.id)
             atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")
         }
+    }
 
     fun vote(catId: String, traits: Set<CatTrait>) {
-        // Shown at once; the server's counts replace it when the page reloads.
+        val previousPage = pagesState.value[catId] ?: return
+        // Shown at once; rolled back if the server rejects it.
         pagesState.update { pages ->
             val page = pages[catId] ?: return@update pages
             val before = page.traits.mine.toSet()
@@ -232,27 +355,43 @@ internal object CampusCatsCloud {
             val counts = page.traits.counts.toMutableMap()
             CatTrait.entries.forEach { trait ->
                 val delta = (trait.name in after).compareTo(false) - (trait.name in before).compareTo(false)
-                if (delta != 0) counts[trait.name] = (counts[trait.name] ?: 0) + delta
+                if (delta != 0) counts[trait.name] = ((counts[trait.name] ?: 0) + delta).coerceAtLeast(0)
             }
-            val voters = page.traits.voters + (after.isNotEmpty()).compareTo(false) - (before.isNotEmpty()).compareTo(false)
+            val voters = (page.traits.voters + (after.isNotEmpty()).compareTo(false) - (before.isNotEmpty()).compareTo(false)).coerceAtLeast(0)
             pages + (catId to page.copy(traits = CloudTraits(voters, counts, after.toList())))
         }
-        launchReporting {
+        voteJobs[catId]?.cancel()
+        val job = launchReporting(onFailure = {
+            pagesState.update { it + (catId to previousPage) }
+            refreshPage(catId)
+        }) {
             call<JsonObject>("voteCampusCat", buildJsonObject {
                 put("catId", catId)
                 putJsonArray("traits") { traits.forEach { add(kotlinx.serialization.json.JsonPrimitive(it.name)) } }
             })
         }
+        if (job != null) voteJobs[catId] = job
     }
 
-    fun addNote(catId: String, text: String) = launchReporting {
-        call<JsonObject>("addCampusCatNote", buildJsonObject { put("catId", catId); put("text", text) })
-        val page = call<CloudCatPage>("getCampusCat", buildJsonObject { put("catId", catId) })
-        pagesState.update { it + (catId to page) }
+    /** Sends a note and returns true only when accepted by the server so the UI can preserve drafts on failure. */
+    suspend fun addNoteResult(catId: String, text: String): Boolean {
+        if (!enabled) return true
+        return try {
+            call<JsonObject>("addCampusCatNote", buildJsonObject { put("catId", catId); put("text", text) })
+            val page = call<CloudCatPage>("getCampusCat", buildJsonObject { put("catId", catId) })
+            pagesState.update { it + (catId to page) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            reportError(e)
+            false
+        }
     }
 
     /** Reports a photo or note; it disappears for the reporter at once. */
     fun report(targetType: CatReportTarget, targetId: String, reason: CatReportReason, catId: String) {
+        val previousPage = pagesState.value[catId]
         pagesState.update { pages ->
             val page = pages[catId] ?: return@update pages
             pages + (catId to page.copy(
@@ -260,12 +399,44 @@ internal object CampusCatsCloud {
                 notes = page.notes.filterNot { it.id == targetId }
             ))
         }
-        if (!enabled) { noticeState.value = CatNotice.REPORTED; return }
-        launchReporting {
+        if (!enabled) { emitNotice(CatNotice.REPORTED); return }
+        launchReporting(onFailure = {
+            if (previousPage != null) pagesState.update { it + (catId to previousPage) }
+        }) {
             call<JsonObject>("reportCampusCatContent", buildJsonObject {
                 put("targetType", targetType.wire); put("targetId", targetId); put("reason", reason.wire)
             })
-            noticeState.value = CatNotice.REPORTED
+            emitNotice(CatNotice.REPORTED)
         }
+    }
+}
+
+/**
+ * Coordinates user-scoped session transitions across all Campus Cats caches and device storage so
+ * sign-out, account switching and account deletion never leak one account's album/photos to another.
+ */
+object CampusCatsSession {
+    private var activeUid: String? = null
+    private var initialized = false
+
+    fun syncUser(uid: String?) {
+        if (initialized && activeUid == uid) return
+        initialized = true
+        activeUid = uid
+        CampusCatsCloud.reset()
+        CatPhotoCache.clear()
+        CatJournalStorage.setScope(uid)
+        CatJournal.reload()
+        CatTalk.reload()
+    }
+
+    fun onSignOut() {
+        syncUser(null)
+    }
+
+    fun onDeleteAccount(uid: String?) {
+        val target = uid ?: activeUid
+        syncUser(null)
+        CatJournalStorage.clearScope(target)
     }
 }

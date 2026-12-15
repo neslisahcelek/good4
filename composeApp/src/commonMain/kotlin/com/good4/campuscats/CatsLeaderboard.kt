@@ -21,12 +21,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.good4.core.presentation.QuizBronze
+import com.good4.core.presentation.QuizGold
+import com.good4.core.presentation.QuizSilver
+import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +49,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Medal colours: bronze, silver, gold (light and deep stop of each). */
 private val MedalColors = listOf(
-    Color(0xFFE2A273) to Color(0xFFA8643A),
-    Color(0xFFE4E9EE) to Color(0xFF9AA4AE),
-    Color(0xFFF8D766) to Color(0xFFC9931C)
+    QuizBronze to Color(0xFFA8643A),
+    QuizSilver to Color(0xFF9AA4AE),
+    QuizGold to Color(0xFFC9931C)
 )
 
 private val MonthNames = listOf(
@@ -60,10 +65,29 @@ private fun monthName(month: String): StringResource? =
 
 /** The "Sıralama" tab: the player's three badges, a podium for the top three, then 4–10 and their own place. */
 @Composable
-internal fun CatsLeaderboard() {
-    val board by CampusCatsCloud.leaderboard.collectAsState()
-    LaunchedEffect(Unit) { CampusCatsCloud.refreshLeaderboard() }
-    val data = board ?: return
+internal fun CatsLeaderboard(viewModel: CampusCatsViewModel? = null) {
+    val board by CampusCatsCloud.leaderboard.collectAsStateWithLifecycle()
+    val loading by CampusCatsCloud.leaderboardLoading.collectAsStateWithLifecycle()
+    val failed by CampusCatsCloud.leaderboardError.collectAsStateWithLifecycle()
+    val refresh = { if (viewModel != null) viewModel.refreshLeaderboard() else CampusCatsCloud.refreshLeaderboard() }
+    LaunchedEffect(Unit) { refresh() }
+    val data = board
+    if (data == null) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            if (loading) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(color = GatePalette.textPrimary, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+                    Text(stringResource(Res.string.cats_loading), color = GatePalette.textSecondary, style = GateType.meta)
+                }
+            } else if (failed) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(Res.string.cats_load_error), color = GatePalette.textSecondary, style = GateType.meta, textAlign = TextAlign.Center)
+                    PillButton(stringResource(Res.string.cats_retry), primary = true, onClick = refresh, modifier = Modifier.width(160.dp))
+                }
+            }
+        }
+        return
+    }
     val meInTop = data.top.any { it.isMe }
     val podium = data.top.take(3)
     val rest = data.top.drop(3)
@@ -131,7 +155,7 @@ private fun Podium(rows: List<CloudRankRow>) {
     val order = listOfNotNull(rows.getOrNull(1), rows.getOrNull(0), rows.getOrNull(2))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
         order.forEach { row ->
-            val (light, deep) = MedalColors[3 - row.rank]
+            val (light, deep) = MedalColors.getOrNull(3 - row.rank) ?: MedalColors.first()
             val first = row.rank == 1
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -251,4 +275,14 @@ private fun Notice(text: String) {
         text, color = GatePalette.textSecondary, style = GateType.meta, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
     )
+}
+
+@Preview
+@Composable
+private fun CatsLeaderboardPreview() {
+    com.good4.core.presentation.Good4Theme {
+        com.good4.community.ProvideGateType {
+            Podium(SampleLeaderboard.top.take(3))
+        }
+    }
 }

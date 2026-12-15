@@ -98,13 +98,18 @@ internal fun ManagerEventGate(
             onAdmit = { reason -> if (guest != null) viewModel.admitManually(entry, guest, reason) },
             onDismiss = { manualFor = null },
         )
+        val analytics: com.good4.analytics.AnalyticsTracker = org.koin.compose.koinInject()
         GateActionSheet(
             visible = menuOpen,
             title = data.title,
             actions = buildList {
                 if (isEventShareable(community.data, data)) {
-                    add(SheetAction(Icons.Rounded.IosShare, stringResource(Res.string.student_event_share)) { shareText(eventShareLink(entry.id)) })
+                    add(SheetAction(Icons.Rounded.IosShare, stringResource(Res.string.student_event_share)) {
+                        analytics.click(com.good4.analytics.Interaction.EVENT_SHARE)
+                        shareText(eventShareLink(entry.id))
+                    })
                     add(SheetAction(Icons.Rounded.Link, stringResource(Res.string.event_action_copy_link)) {
+                        analytics.click(com.good4.analytics.Interaction.EVENT_COPY_LINK)
                         clipboard.setText(AnnotatedString(eventShareLink(entry.id)))
                         viewModel.showGateNotice(linkCopied)
                     })

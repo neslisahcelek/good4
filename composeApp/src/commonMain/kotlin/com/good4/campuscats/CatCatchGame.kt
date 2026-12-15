@@ -62,10 +62,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.good4.community.GateType
+import com.good4.core.presentation.AccentYellow
+import com.good4.core.presentation.DeepGreen
 import com.good4.core.presentation.GatePalette
 import com.good4.core.presentation.PistachioGreen
+import com.good4.core.presentation.PrimaryGreen
 import good4.composeapp.generated.resources.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
@@ -76,9 +81,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 // Good4 greens on the light page: lime for a good throw, deep green for the perfect spot.
-private val GoodArc = Color(0xFFA7D80A)
-private val PerfectArc = Color(0xFF008556)
-private val Burst = listOf(Color(0xFF3DDC97), Color(0xFFA7D80A), Color(0xFFFFE600))
+private val GoodArc = DeepGreen
+private val PerfectArc = PrimaryGreen
+private val Burst = listOf(Color(0xFF3DDC97), DeepGreen, AccentYellow)
 
 private const val LAP_MS = 1700f
 private const val PERFECT_HALF_DEG = 10f
@@ -109,6 +114,7 @@ internal fun CatCatchGame(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
+    var throwJob by remember { mutableStateOf<Job?>(null) }
     var state by remember { mutableStateOf(GameState.AIM) }
     var message by remember { mutableStateOf<GameMessage?>(null) }
     var angle by remember { mutableFloatStateOf(-90f) }
@@ -155,7 +161,8 @@ internal fun CatCatchGame(
         }
         state = GameState.FLYING
         message = GameMessage.Hit(quality)
-        scope.launch {
+        throwJob?.cancel()
+        throwJob = scope.launch {
             flight.snapTo(0f)
             fade.snapTo(1f)
             flight.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
@@ -171,8 +178,10 @@ internal fun CatCatchGame(
             if (caught) {
                 burst.snapTo(0f)
                 burst.animateTo(1f, tween(600))
-                state = GameState.DONE
-                onCaught(quality)
+                if (isActive) {
+                    state = GameState.DONE
+                    onCaught(quality)
+                }
             } else {
                 fade.animateTo(0f, tween(300))
                 message = GameMessage.Escaped
@@ -192,7 +201,10 @@ internal fun CatCatchGame(
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(GatePalette.glass)
-                        .border(0.5.dp, GatePalette.stroke, CircleShape).clickable(onClick = onBack),
+                        .border(0.5.dp, GatePalette.stroke, CircleShape).clickable {
+                            throwJob?.cancel()
+                            onBack()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.Close, stringResource(Res.string.back), tint = GatePalette.textPrimary, modifier = Modifier.size(20.dp))

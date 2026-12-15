@@ -9,6 +9,7 @@ import {
 import { HttpsError } from "firebase-functions/v2/https";
 import { publicName } from "./market.js";
 import { checkMarketText, containsPhoneNumber } from "./marketModeration.js";
+import { deleteOrQueuePhotoPrefix, queuePhotoPrefixDeletion, tryMarketPhotoDeletion } from "./marketPhotoCleanup.js";
 import { containsProfanity } from "./profanity.js";
 import type { PushPayload } from "./push.js";
 import { requireActiveActor } from "./shared.js";
@@ -223,20 +224,19 @@ function bumpToday(transaction: Transaction, database: Firestore, uid: string, s
   transaction.set(database.doc(`campusCatUserState/${uid}`), update, { merge: true });
 }
 
-async function savePhoto(deps: CampusCatDeps, catId: string, uid: string, bytes: Buffer) {
+async function savePhoto(database: Firestore, deps: CampusCatDeps, catId: string, uid: string, bytes: Buffer) {
   const processed = await processPhoto(bytes);
   const photoId = randomUUID().replace(/-/g, "").slice(0, 20);
   const folder = `campus-cats/${catId}/${uid}/${photoId}/`;
-  try {
-    const [url, thumbUrl] = await Promise.all([
-      deps.photos.save(`${folder}full.jpg`, processed.full),
-      deps.photos.save(`${folder}thumb.jpg`, processed.thumb),
-    ]);
-    return { photoId, folder, url, thumbUrl };
-  } catch (error) {
-    await deps.photos.deletePrefix(folder).catch(() => undefined);
-    throw error;
+  const [fullResult, thumbResult] = await Promise.allSettled([
+    deps.photos.save(`${folder}full.jpg`, processed.full),
+    deps.photos.save(`${folder}thumb.jpg`, processed.thumb),
+  ]);
+  if (fullResult.status === "fulfilled" && thumbResult.status === "fulfilled") {
+    return { photoId, folder, url: fullResult.value, thumbUrl: thumbResult.value };
   }
+  await deleteOrQueuePhotoPrefix(database, `cat_${photoId}`, folder, deps.photos.deletePrefix, uid, nowOf(deps));
+  throw fullResult.status === "rejected" ? fullResult.reason : (thumbResult as PromiseRejectedResult).reason;
 }
 
 type SavedPhoto = Awaited<ReturnType<typeof savePhoto>>;
@@ -303,14 +303,19 @@ export async function meetCampusCatService(
 
   // Cheap checks before any Storage work.
   const precheck = await database.runTransaction(async (transaction) => {
-    await requireMember(database, transaction, uid, { field: "meetsToday", limit: CAMPUS_CAT_LIMITS.meetsPerDay }, now);
+    const member = await requireMember(database, transaction, uid, { field: "meetsToday", limit: CAMPUS_CAT_LIMITS.meetsPerDay }, now);
     const cat = await transaction.get(catRef);
     if (!cat.exists || cat.get("status") !== "active") throw new HttpsError("not-found", "CAT_NOT_FOUND");
     const meet = await transaction.get(meetRef);
-    return { photoCount: meet.exists ? Number(meet.get("photoCount") ?? 0) : 0 };
+    return {
+      photoCount: meet.exists ? Number(meet.get("photoCount") ?? 0) : 0,
+      photosToday: todayCount(member.state, "photosToday", now),
+    };
   });
-  const withPhoto = rawPhoto !== null && precheck.photoCount < CAMPUS_CAT_LIMITS.photosPerPlayerPerCat;
-  const photo = withPhoto ? await savePhoto(deps, catId, uid, rawPhoto!) : null;
+  const withPhoto = rawPhoto !== null
+    && precheck.photoCount < CAMPUS_CAT_LIMITS.photosPerPlayerPerCat
+    && precheck.photosToday < CAMPUS_CAT_LIMITS.photosPerDay;
+  const photo = withPhoto ? await savePhoto(database, deps, catId, uid, rawPhoto!) : null;
 
   try {
     return await database.runTransaction(async (transaction) => {
@@ -318,7 +323,10 @@ export async function meetCampusCatService(
         { field: "meetsToday", limit: CAMPUS_CAT_LIMITS.meetsPerDay }, now);
       const [cat, meet] = await Promise.all([transaction.get(catRef), transaction.get(meetRef)]);
       if (!cat.exists || cat.get("status") !== "active") throw new HttpsError("not-found", "CAT_NOT_FOUND");
-      const photoAllowed = photo !== null && todayCount(member.state, "photosToday", now) < CAMPUS_CAT_LIMITS.photosPerDay;
+      const currentPhotoCount = meet.exists ? Number(meet.get("photoCount") ?? 0) : 0;
+      const photoAllowed = photo !== null
+        && currentPhotoCount < CAMPUS_CAT_LIMITS.photosPerPlayerPerCat
+        && todayCount(member.state, "photosToday", now) < CAMPUS_CAT_LIMITS.photosPerDay;
       const firstMeet = !meet.exists;
       const metCount = Number(cat.get("metCount") ?? 0) + (firstMeet ? 1 : 0);
       const author = publicName(member.user.get("displayName"));
@@ -330,7 +338,9 @@ export async function meetCampusCatService(
         sightings: FieldValue.increment(1),
         ...(firstMeet ? { firstAt: Timestamp.fromMillis(now), meetNumber: metCount, discovered: false } : {}),
         ...(photoAllowed ? { photoCount: FieldValue.increment(1) } : {}),
+        prevLastAt: meet.exists ? (meet.get("lastAt") ?? null) : null,
         lastAt: Timestamp.fromMillis(now),
+        undoableAt: Timestamp.fromMillis(now),
       }, { merge: true });
       transaction.update(catRef, {
         metCount,
@@ -350,12 +360,16 @@ export async function meetCampusCatService(
         photoSaved: photoAllowed,
       };
     }).then(async (result) => {
-      // Over today's photo limit: the sighting counts, the uploaded files go.
-      if (photo && !result.photoSaved) await deps.photos.deletePrefix(photo.folder).catch(() => undefined);
+      // Over today's or per-cat photo limit: the sighting counts, the uploaded files go.
+      if (photo && !result.photoSaved) {
+        await deleteOrQueuePhotoPrefix(database, `cat_${photo.photoId}`, photo.folder, deps.photos.deletePrefix, uid, now);
+      }
       return result;
     });
   } catch (error) {
-    if (photo) await deps.photos.deletePrefix(photo.folder).catch(() => undefined);
+    if (photo) {
+      await deleteOrQueuePhotoPrefix(database, `cat_${photo.photoId}`, photo.folder, deps.photos.deletePrefix, uid, now);
+    }
     throw error;
   }
 }
@@ -377,17 +391,24 @@ export async function undoCampusCatMeetService(
   const catId = requireId(input.catId, "CAT_ID_INVALID");
   const catRef = database.doc(`campusCats/${catId}`);
   const meetRef = database.doc(`campusCatMeets/${catId}_${uid}`);
-  const folders = await database.runTransaction(async (transaction) => {
+  const voteRef = database.doc(`campusCatVotes/${catId}_${uid}`);
+  const jobIds = await database.runTransaction(async (transaction) => {
     await requireMember(database, transaction, uid, undefined, now);
-    const [cat, meet] = await Promise.all([transaction.get(catRef), transaction.get(meetRef)]);
-    const lastAt = meet.get("lastAt");
-    if (!cat.exists || !meet.exists || meet.get("discovered") === true
+    const [cat, meet, vote] = await Promise.all([
+      transaction.get(catRef),
+      transaction.get(meetRef),
+      transaction.get(voteRef),
+    ]);
+    const sightings = Number(meet.get("sightings") ?? 1);
+    const rawUndoableAt = meet.get("undoableAt");
+    const lastAt = rawUndoableAt === undefined ? meet.get("lastAt") : rawUndoableAt;
+    const isDiscoveryOnly = meet.get("discovered") === true && sightings <= 1;
+    if (!cat.exists || !meet.exists || isDiscoveryOnly
       || !(lastAt instanceof Timestamp) || now - lastAt.toMillis() > CAT_UNDO_WINDOW_MS) {
       throw new HttpsError("failed-precondition", "CAT_UNDO_NOT_AVAILABLE");
     }
     const photos = await transaction.get(database.collection("campusCatPhotos")
       .where("catId", "==", catId).where("uid", "==", uid).where("createdAt", ">=", lastAt).limit(5));
-    const sightings = Number(meet.get("sightings") ?? 1);
     const update: Record<string, unknown> = { updatedAt: Timestamp.fromMillis(now) };
     const monthAt = meet.get("monthAt");
     const undoesPoint = monthAt instanceof Timestamp && monthAt.isEqual(lastAt);
@@ -398,22 +419,45 @@ export async function undoCampusCatMeetService(
     }
     if (sightings <= 1) {
       transaction.delete(meetRef);
-      update.metCount = FieldValue.increment(-1);
+      update.metCount = Math.max(0, Number(cat.get("metCount") ?? 1) - 1);
+      if (vote.exists) {
+        const traits = (vote.get("traits") ?? []) as string[];
+        if (traits.length > 0) {
+          update.voterCount = FieldValue.increment(-1);
+          for (const trait of traits) {
+            if ((CAT_TRAITS as readonly string[]).includes(trait)) {
+              update[`traitCounts.${trait}`] = FieldValue.increment(-1);
+            }
+          }
+        }
+        transaction.delete(voteRef);
+      }
     } else {
+      const nextPhotoCount = Math.max(0, Number(meet.get("photoCount") ?? 0) - photos.size);
       transaction.update(meetRef, {
         sightings: FieldValue.increment(-1),
-        photoCount: FieldValue.increment(-photos.size),
+        photoCount: nextPhotoCount,
+        lastAt: meet.get("prevLastAt") ?? meet.get("firstAt") ?? lastAt,
+        prevLastAt: null,
+        undoableAt: null,
         ...(undoesPoint ? { month: meet.get("prevMonth") ?? null, prevMonth: null, monthAt: null } : {}),
       });
     }
+    const queued: string[] = [];
     for (const photo of photos.docs) {
       if (cat.get("coverUrl") === photo.get("url")) { update.coverUrl = null; update.coverThumbUrl = null; }
+      const folder = String(photo.get("folder") ?? "");
+      if (folder.startsWith("campus-cats/")) {
+        const jobId = `cat_${photo.id}`;
+        queuePhotoPrefixDeletion(database, transaction, jobId, folder, uid);
+        queued.push(jobId);
+      }
       transaction.delete(photo.ref);
     }
     transaction.update(catRef, update);
-    return photos.docs.map((photo) => String(photo.get("folder") ?? "")).filter((folder) => folder.startsWith("campus-cats/"));
+    return queued;
   });
-  await Promise.all(folders.map((folder) => deps.photos.deletePrefix(folder).catch(() => undefined)));
+  await Promise.all(jobIds.map((jobId) => tryMarketPhotoDeletion(database, jobId, deps.photos.deletePrefix, now)));
   return { ok: true };
 }
 
@@ -438,9 +482,14 @@ export async function discoverCampusCatService(
   const rawPhoto = decodePhoto(input.photo);
   const catRef = database.collection("campusCats").doc();
 
-  await database.runTransaction((transaction) => requireMember(database, transaction, uid,
-    { field: "discoveriesToday", limit: CAMPUS_CAT_LIMITS.discoveriesPerDay }, now));
-  const photo = rawPhoto ? await savePhoto(deps, catRef.id, uid, rawPhoto) : null;
+  const precheck = await database.runTransaction(async (transaction) => {
+    const member = await requireMember(database, transaction, uid,
+      { field: "discoveriesToday", limit: CAMPUS_CAT_LIMITS.discoveriesPerDay }, now);
+    return { photosToday: todayCount(member.state, "photosToday", now) };
+  });
+  const photo = rawPhoto && precheck.photosToday < CAMPUS_CAT_LIMITS.photosPerDay
+    ? await savePhoto(database, deps, catRef.id, uid, rawPhoto)
+    : null;
 
   try {
     await database.runTransaction(async (transaction) => {
@@ -470,6 +519,7 @@ export async function discoverCampusCatService(
         catId: catRef.id, uid, ...monthFields, sightings: 1, meetNumber: 1, discovered: true,
         photoCount: photoAllowed ? 1 : 0,
         firstAt: Timestamp.fromMillis(now), lastAt: Timestamp.fromMillis(now),
+        prevLastAt: null, undoableAt: null,
       });
       if (photoAllowed) writePhoto(transaction, database, catRef.id, uid, author, photo!, now);
       bumpToday(transaction, database, uid, member.state,
@@ -477,10 +527,14 @@ export async function discoverCampusCatService(
       return photoAllowed;
     }).then(async (photoSaved) => {
       // Over today's photo limit: the cat is registered, the uploaded files go.
-      if (photo && !photoSaved) await deps.photos.deletePrefix(photo.folder).catch(() => undefined);
+      if (photo && !photoSaved) {
+        await deleteOrQueuePhotoPrefix(database, `cat_${photo.photoId}`, photo.folder, deps.photos.deletePrefix, uid, now);
+      }
     });
   } catch (error) {
-    if (photo) await deps.photos.deletePrefix(photo.folder).catch(() => undefined);
+    if (photo) {
+      await deleteOrQueuePhotoPrefix(database, `cat_${photo.photoId}`, photo.folder, deps.photos.deletePrefix, uid, now);
+    }
     throw error;
   }
   const [cat, meet] = await Promise.all([catRef.get(), database.doc(`campusCatMeets/${catRef.id}_${uid}`).get()]);
@@ -778,9 +832,15 @@ export async function getCampusCatsLeaderboardService(database: Firestore, uid: 
 export async function awardCampusCatsMonthService(database: Firestore, deps: Pick<CampusCatDeps, "notify" | "now">) {
   const month = previousMonthKey(nowOf(deps));
   const marker = database.doc(`campusCatMonthAwards/${month}`);
-  const top = await database.collection("campusCatMonthly").where("month", "==", month).where("points", ">", 0)
-    .orderBy("points", "desc").orderBy("updatedAt", "asc").limit(CAMPUS_CAT_LIMITS.monthAwardPlaces).get();
-  const winners = top.docs.map((entry, index) => ({ uid: String(entry.get("uid")), rank: index + 1 }));
+  const candidates = await database.collection("campusCatMonthly").where("month", "==", month).where("points", ">", 0)
+    .orderBy("points", "desc").orderBy("updatedAt", "asc").limit(CAMPUS_CAT_LIMITS.monthAwardPlaces * 5).get();
+  const users = await Promise.all(candidates.docs.map((entry) => database.doc(`users/${String(entry.get("uid") ?? "")}`).get()));
+  const winners: Array<{ uid: string; rank: number }> = [];
+  for (let index = 0; index < candidates.docs.length && winners.length < CAMPUS_CAT_LIMITS.monthAwardPlaces; index++) {
+    const user = users[index];
+    if (!user?.exists || user.get("status") !== "active") continue;
+    winners.push({ uid: String(candidates.docs[index]!.get("uid")), rank: winners.length + 1 });
+  }
   const awarded = await database.runTransaction(async (transaction) => {
     if ((await transaction.get(marker)).exists) return false;
     transaction.create(marker, { month, winners, createdAt: Timestamp.fromMillis(nowOf(deps)) });
@@ -854,11 +914,20 @@ export async function eraseCampusCatsForUser(database: Firestore, uid: string, d
     }
   }
   while (true) {
-    const page = await database.collection("campusCatMeets").where("uid", "==", uid).limit(400).get();
+    const page = await database.collection("campusCatMeets").where("uid", "==", uid).limit(100).get();
     if (page.empty) break;
-    const batch = database.batch();
-    page.docs.forEach((meet) => batch.delete(meet.ref));
-    await batch.commit();
+    for (const meet of page.docs) {
+      await database.runTransaction(async (transaction) => {
+        const current = await transaction.get(meet.ref);
+        if (!current.exists) return;
+        const catRef = database.doc(`campusCats/${current.get("catId")}`);
+        const cat = await transaction.get(catRef);
+        if (cat.exists) {
+          transaction.update(catRef, { metCount: Math.max(0, Number(cat.get("metCount") ?? 1) - 1) });
+        }
+        transaction.delete(meet.ref);
+      });
+    }
   }
   while (true) {
     const page = await database.collection("campusCats").where("firstFinderUid", "==", uid).limit(400).get();
@@ -867,12 +936,14 @@ export async function eraseCampusCatsForUser(database: Firestore, uid: string, d
     page.docs.forEach((cat) => batch.update(cat.ref, { firstFinderUid: DELETED_ACCOUNT_MARKER, firstFinderName: "" }));
     await batch.commit();
   }
-  while (true) {
-    const page = await database.collection("campusCatReports").where("reporterUid", "==", uid).limit(400).get();
-    if (page.empty) break;
-    const batch = database.batch();
-    page.docs.forEach((report) => batch.update(report.ref, { reporterUid: DELETED_ACCOUNT_MARKER }));
-    await batch.commit();
+  for (const field of ["reporterUid", "reportedUid"] as const) {
+    while (true) {
+      const page = await database.collection("campusCatReports").where(field, "==", uid).limit(400).get();
+      if (page.empty) break;
+      const batch = database.batch();
+      page.docs.forEach((report) => batch.update(report.ref, { [field]: DELETED_ACCOUNT_MARKER }));
+      await batch.commit();
+    }
   }
   while (true) {
     const page = await database.collection("campusCatMonthly").where("uid", "==", uid).limit(400).get();
@@ -880,6 +951,15 @@ export async function eraseCampusCatsForUser(database: Firestore, uid: string, d
     const batch = database.batch();
     page.docs.forEach((entry) => batch.delete(entry.ref));
     await batch.commit();
+  }
+  const awardDocs = await database.collection("campusCatMonthAwards").limit(200).get();
+  for (const awardDoc of awardDocs.docs) {
+    const winners = (awardDoc.get("winners") ?? []) as Array<Record<string, unknown>>;
+    if (winners.some((winner) => winner.uid === uid)) {
+      await awardDoc.ref.update({
+        winners: winners.map((winner) => winner.uid === uid ? { ...winner, uid: DELETED_ACCOUNT_MARKER } : winner),
+      });
+    }
   }
   await database.doc(`campusCatUserState/${uid}`).delete();
 }

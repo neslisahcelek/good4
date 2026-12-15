@@ -85,7 +85,19 @@ object CampusCatsSample {
 
 private enum class MeetStep { MATCH, KNOWN, NEW, SAVED }
 
-private val NameIdeas = listOf("Pamuk", "Boncuk", "Fıstık", "Zeytin")
+private val NameIdeaResources = listOf(
+    Res.string.cat_name_idea_1,
+    Res.string.cat_name_idea_2,
+    Res.string.cat_name_idea_3,
+    Res.string.cat_name_idea_4
+)
+
+private val DisallowedNameChars = setOf('<', '>', '{', '}', '[', ']', '\\')
+
+private fun isValidCatName(raw: String): Boolean {
+    val trimmed = raw.trim().replace(Regex("\\s+"), " ")
+    return trimmed.length in 2..20 && trimmed.none { it in DisallowedNameChars }
+}
 
 /**
  * What happens after a catch: the player says which campus cat this is ("Bu hangisi?"). A known cat
@@ -132,8 +144,13 @@ internal fun CatMeetSheet(
                     candidates = candidates,
                     zone = zone,
                     nearestTag = nearestTag,
-                    onPick = { chosen = it; onMet(it); step = MeetStep.KNOWN },
-                    onNew = { step = MeetStep.NEW }
+                    onPick = {
+                        if (step != MeetStep.MATCH) return@MatchStep
+                        chosen = it
+                        onMet(it)
+                        step = MeetStep.KNOWN
+                    },
+                    onNew = { if (step == MeetStep.MATCH) step = MeetStep.NEW }
                 )
 
                 MeetStep.KNOWN -> {
@@ -151,9 +168,10 @@ internal fun CatMeetSheet(
                             Body(stringResource(Res.string.cat_meet_known_body, cat.metCount + 1))
                         }
                         Spacer(Modifier.height(4.dp))
+                        val zoneLabel = cat.zone.ifBlank { stringResource(Res.string.cats_zone_off_campus) }
                         Caption(
-                            if (cat.discoveredByMe) stringResource(Res.string.cat_meet_mine_meta, cat.zone)
-                            else stringResource(Res.string.cat_meet_known_meta, cat.firstFinder, cat.zone)
+                            if (cat.discoveredByMe) stringResource(Res.string.cat_meet_mine_meta, zoneLabel)
+                            else stringResource(Res.string.cat_meet_known_meta, cat.firstFinder, zoneLabel)
                         )
                         if (throwLine != null) {
                             Spacer(Modifier.height(2.dp))
@@ -166,7 +184,11 @@ internal fun CatMeetSheet(
                             stringResource(Res.string.cat_meet_wrong_cat),
                             color = GatePalette.textSecondary,
                             style = GateType.label,
-                            modifier = Modifier.clip(CircleShape).clickable { chosen?.let(onUnmet); step = MeetStep.MATCH }.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.clip(CircleShape).clickable {
+                                if (step != MeetStep.KNOWN) return@clickable
+                                chosen?.let(onUnmet)
+                                step = MeetStep.MATCH
+                            }.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -181,7 +203,10 @@ internal fun CatMeetSheet(
                     NameField(name) { name = it.take(20) }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NameIdeas.forEach { idea -> Chip(idea, selected = name == idea) { name = idea } }
+                        NameIdeaResources.forEach { ideaRes ->
+                            val idea = stringResource(ideaRes)
+                            Chip(idea, selected = name == idea) { name = idea }
+                        }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text(stringResource(Res.string.cat_meet_coat_prompt), color = GatePalette.textPrimary, style = GateType.label)
@@ -195,8 +220,12 @@ internal fun CatMeetSheet(
                     PillButton(
                         stringResource(Res.string.cat_meet_save),
                         primary = true,
-                        enabled = name.isNotBlank(),
-                        onClick = { onDiscovered(name, coat); step = MeetStep.SAVED },
+                        enabled = isValidCatName(name),
+                        onClick = {
+                            if (step != MeetStep.NEW || !isValidCatName(name)) return@PillButton
+                            onDiscovered(name.trim(), coat)
+                            step = MeetStep.SAVED
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(10.dp))
@@ -240,7 +269,7 @@ private fun MatchStep(
                 Text(stringResource(Res.string.cat_meet_match_title), color = GatePalette.textPrimary, style = GateType.title)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    if (zone == null || zone == OFF_MAP_ZONE) stringResource(Res.string.cat_meet_match_body_campus)
+                    if (zone.isNullOrBlank()) stringResource(Res.string.cat_meet_match_body_campus)
                     else stringResource(Res.string.cat_meet_match_body, zone),
                     color = GatePalette.textSecondary, style = GateType.meta)
             }
@@ -270,11 +299,13 @@ private fun MatchStep(
                                 )
                             }
                         }
+                        val coatType = cat.coatType
                         Text(
                             when {
-                                cat.discoveredByMe && cat.coatType == null -> stringResource(Res.string.cat_meet_mine_short)
-                                cat.discoveredByMe -> stringResource(Res.string.cat_meet_row_mine, stringResource(coatLabel(cat.coatType!!)))
-                                else -> stringResource(Res.string.cat_meet_row_meta, cat.coatType?.let { stringResource(coatLabel(it)) }.orEmpty(), cat.metCount)
+                                cat.discoveredByMe && coatType != null -> stringResource(Res.string.cat_meet_row_mine, stringResource(coatLabel(coatType)))
+                                cat.discoveredByMe -> stringResource(Res.string.cat_meet_mine_short)
+                                coatType != null -> stringResource(Res.string.cat_meet_row_meta, stringResource(coatLabel(coatType)), cat.metCount)
+                                else -> stringResource(Res.string.cats_atlas_met_count, cat.metCount)
                             },
                             color = GatePalette.textSecondary,
                             style = GateType.meta

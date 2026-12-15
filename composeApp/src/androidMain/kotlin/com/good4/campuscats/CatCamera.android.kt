@@ -1,13 +1,17 @@
 package com.good4.campuscats
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
 import android.hardware.camera2.CameraCharacteristics
+import android.net.Uri
+import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,13 +51,28 @@ import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.koin.core.context.GlobalContext
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal actual fun openCameraAppSettings() {
+    val context: Context = GlobalContext.get().get()
+    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (error: ActivityNotFoundException) {
+        Logger.e("CampusCats", "App settings screen could not be opened", error)
+    }
+}
 
 /** Back camera (CameraX) with on-device ML Kit; no frame leaves the phone for the detection. */
 @Composable
@@ -77,7 +96,9 @@ actual fun CatCameraView(
     LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
     if (!granted) return
 
-    val camera = remember { AndroidCatCamera(context, { detection(it) }, { unavailable() }) }
+    val camera = remember(context, controller, lifecycleOwner) {
+        AndroidCatCamera(context, { detection(it) }, { unavailable() })
+    }
     DisposableEffect(controller, camera, lifecycleOwner) {
         camera.start(lifecycleOwner)
         controller.photoProvider = camera::catPhotoPng
@@ -102,10 +123,17 @@ private class AndroidCatCamera(
 ) {
     private class Frame(val image: Bitmap, val box: Rect)
 
+    @Volatile private var viewWidthPx = 0
+    @Volatile private var viewHeightPx = 0
+
     val view = PreviewView(context).apply {
         scaleType = PreviewView.ScaleType.FILL_CENTER
         // A TextureView, so the Compose controls always draw above the picture.
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            viewWidthPx = (right - left).coerceAtLeast(0)
+            viewHeightPx = (bottom - top).coerceAtLeast(0)
+        }
     }
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private val analysisExecutor = Executors.newSingleThreadExecutor()
@@ -113,18 +141,20 @@ private class AndroidCatCamera(
         ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.STREAM_MODE).enableMultipleObjects().build()
     )
     private val labeler = ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(MIN_LABEL).build())
+    private val frameLock = Any()
 
     // Main thread only.
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var analysis: ImageAnalysis? = null
-    private var stopped = false
+    @Volatile private var stopped = false
 
-    @Volatile private var lastFrame: Frame? = null
+    private var lastFrame: Frame? = null
     @Volatile private var portraitFov = CatDistance.PORTRAIT_HFOV_DEG
 
     // Analysis thread only.
     private var smoothed: RectF? = null
+    private var lastAnalysisAt = 0L
     private var lastCatSeen = 0L
     private var lastScreenCheck = 0L
     private var lastScreenScore = 0f
@@ -167,17 +197,33 @@ private class AndroidCatCamera(
     }
 
     fun stop() {
+        if (stopped) return
         stopped = true
         analysis?.clearAnalyzer()
         provider?.unbindAll()
         camera = null
-        lastFrame = null
-        // After any frame still being analysed.
-        analysisExecutor.execute {
-            objects.close()
-            labeler.close()
+        replaceLastFrame(null)
+        // Close ML Kit clients after any frame still being analysed.
+        if (!analysisExecutor.isShutdown) {
+            runCatching {
+                analysisExecutor.execute {
+                    objects.close()
+                    labeler.close()
+                }
+            }
+            analysisExecutor.shutdown()
         }
-        analysisExecutor.shutdown()
+    }
+
+    private fun replaceLastFrame(next: Frame?) {
+        val previous = synchronized(frameLock) {
+            val old = lastFrame
+            lastFrame = next
+            old
+        }
+        if (previous != null && previous.image !== next?.image && !previous.image.isRecycled) {
+            previous.image.recycle()
+        }
     }
 
     fun hasTorch(): Boolean = camera?.cameraInfo?.hasFlashUnit() ?: false
@@ -187,18 +233,31 @@ private class AndroidCatCamera(
     }
 
     private fun analyze(proxy: ImageProxy) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (stopped || now - lastAnalysisAt < ANALYSIS_INTERVAL_MS) {
+            proxy.close()
+            return
+        }
+        lastAnalysisAt = now
+        var image: Bitmap? = null
+        var retained = false
         try {
-            val image = proxy.use { it.toBitmap().upright(it.imageInfo.rotationDegrees) }
-            report(image, findCat(image))
+            image = proxy.use { it.toBitmap().upright(it.imageInfo.rotationDegrees) }
+            val box = findCat(image)
+            retained = report(image, box, now)
         } catch (error: Exception) {
             // One bad frame is not the end of the camera; the next one is tried.
             Logger.e("CampusCats", "Camera frame could not be analysed", error)
+        } finally {
+            if (!retained && image != null && !image.isRecycled) {
+                image.recycle()
+            }
         }
     }
 
     /** ML Kit finds things in the picture; the biggest one its labeler calls a cat is the cat. */
     private fun findCat(image: Bitmap): Rect? =
-        Tasks.await(objects.process(InputImage.fromBitmap(image, 0)))
+        Tasks.await(objects.process(InputImage.fromBitmap(image, 0)), ML_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .map { it.boundingBox }
             .filter { it.intersect(0, 0, image.width, image.height) && it.width() >= MIN_SIDE && it.height() >= MIN_SIDE }
             .sortedByDescending { it.width() * it.height() }
@@ -207,30 +266,36 @@ private class AndroidCatCamera(
 
     private fun labels(image: Bitmap, box: Rect): Map<String, Float> {
         val crop = Bitmap.createBitmap(image, box.left, box.top, box.width(), box.height())
-        return Tasks.await(labeler.process(InputImage.fromBitmap(crop, 0))).associate { it.text to it.confidence }
+        return try {
+            Tasks.await(labeler.process(InputImage.fromBitmap(crop, 0)), ML_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .associate { it.text to it.confidence }
+        } finally {
+            if (!crop.isRecycled) crop.recycle()
+        }
     }
 
-    private fun report(image: Bitmap, box: Rect?) {
-        val now = android.os.SystemClock.elapsedRealtime()
+    private fun report(image: Bitmap, box: Rect?, now: Long): Boolean {
         if (box == null) {
             // Keep the last box briefly so one missed frame doesn't make the frame blink.
             if (smoothed != null && now - lastCatSeen > 700) {
                 smoothed = null
-                lastFrame = null
+                replaceLastFrame(null)
                 screenHistory.clear()
                 publish(null)
             }
-            return
+            return false
         }
         lastCatSeen = now
-        lastFrame = Frame(image, box)
+        replaceLastFrame(Frame(image, Rect(box)))
 
         if (now - lastScreenCheck > 350) {
             lastScreenCheck = now
             // The cat box grown by 60%, so a real cat beside a laptop is not judged by the laptop.
             val around = Rect(box).apply { inset(-(box.width() * 0.3f).roundToInt(), -(box.height() * 0.3f).roundToInt()) }
             around.intersect(0, 0, image.width, image.height)
-            lastScreenScore = labels(image, around).filterKeys { it in SCREEN_LABELS }.values.maxOrNull() ?: 0f
+            lastScreenScore = if (around.width() > 0 && around.height() > 0) {
+                labels(image, around).filterKeys { it in SCREEN_LABELS }.values.maxOrNull() ?: 0f
+            } else 0f
             screenHistory.addLast(lastScreenScore > SCREEN_THRESHOLD)
             if (screenHistory.size > 6) screenHistory.removeFirst()
         }
@@ -242,9 +307,9 @@ private class AndroidCatCamera(
         } ?: target
         smoothed = blended
 
-        val viewWidth = view.width.toFloat()
-        val viewHeight = view.height.toFloat()
-        if (viewWidth <= 0f || viewHeight <= 0f) return
+        val viewWidth = viewWidthPx.toFloat()
+        val viewHeight = viewHeightPx.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f) return true
         // Same maths as FILL_CENTER: scale the image to cover the view, centred.
         val scale = max(viewWidth / image.width, viewHeight / image.height)
         val shownWidth = image.width * scale
@@ -263,23 +328,38 @@ private class AndroidCatCamera(
                 looksLikeScreen = screenHistory.takeLast(3).any { it }
             )
         )
+        return true
     }
 
     private fun publish(detection: CatDetection?) = mainExecutor.execute { if (!stopped) onDetection(detection) }
 
-    /** The last frame with a cat, cropped square around it, at most [MAX_PHOTO_SIDE] px. */
-    fun catPhotoPng(): ByteArray? {
-        val frame = lastFrame ?: return null
-        val image = frame.image
-        val side = (max(frame.box.width(), frame.box.height()) * 1.25f).roundToInt().coerceAtMost(min(image.width, image.height))
-        val left = (frame.box.centerX() - side / 2).coerceIn(0, image.width - side)
-        val top = (frame.box.centerY() - side / 2).coerceIn(0, image.height - side)
-        val crop = Bitmap.createBitmap(image, left, top, side, side)
-        val photo = if (side > MAX_PHOTO_SIDE) Bitmap.createScaledBitmap(crop, MAX_PHOTO_SIDE, MAX_PHOTO_SIDE, true) else crop
-        return ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    /** The last frame with a cat, cropped square around it, at most [MAX_PHOTO_SIDE] px, off the main thread. */
+    suspend fun catPhotoPng(): ByteArray? = withContext(Dispatchers.Default) {
+        val crop = synchronized(frameLock) {
+            val frame = lastFrame ?: return@synchronized null
+            val image = frame.image
+            if (image.isRecycled) return@synchronized null
+            val side = (max(frame.box.width(), frame.box.height()) * 1.25f).roundToInt()
+                .coerceIn(1, min(image.width, image.height))
+            val left = (frame.box.centerX() - side / 2).coerceIn(0, image.width - side)
+            val top = (frame.box.centerY() - side / 2).coerceIn(0, image.height - side)
+            Bitmap.createBitmap(image, left, top, side, side)
+        } ?: return@withContext null
+        var photo: Bitmap = crop
+        try {
+            if (crop.width > MAX_PHOTO_SIDE) {
+                photo = Bitmap.createScaledBitmap(crop, MAX_PHOTO_SIDE, MAX_PHOTO_SIDE, true)
+            }
+            ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        } finally {
+            if (photo !== crop && !photo.isRecycled) photo.recycle()
+            if (!crop.isRecycled) crop.recycle()
+        }
     }
 
     private companion object {
+        const val ANALYSIS_INTERVAL_MS = 120L
+        const val ML_TIMEOUT_MS = 2_000L
         const val CAT_LABEL = "Cat"
         const val MIN_LABEL = 0.3f
         const val MIN_CAT = 0.5f
@@ -292,9 +372,12 @@ private class AndroidCatCamera(
     }
 }
 
-private fun Bitmap.upright(degrees: Int): Bitmap =
-    if (degrees == 0) this
-    else Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+private fun Bitmap.upright(degrees: Int): Bitmap {
+    if (degrees == 0) return this
+    val rotated = Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
+    if (rotated !== this && !isRecycled) recycle()
+    return rotated
+}
 
 /** How wide the camera sees across the phone's short side; null when the phone does not say. */
 @OptIn(ExperimentalCamera2Interop::class)

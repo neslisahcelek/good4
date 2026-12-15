@@ -21,8 +21,12 @@ data class CampusCat(
     val longitude: Double? = null,
     /** This phone's player found and named it. */
     val discoveredByMe: Boolean = false,
+    /** True once enough players have met the cat for it to be confirmed in the atlas. */
+    val confirmed: Boolean = true,
     /** How many times this player has caught it; 0 means not met yet. */
-    val mySightings: Int = 0
+    val mySightings: Int = 0,
+    /** Local album id before the server assigned a shared id, so an open profile stays attached. */
+    val localId: String? = null
 )
 
 /** Fur types the album is sorted by; picked by the finder, later suggested from the photo. */
@@ -66,18 +70,22 @@ object CatDistance {
     /** Closer than this the cat would be crowded; the player is asked to step back. */
     const val TOO_CLOSE_M = 0.35f
 
-    private fun frameWidthPerMetre(fovDeg: Float) = (2 * tan(fovDeg / 2 * PI / 180)).toFloat()
+    private fun frameWidthPerMetre(fovDeg: Float): Float {
+        val safeFov = if (fovDeg.isFinite()) fovDeg.coerceIn(10f, 150f) else PORTRAIT_HFOV_DEG
+        return (2 * tan(safeFov / 2 * PI / 180)).toFloat().coerceAtLeast(0.01f)
+    }
 
     fun estimateMeters(widthFraction: Float, fovDeg: Float = PORTRAIT_HFOV_DEG): Float =
-        CAT_WIDTH_M / (widthFraction.coerceAtLeast(0.01f) * frameWidthPerMetre(fovDeg))
+        CAT_WIDTH_M / ((if (widthFraction.isFinite()) widthFraction else 0.01f).coerceAtLeast(0.01f) * frameWidthPerMetre(fovDeg))
 
     fun widthFractionAt(meters: Float, fovDeg: Float = PORTRAIT_HFOV_DEG): Float =
-        CAT_WIDTH_M / (meters.coerceAtLeast(0.1f) * frameWidthPerMetre(fovDeg))
+        CAT_WIDTH_M / ((if (meters.isFinite()) meters else 1f).coerceAtLeast(0.1f) * frameWidthPerMetre(fovDeg))
 
-    fun isInRange(meters: Float) = meters <= CATCH_RANGE_M
+    fun isInRange(meters: Float) = meters.isFinite() && meters <= CATCH_RANGE_M
 
     /** "2,4" style text for the Turkish UI. */
     fun format(meters: Float): String {
+        if (!meters.isFinite()) return "—"
         val tenths = (meters * 10).roundToInt().coerceAtLeast(1)
         return "${tenths / 10},${tenths % 10}"
     }
@@ -86,13 +94,6 @@ object CatDistance {
 enum class ThrowQuality { PERFECT, GREAT, NICE }
 
 object CatCatchRules {
-    /** The inner ring shrinks from 1 to ~0.2; the smaller it is when the ball lands, the better. */
-    fun quality(innerRingScale: Float): ThrowQuality = when {
-        innerRingScale < 0.45f -> ThrowQuality.PERFECT
-        innerRingScale < 0.75f -> ThrowQuality.GREAT
-        else -> ThrowQuality.NICE
-    }
-
     // Campus test: real cats move and players lost too many good throws, so a hit nearly always catches.
     fun catchChance(quality: ThrowQuality): Float = when (quality) {
         ThrowQuality.PERFECT -> 0.98f

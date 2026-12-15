@@ -71,7 +71,7 @@ fun CatCatchShowcase(
     val widthFraction = CatDistance.widthFractionAt(meters)
     val centerX = 0.5f + 0.025f * sin(handShake)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val aspect = maxWidth / maxHeight
+    val aspect = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.56f
     val heightFraction = widthFraction / CAT_WIDTH_TO_HEIGHT * aspect
     val detection = CatDetection(
         centerX = centerX + widthFraction * 0.08f,

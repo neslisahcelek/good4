@@ -12,9 +12,14 @@ import androidx.compose.ui.viewinterop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSData
+import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIView
 import platform.posix.memcpy
+import kotlin.coroutines.resume
 
 /** Swift reports detections through this; values are fractions (0..1) except [fovDeg]. */
 interface NativeCatCameraListener {
@@ -27,11 +32,16 @@ interface NativeCatCameraListener {
     fun onUnavailable()
 }
 
+/** Callback for asynchronous photo capture off the main thread. */
+interface NativeCatPhotoCallback {
+    fun onPhoto(data: NSData?)
+}
+
 /** Implemented in Swift (CatCamera.swift): AVFoundation camera + Vision animal detector. */
 interface NativeCatCamera {
     fun start(listener: NativeCatCameraListener): UIView
     fun stop(view: UIView)
-    fun catPhotoPng(view: UIView): NSData?
+    fun captureCatPhotoPng(view: UIView, callback: NativeCatPhotoCallback)
     fun hasTorch(view: UIView): Boolean
     fun setTorch(view: UIView, on: Boolean)
     /** Last known position; NaN when location is off or not known yet. */
@@ -41,6 +51,11 @@ interface NativeCatCamera {
 
 object CatCameraBridge {
     var camera: NativeCatCamera? = null
+}
+
+internal actual fun openCameraAppSettings() {
+    val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+    UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -85,10 +100,20 @@ actual fun CatCameraView(
     val viewHolder = remember { arrayOfNulls<UIView>(1) }
     DisposableEffect(controller) {
         controller.photoProvider = {
-            viewHolder[0]?.let { camera.catPhotoPng(it) }?.let { data ->
-                val bytes = ByteArray(data.length.toInt())
-                if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
-                bytes.takeIf { it.isNotEmpty() }
+            val view = viewHolder[0]
+            if (view == null) null
+            else suspendCancellableCoroutine { cont ->
+                camera.captureCatPhotoPng(view, object : NativeCatPhotoCallback {
+                    override fun onPhoto(data: NSData?) {
+                        if (!cont.isActive) return
+                        val bytes = data?.let { nsData ->
+                            val result = ByteArray(nsData.length.toInt())
+                            if (result.isNotEmpty()) result.usePinned { memcpy(it.addressOf(0), nsData.bytes, nsData.length) }
+                            result.takeIf { it.isNotEmpty() }
+                        }
+                        cont.resume(bytes)
+                    }
+                })
             }
         }
         controller.torchSetter = { on -> viewHolder[0]?.let { camera.setTorch(it, on) } }
@@ -108,7 +133,10 @@ actual fun CatCameraView(
     UIKitView(
         factory = { camera.start(listener).also { viewHolder[0] = it } },
         modifier = modifier,
-        onRelease = { camera.stop(it) },
+        onRelease = {
+            viewHolder[0] = null
+            camera.stop(it)
+        },
         properties = UIKitInteropProperties(isInteractive = false, isNativeAccessibilityEnabled = false)
     )
 }

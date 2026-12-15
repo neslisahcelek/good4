@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,12 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.good4.analytics.AnalyticsTracker
+import com.good4.analytics.Interaction
+import com.good4.analytics.NoOpAnalyticsTracker
 import com.good4.community.GateType
 import com.good4.community.PrimaryPill
 import com.good4.community.ProvideGateType
 import com.good4.core.presentation.GatePalette
+import com.good4.core.util.AppEnvironment
 import good4.composeapp.generated.resources.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
@@ -36,16 +44,34 @@ import org.jetbrains.compose.resources.stringResource
  * the album or the shared record.
  */
 @Composable
-fun CatCatchLive(onBack: () -> Unit = {}, onOpenAlbum: () -> Unit = {}) {
+fun CatCatchLive(
+    onBack: () -> Unit = {},
+    onOpenAlbum: () -> Unit = {},
+    analytics: AnalyticsTracker = NoOpAnalyticsTracker
+) {
     val controller = remember { CatCameraController() }
     var detection by remember { mutableStateOf<CatDetection?>(null) }
     var unavailable by remember { mutableStateOf(false) }
 
+    // If the user visits system Settings to grant camera permission and returns, re-mount the camera.
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    var sawPauseWhileUnavailable by remember { mutableStateOf(false) }
+    LaunchedEffect(unavailable, lifecycleState) {
+        if (!unavailable) {
+            sawPauseWhileUnavailable = false
+        } else if (lifecycleState != Lifecycle.State.RESUMED) {
+            sawPauseWhileUnavailable = true
+        } else if (sawPauseWhileUnavailable) {
+            sawPauseWhileUnavailable = false
+            unavailable = false
+        }
+    }
+
     if (unavailable) {
-        CatCameraUnavailable(onBack)
+        CatCameraUnavailable(onBack = onBack, onOpenSettings = ::openCameraAppSettings)
         return
     }
-    val catch = rememberJournalCatch()
+    val catch = rememberJournalCatch(analytics)
     var torchOn by remember { mutableStateOf(false) }
     var torchAvailable by remember { mutableStateOf(false) }
     // The torch is only known once the camera is running, so look for it for a few seconds.
@@ -71,9 +97,12 @@ fun CatCatchLive(onBack: () -> Unit = {}, onOpenAlbum: () -> Unit = {}) {
             )
         },
         catPortrait = { CatPortraitArt(GingerTabbyCoat, it) },
-        captureCatPhoto = { catch.capture(controller.currentLocation(), controller.takeCatPhotoPng()) },
-        // Prototype: show the measured distance and screen score so the thresholds can be tuned on campus.
-        showMeasurements = true,
+        captureCatPhoto = {
+            val location = controller.currentLocation()
+            val bytes = controller.takeCatPhotoPng()
+            catch.capture(location, bytes)
+        },
+        showMeasurements = AppEnvironment.isDebug,
         candidates = catch.candidates,
         zone = catch.zone,
         nearestTag = catch.nearestTag,
@@ -90,7 +119,7 @@ fun CatCatchLive(onBack: () -> Unit = {}, onOpenAlbum: () -> Unit = {}) {
 }
 
 @Composable
-private fun CatCameraUnavailable(onBack: () -> Unit) = ProvideGateType {
+private fun CatCameraUnavailable(onBack: () -> Unit, onOpenSettings: () -> Unit) = ProvideGateType {
     Column(
         Modifier.fillMaxSize().background(GatePalette.background).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -99,12 +128,17 @@ private fun CatCameraUnavailable(onBack: () -> Unit) = ProvideGateType {
         Text(stringResource(Res.string.cat_camera_unavailable_title), color = GatePalette.textPrimary, style = GateType.headline, textAlign = TextAlign.Center)
         Text(stringResource(Res.string.cat_camera_unavailable_body), color = GatePalette.textSecondary, style = GateType.body, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        PrimaryPill(stringResource(Res.string.back), null, onClick = onBack)
+        PrimaryPill(stringResource(Res.string.cat_camera_open_settings), null, onClick = onOpenSettings)
+        PillButton(stringResource(Res.string.back), primary = false, onClick = onBack, modifier = Modifier.padding(horizontal = 24.dp))
     }
 }
 
 /** One catch as the journal sees it: where it happened, its photo, and which cats to offer. */
-internal class JournalCatch(private val entries: State<List<JournalEntry>>, private val cloud: State<CloudAtlas?>) {
+internal class JournalCatch(
+    private val entries: State<List<JournalEntry>>,
+    private val cloud: State<CloudAtlas?>,
+    private val analytics: AnalyticsTracker = NoOpAnalyticsTracker
+) {
     var place by mutableStateOf<GeoPoint?>(null)
     var png by mutableStateOf<ByteArray?>(null)
 
@@ -112,22 +146,33 @@ internal class JournalCatch(private val entries: State<List<JournalEntry>>, priv
     val zone: String get() = zoneFor(place)
     val nearestTag: Boolean get() = isNearby(candidates.firstOrNull(), place)
 
-    fun capture(where: GeoPoint?, photo: ByteArray?): ImageBitmap? {
+    suspend fun capture(where: GeoPoint?, photo: ByteArray?): ImageBitmap? {
         place = where
         png = photo
-        return photo?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
+        return photo?.let { bytes ->
+            withContext(Dispatchers.Default) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() }
+        }
     }
 
-    fun met(cat: CampusCat) = CatJournal.recordMeet(cat, place, png)
-    fun unmet(cat: CampusCat) = CatJournal.undoMeet(cat.id)
+    fun met(cat: CampusCat) {
+        analytics.click(Interaction.CATS_MEET)
+        CatJournal.recordMeet(cat, place, png)
+    }
+
+    fun unmet(cat: CampusCat) {
+        analytics.click(Interaction.CATS_UNMEET)
+        CatJournal.undoMeet(cat.id)
+    }
+
     fun discovered(name: String, coat: CoatType?) {
+        analytics.click(Interaction.CATS_DISCOVER)
         CatJournal.recordDiscovery(name, coat, place, png)
     }
 }
 
 @Composable
-internal fun rememberJournalCatch(): JournalCatch {
-    val entries = CatJournal.entries.collectAsState()
-    val cloud = CampusCatsCloud.atlas.collectAsState()
-    return remember { JournalCatch(entries, cloud) }
+internal fun rememberJournalCatch(analytics: AnalyticsTracker = NoOpAnalyticsTracker): JournalCatch {
+    val entries = CatJournal.entries.collectAsStateWithLifecycle()
+    val cloud = CampusCatsCloud.atlas.collectAsStateWithLifecycle()
+    return remember(analytics) { JournalCatch(entries, cloud, analytics) }
 }

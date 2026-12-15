@@ -24,11 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,14 +55,11 @@ private fun catErrorText(message: String): StringResource = when {
 /** Short messages at the top of the cat pages: a failed request or a report sent. */
 @Composable
 internal fun BoxScope.CatsToasts() {
-    val error by CampusCatsCloud.error.collectAsState()
-    val notice by CampusCatsCloud.notice.collectAsState()
-    val text = when {
-        error != null -> stringResource(catErrorText(error!!))
-        notice == CatNotice.REPORTED -> stringResource(Res.string.cats_reported)
-        else -> null
-    }
-    LaunchedEffect(error, notice) {
+    val error by CampusCatsCloud.error.collectAsStateWithLifecycle()
+    val notice by CampusCatsCloud.notice.collectAsStateWithLifecycle()
+    val text = error?.let { stringResource(catErrorText(it.message)) }
+        ?: if (notice?.notice == CatNotice.REPORTED) stringResource(Res.string.cats_reported) else null
+    LaunchedEffect(error?.id, notice?.id) {
         if (error != null || notice != null) {
             delay(4000)
             CampusCatsCloud.clearError()

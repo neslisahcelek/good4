@@ -5,7 +5,7 @@ import androidx.compose.ui.Modifier
 
 /** Lets the catch screen ask the live camera for a photo of the cat it is looking at. */
 class CatCameraController {
-    internal var photoProvider: () -> ByteArray? = { null }
+    internal var photoProvider: suspend () -> ByteArray? = { null }
     internal var locationProvider: () -> GeoPoint? = { null }
     internal var torchSetter: (Boolean) -> Unit = {}
     internal var torchAvailable: () -> Boolean = { false }
@@ -15,12 +15,15 @@ class CatCameraController {
 
     internal fun hasTorch(): Boolean = torchAvailable()
 
-    /** The latest camera frame cropped around the cat as PNG bytes, or null when there is none. */
-    internal fun takeCatPhotoPng(): ByteArray? = photoProvider()
+    /** The latest camera frame cropped around the cat as PNG bytes, off the main thread. */
+    internal suspend fun takeCatPhotoPng(): ByteArray? = photoProvider()
 
     /** Where the phone is, when the player allowed location. */
     internal fun currentLocation(): GeoPoint? = locationProvider()
 }
+
+/** Opens the system app settings page so the user can re-enable camera permission. */
+internal expect fun openCameraAppSettings()
 
 /**
  * The phone's back camera with an animal detector. Reports where a cat is in the view ([onDetection]

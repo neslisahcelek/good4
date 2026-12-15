@@ -38,5 +38,6 @@ class EventLinksTest {
         assertFalse(isEventShareable(CommunityDto(listed = false), event))
         assertFalse(isEventShareable(CommunityDto(), event.copy(status = "draft")))
         assertFalse(isEventShareable(CommunityDto(), event.copy(status = "cancelled")))
+        assertFalse(isEventShareable(CommunityDto(), event.copy(kind = "coupon")))
     }
 }

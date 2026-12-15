@@ -12,8 +12,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.good4.analytics.AnalyticsTracker
+import com.good4.analytics.Interaction
+import com.good4.analytics.NoOpAnalyticsTracker
+import com.good4.core.presentation.DeepGreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,7 +99,7 @@ import kotlinx.serialization.json.Json
 
 /** What people say a cat is like. Players who met the cat tick the ones that fit. */
 internal enum class CatTrait(val label: StringResource, val vote: StringResource, val tint: Color) {
-    SWEET(Res.string.cat_trait_sweet, Res.string.cat_vote_sweet, Color(0xFFA7D80A)),
+    SWEET(Res.string.cat_trait_sweet, Res.string.cat_vote_sweet, DeepGreen),
     NAUGHTY(Res.string.cat_trait_naughty, Res.string.cat_vote_naughty, Color(0xFFFFC21A)),
     FRIENDLY(Res.string.cat_trait_friendly, Res.string.cat_vote_friendly, Color(0xFF3DDC97)),
     SHY(Res.string.cat_trait_shy, Res.string.cat_vote_shy, Color(0xFF9EA3A8))
@@ -123,7 +133,7 @@ private const val NOTE_MAX = 140
 /** Below this many impressions the card says so instead of showing a firm character. */
 private const val MIN_VOTERS = 3
 
-internal data class CatNote(val author: String?, val text: String, val daysAgo: Int, val id: String? = null)
+internal data class CatNote(val author: String?, val text: String, val daysAgo: Int, val id: String? = null, val isMine: Boolean = false)
 
 /** How many people ticked each trait, out of how many shared an impression at all. */
 internal data class TraitVotes(val voters: Int, val counts: Map<CatTrait, Int>)
@@ -173,7 +183,11 @@ internal object CatTalk {
     val myTraits = mutableStateMapOf<String, Set<CatTrait>>()
     private val myNotes = mutableStateMapOf<String, List<SavedNote>>()
 
-    init {
+    init { reload() }
+
+    fun reload() {
+        myTraits.clear()
+        myNotes.clear()
         CatJournalStorage.loadTalkJson()
             ?.let { runCatching { json.decodeFromString(SavedTalk.serializer(), it) }.getOrNull() }
             ?.let { saved ->
@@ -198,12 +212,12 @@ internal object CatTalk {
     fun cloudMine(page: CloudCatPage): Set<CatTrait> =
         page.traits.mine.mapNotNull { name -> CatTrait.entries.firstOrNull { it.name == name } }.toSet()
 
-    /** Shared notes; the player's own show without a name, like on the device. */
+    /** Shared notes; the player's own show without a name, while keeping their stable id for LazyColumn. */
     fun cloudNotes(page: CloudCatPage): List<CatNote> {
         val now = Clock.System.now()
         return page.notes.map { note ->
             val days = note.createdAt?.let { runCatching { (now - kotlinx.datetime.Instant.parse(it)).inWholeDays.toInt() }.getOrNull() } ?: 0
-            CatNote(if (note.isMine) null else note.authorName, note.text, days.coerceAtLeast(0), if (note.isMine) null else note.id)
+            CatNote(if (note.isMine) null else note.authorName, note.text, days.coerceAtLeast(0), note.id, isMine = note.isMine)
         }
     }
 
@@ -244,25 +258,61 @@ internal object CatTalk {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: Boolean = false) {
+internal fun CatProfileScreen(
+    cat: CampusCat,
+    onClose: () -> Unit,
+    previewMet: Boolean = false,
+    analytics: AnalyticsTracker = NoOpAnalyticsTracker,
+    active: Boolean = true
+) {
     val met = previewMet || cat.mySightings > 0
-    val pages by CampusCatsCloud.pages.collectAsState()
+    val pages by CampusCatsCloud.pages.collectAsStateWithLifecycle()
+    val pageLoadingIds by CampusCatsCloud.pageLoadingIds.collectAsStateWithLifecycle()
+    val pageErrors by CampusCatsCloud.pageErrors.collectAsStateWithLifecycle()
     // A cat this player just discovered has no shared page until the server registers it.
     val shared = CampusCatsCloud.enabled && !cat.id.startsWith("mine-")
     LaunchedEffect(cat.id, shared) { if (shared) CampusCatsCloud.refreshPage(cat.id) }
     val page = if (shared) pages[cat.id] else null
-    val votes = page?.let(CatTalk::cloudVotes) ?: CatTalk.votes(cat.id)
-    val notes = page?.let(CatTalk::cloudNotes) ?: CatTalk.notes(cat.id)
-    val mine = page?.let(CatTalk::cloudMine) ?: CatTalk.myTraits[cat.id].orEmpty()
-    var composing by remember(cat.id) { mutableStateOf(false) }
-    val localPhotos = remember(cat.id, cat.mySightings) {
-        CatJournal.gallery(cat.id).mapNotNull { p -> runCatching { p.png.decodeToImageBitmap() }.getOrNull()?.let { p to it } }
+    val pageLoading = shared && page == null && cat.id in pageLoadingIds
+    val pageFailed = shared && page == null && cat.id in pageErrors
+    val canAct = met && (!shared || (page != null && page.canPlay))
+    val votes = when {
+        page != null -> CatTalk.cloudVotes(page)
+        shared -> TraitVotes(0, emptyMap())
+        else -> CatTalk.votes(cat.id)
     }
-    // The player's own photos from the album, then other players' shared ones.
+    val notes = when {
+        page != null -> CatTalk.cloudNotes(page)
+        shared -> emptyList()
+        else -> CatTalk.notes(cat.id)
+    }
+    val mine = when {
+        page != null -> CatTalk.cloudMine(page)
+        shared -> emptySet()
+        else -> CatTalk.myTraits[cat.id].orEmpty()
+    }
+    var composing by remember(cat.id) { mutableStateOf(false) }
+    var submittingNote by remember(cat.id) { mutableStateOf(false) }
+    var localPhotos by remember(cat.id) { mutableStateOf<List<Pair<CatPhoto, ImageBitmap>>>(emptyList()) }
+    LaunchedEffect(cat.id, cat.mySightings) {
+        localPhotos = withContext(Dispatchers.Default) {
+            CatJournal.gallery(cat.id).mapNotNull { p -> runCatching { p.png.decodeToImageBitmap() }.getOrNull()?.let { p to it } }
+        }
+    }
+    // The player's own photos from the album; if none are local (e.g. another device), keep their cloud photos.
+    val cloudPhotos = if (localPhotos.isNotEmpty()) page?.photos.orEmpty().filterNot { it.isMine } else page?.photos.orEmpty()
     val photos = localPhotos.map { (p, img) -> StripPhoto("local-${p.atMs}", img, null, null, null, p.atMs, null) } +
-        page?.photos.orEmpty().filterNot { it.isMine }.map { photo ->
+        cloudPhotos.map { photo ->
             val atMs = photo.createdAt?.let { runCatching { kotlinx.datetime.Instant.parse(it).toEpochMilliseconds() }.getOrNull() }
-            StripPhoto("cloud-${photo.id}", null, photo.url, photo.thumbUrl, photo.authorName, atMs, photo.id)
+            StripPhoto(
+                key = "cloud-${photo.id}",
+                image = null,
+                url = photo.url,
+                thumbUrl = photo.thumbUrl,
+                author = if (photo.isMine) null else photo.authorName,
+                atMs = atMs,
+                remoteId = if (photo.isMine) null else photo.id
+            )
         }
     var reporting by remember(cat.id) { mutableStateOf<Pair<CatReportTarget, String>?>(null) }
     var viewing by remember(cat.id) { mutableStateOf<Int?>(null) }
@@ -275,12 +325,23 @@ internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: B
             .joinToString(" ")
     val note = compose(tags, draft)
 
+    val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun closeComposer() {
         focus.clearFocus()
         keyboard?.hide()
         composing = false
+    }
+    if (active) {
+        com.good4.community.CommunityBackHandler(onBack = {
+            when {
+                reporting != null -> reporting = null
+                composing -> closeComposer()
+                viewing != null -> viewing = null
+                else -> onClose()
+            }
+        })
     }
     val listState = rememberLazyListState()
     LaunchedEffect(listState.isScrollInProgress) {
@@ -313,9 +374,27 @@ internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: B
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 item(key = "hero") { Hero(cat) }
+                if (pageLoading) {
+                    item(key = "page-loading") {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(color = GatePalette.textPrimary, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(Res.string.cats_loading), color = GatePalette.textSecondary, style = GateType.meta)
+                        }
+                    }
+                } else if (pageFailed) {
+                    item(key = "page-error") {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(stringResource(Res.string.cats_load_error), color = GatePalette.textSecondary, style = GateType.meta, textAlign = TextAlign.Center)
+                            PillButton(stringResource(Res.string.cats_retry), primary = false, onClick = { CampusCatsCloud.refreshPage(cat.id) }, modifier = Modifier.width(160.dp))
+                        }
+                    }
+                }
                 item(key = "photos") { PhotoStrip(photos) { viewing = it } }
                 item(key = "traits") {
-                    TraitsCard(votes, met, mine) { trait ->
+                    TraitsCard(votes, canAct, mine) { trait ->
+                        if (!canAct) return@TraitsCard
+                        analytics.click(Interaction.CATS_VOTE)
                         if (shared) CampusCatsCloud.vote(cat.id, mine.toggle(trait, ContradictingTraits)) else CatTalk.toggleTrait(cat.id, trait)
                     }
                 }
@@ -328,24 +407,24 @@ internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: B
                             style = GateType.title,
                             modifier = Modifier.weight(1f)
                         )
-                        if (met) {
+                        if (canAct) {
                             SmallPill(stringResource(Res.string.cat_profile_note_add), Icons.Rounded.Add) { composing = true }
                         }
                     }
                 }
-                if (notes.isEmpty()) {
+                if (notes.isEmpty() && !pageLoading) {
                     item(key = "notes-empty") {
                         Text(
-                            stringResource(if (met) Res.string.cat_profile_notes_empty else Res.string.cat_profile_locked),
+                            stringResource(if (canAct) Res.string.cat_profile_notes_empty else Res.string.cat_profile_locked),
                             color = GatePalette.textSecondary,
                             style = GateType.meta
                         )
                     }
                 }
                 items(notes.withIndex().toList(), key = { (i, n) -> n.id ?: "$i-${n.author}-${n.text.hashCode()}" }) { (_, n) ->
-                    NoteRow(n, onReport = n.id?.let { id -> { reporting = CatReportTarget.NOTE to id } })
+                    NoteRow(n, onReport = if (!n.isMine && n.id != null) ({ reporting = CatReportTarget.NOTE to n.id }) else null)
                 }
-                if (!met && notes.isNotEmpty()) item(key = "locked") { Locked() }
+                if (!canAct && notes.isNotEmpty()) item(key = "locked") { Locked() }
             }
         }
 
@@ -388,12 +467,28 @@ internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: B
                     draft = it.take((NOTE_MAX - prefix - if (prefix > 0) 1 else 0).coerceAtLeast(0))
                 },
                 length = note.length,
-                canSend = note.isNotBlank(),
+                canSend = note.isNotBlank() && !submittingNote,
                 onSend = {
-                    if (shared) CampusCatsCloud.addNote(cat.id, note.take(NOTE_MAX)) else CatTalk.addNote(cat.id, note)
-                    draft = ""
-                    tags = emptySet()
-                    closeComposer()
+                    if (submittingNote) return@NoteSheet
+                    analytics.click(Interaction.CATS_NOTE)
+                    if (shared) {
+                        submittingNote = true
+                        val payload = note.take(NOTE_MAX)
+                        scope.launch {
+                            val ok = CampusCatsCloud.addNoteResult(cat.id, payload)
+                            submittingNote = false
+                            if (ok) {
+                                draft = ""
+                                tags = emptySet()
+                                closeComposer()
+                            }
+                        }
+                    } else {
+                        CatTalk.addNote(cat.id, note)
+                        draft = ""
+                        tags = emptySet()
+                        closeComposer()
+                    }
                 },
                 onClose = ::closeComposer
             )
@@ -401,12 +496,14 @@ internal fun CatProfileScreen(cat: CampusCat, onClose: () -> Unit, previewMet: B
         ReportSheet(
             target = reporting?.first,
             onPick = { reason ->
-                reporting?.let { (type, id) -> CampusCatsCloud.report(type, id, reason, cat.id) }
+                reporting?.let { (type, id) ->
+                    analytics.click(Interaction.CATS_REPORT)
+                    CampusCatsCloud.report(type, id, reason, cat.id)
+                }
                 reporting = null
             },
             onDismiss = { reporting = null }
         )
-        CatsToasts()
     }
 }
 
@@ -437,7 +534,7 @@ private fun Hero(cat: CampusCat) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             cat.coatType?.let { InfoPill(stringResource(coatLabel(it))) }
-            InfoPill(cat.zone)
+            InfoPill(cat.zone.ifBlank { stringResource(Res.string.cats_zone_off_campus) })
             if (cat.mySightings > 0) {
                 InfoPill(stringResource(Res.string.cats_map_card_met, cat.mySightings), highlighted = true)
             } else {
@@ -511,7 +608,7 @@ private fun PhotoViewer(photo: StripPhoto, onReport: (() -> Unit)?, onClose: () 
         if (photo.image != null) {
             Image(
                 photo.image, null,
-                Modifier.padding(24.dp).fillMaxWidth().aspectRatio(photo.image.width.toFloat() / photo.image.height.coerceAtLeast(1)),
+                Modifier.padding(24.dp).fillMaxWidth().aspectRatio(photo.image.width.coerceAtLeast(1).toFloat() / photo.image.height.coerceAtLeast(1)),
                 contentScale = ContentScale.Fit
             )
         } else {

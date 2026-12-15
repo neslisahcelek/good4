@@ -193,6 +193,7 @@ val commonModule = module {
     viewModel { com.good4.campuscloset.CampusClosetBlockedViewModel(get()) }
     viewModel { com.good4.social.SocialHomeViewModel(get<com.good4.social.SocialRepository>(), analytics = get()) }
     viewModel { com.good4.campusevents.CampusEventsViewModel(get()) }
+    viewModel { com.good4.campuscats.CampusCatsViewModel(get<AuthRepository>(), analytics = get()) }
     viewModel { com.good4.social.SocialCreateViewModel(get(), analytics = get()) }
     viewModel { com.good4.social.SocialActivityViewModel(get(), analytics = get()) }
     viewModel { com.good4.social.SocialRequestsViewModel(get(), analytics = get()) }

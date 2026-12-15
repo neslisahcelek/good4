@@ -2,28 +2,21 @@ package com.good4.campuscats
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,63 +26,47 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.good4.community.GateType
 import com.good4.community.ProvideGateType
-import com.good4.core.presentation.GatePalette
-import com.good4.core.presentation.PistachioGreen
+import com.good4.core.presentation.SecondaryContainer
 import good4.composeapp.generated.resources.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
+import org.jetbrains.compose.ui.tooling.preview.Preview
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.random.Random
 
 // The catch screen sits on a live camera image, so its controls keep the dark event-page tokens in
@@ -101,8 +78,6 @@ private val OnCameraMuted = Color(0xCCF7F6F2)
 private val Go = Color(0xFF3DDC97)
 private val GoInk = Color(0xFF0D0E0D)
 private val Stop = Color(0xFFFF6B5E)
-private val Lime = Color(0xFFA7D80A)
-private val Sun = Color(0xFFFFE600)
 private val TextOnCamera = Shadow(Color(0x80000000), Offset(0f, 1f), 8f)
 
 private enum class CatchPhase { AIMING, GAME, CAUGHT }
@@ -124,7 +99,7 @@ fun CatCatchScreen(
     catPortrait: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
     rollCatch: () -> Float = { Random.nextFloat() },
-    captureCatPhoto: () -> ImageBitmap? = { null },
+    captureCatPhoto: suspend () -> ImageBitmap? = { null },
     showMeasurements: Boolean = false,
     candidates: List<CampusCat> = CampusCatsSample.nearby,
     zone: String? = CampusCatsSample.zone,
@@ -138,21 +113,27 @@ fun CatCatchScreen(
     startCaught: Boolean = false,
     simulatorControls: (@Composable () -> Unit)? = null
 ) = ProvideGateType {
+    val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf(if (startCaught) CatchPhase.CAUGHT else CatchPhase.AIMING) }
+    var capturing by remember { mutableStateOf(false) }
     var lastQuality by remember { mutableStateOf<ThrowQuality?>(null) }
     var lastMeters by remember { mutableStateOf<Float?>(null) }
     var caughtPhoto by remember { mutableStateOf<ImageBitmap?>(null) }
 
+    if (phase != CatchPhase.AIMING) {
+        com.good4.community.CommunityBackHandler(onBack = { phase = CatchPhase.AIMING })
+    }
+
     val meters = detection?.meters
     val aim = when {
-        detection == null -> AimState.SEARCHING
+        detection == null || meters == null -> AimState.SEARCHING
         detection.looksLikeScreen -> AimState.PICTURE
-        meters!! < CatDistance.TOO_CLOSE_M -> AimState.TOO_CLOSE
+        meters < CatDistance.TOO_CLOSE_M -> AimState.TOO_CLOSE
         CatDistance.isInRange(meters) && !detection.screenChecked -> AimState.CHECKING
         CatDistance.isInRange(meters) -> AimState.READY
         else -> AimState.FAR
     }
-    val canCatch = aim == AimState.READY && phase == CatchPhase.AIMING
+    val canCatch = aim == AimState.READY && phase == CatchPhase.AIMING && !capturing
 
     val loop = rememberInfiniteTransition(label = "loop")
     val bob by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
@@ -176,7 +157,10 @@ fun CatCatchScreen(
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
 
-        cameraLayer(phase == CatchPhase.CAUGHT)
+        // Keep the live camera & ML detector running only while aiming, never behind the opaque game or meet sheet.
+        if (phase == CatchPhase.AIMING) {
+            cameraLayer(false)
+        }
 
         // Focus frame around the cat (or an idle viewfinder while searching).
         if (phase == CatchPhase.AIMING) {
@@ -213,10 +197,17 @@ fun CatCatchScreen(
                         .clip(CircleShape)
                         .clickable(enabled = canCatch) {
                             val d = detection ?: return@clickable
+                            capturing = true
                             lastMeters = d.meters
-                            // The photo is taken now, while the cat is still in the frame.
-                            caughtPhoto = captureCatPhoto()
-                            phase = CatchPhase.GAME
+                            scope.launch {
+                                // The photo is taken off the main thread while the cat is still in the frame.
+                                try {
+                                    caughtPhoto = captureCatPhoto()
+                                    phase = CatchPhase.GAME
+                                } finally {
+                                    capturing = false
+                                }
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -287,13 +278,15 @@ fun CatCatchScreen(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
+            val quality = lastQuality
+            val caughtMeters = lastMeters
             CatMeetSheet(
                 photo = caughtPhoto,
                 catPortrait = catPortrait,
                 candidates = candidates,
                 zone = zone,
-                throwLine = if (lastQuality != null && lastMeters != null) {
-                    stringResource(Res.string.cat_found_throw, qualityLabel(lastQuality!!), CatDistance.format(lastMeters!!))
+                throwLine = if (quality != null && caughtMeters != null) {
+                    stringResource(Res.string.cat_found_throw, qualityLabel(quality), CatDistance.format(caughtMeters))
                 } else null,
                 onOpenAlbum = onOpenAlbum,
                 nearestTag = nearestTag,
@@ -394,7 +387,21 @@ private fun DistanceDots(meters: Float) {
 /** Square portrait used when there is no photo (the showcase); draws the cat on a soft tile. */
 @Composable
 fun CatPortraitArt(coat: CatCoat, modifier: Modifier = Modifier) {
-    Canvas(modifier.aspectRatio(1f).background(Color(0xFFDDE8C9))) {
+    Canvas(modifier.aspectRatio(1f).background(SecondaryContainer)) {
         drawSittingCat(Offset(size.width * 0.45f, size.height * 0.95f), size.height * 0.82f, coat)
+    }
+}
+
+@Preview
+@Composable
+private fun CatCatchScreenPreview() {
+    com.good4.core.presentation.Good4Theme {
+        CatCatchScreen(
+            detection = CatDetection(0.5f, 0.55f, 0.4f, 0.35f, depthMeters = 1.0f),
+            onBack = {},
+            onOpenAlbum = {},
+            cameraLayer = { Box(Modifier.fillMaxSize().background(Color(0xFF1F2B1D))) },
+            catPortrait = { CatPortraitArt(GingerTabbyCoat, it) }
+        )
     }
 }
