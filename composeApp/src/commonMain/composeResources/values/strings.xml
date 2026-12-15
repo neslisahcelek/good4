@@ -1664,6 +1664,8 @@
     <string name="student_event_section_going">Katılanlar</string>
     <string name="student_event_going">%1$d kişi gidiyor</string>
     <string name="student_event_share">Paylaş</string>
+    <string name="event_action_copy_link">Linki kopyala</string>
+    <string name="event_link_copied">Etkinlik linki kopyalandı.</string>
     <string name="student_event_ticket_title">Giriş biletin hazır</string>
     <string name="student_event_ticket_body">Kapıda bu kodu okut. Büyütmek için dokun.</string>
     <string name="student_event_dock_free">Ücretsiz</string>
