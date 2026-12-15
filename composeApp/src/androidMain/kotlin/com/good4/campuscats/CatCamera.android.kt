@@ -137,8 +137,9 @@ private class AndroidCatCamera(
     }
     private val mainExecutor = ContextCompat.getMainExecutor(context)
     private val analysisExecutor = Executors.newSingleThreadExecutor()
+    // Not STREAM_MODE: it returned no boxes at all for a cat that filled the picture.
     private val objects = ObjectDetection.getClient(
-        ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.STREAM_MODE).enableMultipleObjects().build()
+        ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE).enableMultipleObjects().build()
     )
     private val labeler = ImageLabeling.getClient(ImageLabelerOptions.Builder().setConfidenceThreshold(MIN_LABEL).build())
     private val frameLock = Any()
@@ -156,6 +157,7 @@ private class AndroidCatCamera(
     private var smoothed: RectF? = null
     private var lastAnalysisAt = 0L
     private var lastCatSeen = 0L
+    private var misses = 0
     private var lastScreenCheck = 0L
     private var lastScreenScore = 0f
     private val screenHistory = ArrayDeque<Boolean>()
@@ -255,14 +257,32 @@ private class AndroidCatCamera(
         }
     }
 
-    /** ML Kit finds things in the picture; the biggest one its labeler calls a cat is the cat. */
+    /**
+     * ML Kit finds things in the picture; the one its labeler is surest is a cat is the cat. Each box
+     * is judged with some room around it, because a tight crop loses the cat's outline.
+     */
     private fun findCat(image: Bitmap): Rect? =
         Tasks.await(objects.process(InputImage.fromBitmap(image, 0)), ML_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             .map { it.boundingBox }
             .filter { it.intersect(0, 0, image.width, image.height) && it.width() >= MIN_SIDE && it.height() >= MIN_SIDE }
             .sortedByDescending { it.width() * it.height() }
             .take(MAX_CANDIDATES)
-            .firstOrNull { box -> (labels(image, box)[CAT_LABEL] ?: 0f) >= MIN_CAT }
+            .map { box -> box to catScore(labels(image, grown(box, image))) }
+            .filter { (_, score) -> score >= MIN_CAT }
+            .maxByOrNull { (_, score) -> score }
+            ?.first
+
+    /** How sure the labeler is of a cat; 0 when it finds a dog more likely. */
+    private fun catScore(labels: Map<String, Float>): Float {
+        val cat = labels[CAT_LABEL] ?: 0f
+        return if (cat >= (labels[DOG_LABEL] ?: 0f)) cat else 0f
+    }
+
+    /** [box] with 30% of its size added on each side, kept inside [image]. */
+    private fun grown(box: Rect, image: Bitmap) = Rect(box).apply {
+        inset(-(box.width() * 0.3f).roundToInt(), -(box.height() * 0.3f).roundToInt())
+        intersect(0, 0, image.width, image.height)
+    }
 
     private fun labels(image: Bitmap, box: Rect): Map<String, Float> {
         val crop = Bitmap.createBitmap(image, box.left, box.top, box.width(), box.height())
@@ -270,14 +290,17 @@ private class AndroidCatCamera(
             Tasks.await(labeler.process(InputImage.fromBitmap(crop, 0)), ML_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .associate { it.text to it.confidence }
         } finally {
-            if (!crop.isRecycled) crop.recycle()
+            // A crop of the whole picture can be the picture itself, which is still needed.
+            if (crop !== image && !crop.isRecycled) crop.recycle()
         }
     }
 
     private fun report(image: Bitmap, box: Rect?, now: Long): Boolean {
         if (box == null) {
-            // Keep the last box briefly so one missed frame doesn't make the frame blink.
-            if (smoothed != null && now - lastCatSeen > 700) {
+            // Keep the last box briefly so a missed look doesn't make the frame blink. Looks are
+            // counted as well as timed: on a slow phone a single one can take longer than that.
+            misses++
+            if (smoothed != null && misses >= MAX_MISSES && now - lastCatSeen > 700) {
                 smoothed = null
                 replaceLastFrame(null)
                 screenHistory.clear()
@@ -286,16 +309,13 @@ private class AndroidCatCamera(
             return false
         }
         lastCatSeen = now
+        misses = 0
         replaceLastFrame(Frame(image, Rect(box)))
 
         if (now - lastScreenCheck > 350) {
             lastScreenCheck = now
-            // The cat box grown by 60%, so a real cat beside a laptop is not judged by the laptop.
-            val around = Rect(box).apply { inset(-(box.width() * 0.3f).roundToInt(), -(box.height() * 0.3f).roundToInt()) }
-            around.intersect(0, 0, image.width, image.height)
-            lastScreenScore = if (around.width() > 0 && around.height() > 0) {
-                labels(image, around).filterKeys { it in SCREEN_LABELS }.values.maxOrNull() ?: 0f
-            } else 0f
+            // Only the cat's surroundings, so a real cat beside a laptop is not judged by the laptop.
+            lastScreenScore = labels(image, grown(box, image)).filterKeys { it in SCREEN_LABELS }.values.maxOrNull() ?: 0f
             screenHistory.addLast(lastScreenScore > SCREEN_THRESHOLD)
             if (screenHistory.size > 6) screenHistory.removeFirst()
         }
@@ -359,16 +379,19 @@ private class AndroidCatCamera(
 
     private companion object {
         const val ANALYSIS_INTERVAL_MS = 120L
-        const val ML_TIMEOUT_MS = 2_000L
+        /** Only for a stuck model: a timeout frees the picture ML Kit may still be reading, and slow phones need seconds. */
+        const val ML_TIMEOUT_MS = 10_000L
         const val CAT_LABEL = "Cat"
+        const val DOG_LABEL = "Dog"
+        const val MAX_MISSES = 3
         const val MIN_LABEL = 0.3f
         const val MIN_CAT = 0.5f
         const val MIN_SIDE = 32
         const val MAX_CANDIDATES = 3
         const val MAX_PHOTO_SIDE = 768
         const val SCREEN_THRESHOLD = 0.5f
-        /** ML Kit labels that mean "this cat is a picture". */
-        val SCREEN_LABELS = setOf("Computer", "Television", "Mobile phone", "Poster", "Paper", "Presentation", "Newspaper")
+        /** ML Kit labels that mean "this cat is a picture". Not "Paper": plain floors and walls get it too. */
+        val SCREEN_LABELS = setOf("Computer", "Television", "Mobile phone", "Poster", "Presentation", "Newspaper")
     }
 }
 

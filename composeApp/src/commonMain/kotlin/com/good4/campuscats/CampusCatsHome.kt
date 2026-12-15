@@ -58,6 +58,7 @@ import kotlinx.serialization.json.putJsonArray
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -140,7 +141,8 @@ fun CampusCatsApp(
     // Android back: the camera goes back to the cats home, the cats home back to the app.
     if (screen != CatsScreen.HOME) com.good4.community.CommunityBackHandler(onBack = toHome)
     else if (onClose != null) com.good4.community.CommunityBackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize()) {
+    // Drawn over the home screen: taking touches here keeps taps on empty areas from reaching it.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
         when (screen) {
             CatsScreen.HOME -> CatsHome(
                 tab = tab,
@@ -162,6 +164,13 @@ fun CampusCatsApp(
         CatsToasts()
     }
 }
+
+/**
+ * The cat whose page is open, by shared or album id. Cats the player has not met have no album id,
+ * so a null [id] (no page open) must not be compared with it: it would match the first of them.
+ */
+internal fun profileCatFor(cats: List<CampusCat>, id: String?): CampusCat? =
+    if (id == null) null else cats.firstOrNull { it.id == id || it.localId == id }
 
 @Composable
 private fun CatsHome(
@@ -223,7 +232,7 @@ private fun CatsHome(
                 Text(stringResource(Res.string.cats_find_button), color = GatePalette.background, style = GateType.body.copy(fontWeight = FontWeight.SemiBold))
             }
         }
-        val profileCat = cats.firstOrNull { it.id == profileId || it.localId == profileId }
+        val profileCat = profileCatFor(cats, profileId)
         LaunchedEffect(profileCat?.id) {
             val resolved = profileCat ?: return@LaunchedEffect
             if (profileId != resolved.id) profileId = resolved.id
