@@ -123,6 +123,10 @@ internal fun eventDayHeading(date: String, today: LocalDate): Pair<String, Strin
     lead to weekday
 }.getOrNull()
 
+/** "2026-12-16" as "16 Aralık"; anything else is returned as it is. */
+internal fun eventLongDay(date: String): String =
+    runCatching { LocalDate.parse(date) }.getOrNull()?.let { "${it.dayOfMonth} ${MonthNames[it.monthNumber - 1]}" } ?: date
+
 /** "Cmt 12 Ara": a date small enough for a pill. */
 internal fun eventShortDate(date: String): String? = runCatching {
     val parsed = LocalDate.parse(date)

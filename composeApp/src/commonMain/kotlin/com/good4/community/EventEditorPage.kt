@@ -66,6 +66,8 @@ internal fun EventEditorPage(
     message: String? = null,
     /** True while a picked photo is being prepared; saving waits for it. */
     preparing: Boolean = false,
+    /** Only for communities with stickers: the row that picks what attendees earn. */
+    stickerRow: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
@@ -117,6 +119,7 @@ internal fun EventEditorPage(
                     }
                 }
                 fieldErrors[EventField.CAPACITY]?.let { FieldNote(it) }
+                stickerRow?.let { Spacer(Modifier.height(10.dp)); it() }
             }
             EditorTopBar(
                 title = stringResource(if (isNew) Res.string.community_yeni_etkinlik else Res.string.community_etkinligi_duzenle),

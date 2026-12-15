@@ -433,6 +433,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -494,6 +495,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -615,6 +617,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

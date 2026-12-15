@@ -75,6 +75,8 @@ fun StudentEventPage(
     onDismissMessage: () -> Unit = {},
     /** Shares the event's public link; null when the event has no public page. */
     onShare: (() -> Unit)? = null,
+    /** What attendees earn, for communities with stickers. */
+    reward: (@Composable () -> Unit)? = null,
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     val listState = rememberLazyListState()
@@ -98,6 +100,7 @@ fun StudentEventPage(
                     },
                 )
             }
+            if (reward != null) item(key = "reward") { Box(Modifier.padding(top = 18.dp)) { reward() } }
             if (status == EventSeatStatus.REGISTERED && ticketToken != null) item(key = "ticket") {
                 Section(stringResource(Res.string.student_event_section_ticket)) { TicketCard(communityId, entry, ticketToken, onShowTicket) }
             }

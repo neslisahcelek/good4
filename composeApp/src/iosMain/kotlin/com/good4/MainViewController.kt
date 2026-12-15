@@ -44,6 +44,11 @@ fun MainViewController(): UIViewController {
     val communityPanelShowcase = arguments.indexOf("-communityPanelShowcase")
         .takeIf { it >= 0 && AppEnvironment.isDebug }
         ?.let { arguments.getOrNull(it + 1) ?: "overview" }
+    // Debug-only: `-runStickerDemo <on|off>` opens the running club's sticker trial; remembered like the cats one below.
+    val runStickerDemo = AppEnvironment.isDebug && NSUserDefaults.standardUserDefaults.let { defaults ->
+        arguments.indexOf("-runStickerDemo").takeIf { it >= 0 }?.let { defaults.setObject(arguments.getOrNull(it + 1) ?: "on", "runStickerDemo") }
+        defaults.stringForKey("runStickerDemo") == "on"
+    }
     // Debug-only: `-campusCatsShowcase <live|home|ranking|bubble|bubble-dark|profile|profile-met|far|near|meet|off>` opens the cat prototype: `live` is the
     // cats home on the real camera (`home` the same with the drawn scene), `far`/`near` on a drawn scene. The choice is remembered so the phone build opens
     // straight into it from the home screen; `off` returns to the normal app.
@@ -67,7 +72,9 @@ fun MainViewController(): UIViewController {
             enforceStrictPlistSanityCheck = false
         }
     ) {
-        if (campusCatsShowcase != null) {
+        if (runStickerDemo) {
+            com.good4.community.RunStickerDemo { platform.UIKit.UIAccessibilityIsReduceMotionEnabled() }
+        } else if (campusCatsShowcase != null) {
             Good4Theme {
                 when (campusCatsShowcase) {
                     "live" -> com.good4.campuscats.CampusCatsApp()
