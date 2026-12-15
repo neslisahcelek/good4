@@ -95,6 +95,7 @@ class FirebaseAuthRepositoryIOS : AuthRepository {
             }
             com.good4.notification.PushSession.detach()
             com.good4.social.SocialSession.end()
+            com.good4.campuscats.CampusCatsSession.onSignOut()
             firebaseAuth.signOut()
             com.good4.notification.PushSession.detaching = false
             Result.Success(Unit)

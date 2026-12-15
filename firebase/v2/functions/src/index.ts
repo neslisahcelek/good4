@@ -102,6 +102,21 @@ import { saveKykMenuService } from "./kykMenu.js";
 import { rateMealService } from "./mealRatings.js";
 import { ensureStudentProfileService } from "./studentAuth.js";
 import { eraseAccountData } from "./accountDeletion.js";
+import {
+  addCampusCatNoteService,
+  awardCampusCatsMonthService,
+  type CampusCatDeps,
+  discoverCampusCatService,
+  eraseCampusCatsForUser,
+  getCampusCatService,
+  getCampusCatsAtlasService,
+  getCampusCatsLeaderboardService,
+  meetCampusCatService,
+  moderateCampusCatContentService,
+  reportCampusCatContentService,
+  undoCampusCatMeetService,
+  voteCampusCatService,
+} from "./campusCats.js";
 import { refreshCampusWeatherService } from "./weather.js";
 import { diningMenuRetryNeeded, importSksDiningMenuService } from "./diningMenuImport.js";
 import { confirmCampusEmailCodeService, requestCampusEmailCodeService, confirmEduVerificationService, requestEduVerificationService } from "./eduVerification.js";
@@ -200,6 +215,11 @@ const marketDeps: MarketDeps = {
     },
     deletePrefix: deleteStoragePrefix,
   },
+  notify: (uid, payload) => sendPushToUser(db, uid, payload),
+};
+
+const campusCatDeps: CampusCatDeps = {
+  photos: marketDeps.photos,
   notify: (uid, payload) => sendPushToUser(db, uid, payload),
 };
 
@@ -685,6 +705,8 @@ export const deleteMyAccount = onCall({
   await eraseMarketData(db, uid, deleteStoragePrefix);
   await eraseSocialData(db, uid, deleteStoragePrefix);
   await eraseAccountData(db, legacyTestDb, uid, email);
+  // After eraseAccountData marked the account as deleting, so no new cat content can arrive meanwhile.
+  await eraseCampusCatsForUser(db, uid, deleteStoragePrefix);
 
   try {
     await getAuth().deleteUser(uid);
@@ -1393,3 +1415,75 @@ export const eventSharePage = onRequest(
     }
   },
 );
+
+// Kampüs Kedileri: everyone signed in reads; students meet, name, add photos and notes.
+export const getCampusCatsAtlas = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsRead", 30);
+  return getCampusCatsAtlasService(db, uid);
+});
+
+export const getCampusCatsLeaderboard = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsRead", 30);
+  return getCampusCatsLeaderboardService(db, uid);
+});
+
+/** The previous month's top three get the "Ayın Kedi Dostu" badge (after the 30-min undo window closes). */
+export const awardCampusCatsMonth = onSchedule({
+  schedule: "40 0 1 * *",
+  timeZone: "Europe/Istanbul",
+  region: "europe-west1",
+  retryCount: 2,
+}, async () => {
+  const result = await awardCampusCatsMonthService(db, campusCatDeps);
+  console.log("campusCats month award", result);
+});
+
+export const getCampusCat = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsRead", 30);
+  return getCampusCatService(db, uid, request.data ?? {});
+});
+
+export const meetCampusCat = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 60 }, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsWrite", 20);
+  return meetCampusCatService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const discoverCampusCat = onCall({ ...callableOptions, memory: "1GiB", timeoutSeconds: 60 }, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsWrite", 20);
+  return discoverCampusCatService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const undoCampusCatMeet = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsWrite", 20);
+  return undoCampusCatMeetService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const addCampusCatNote = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsWrite", 20);
+  return addCampusCatNoteService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const voteCampusCat = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsVote", 30);
+  return voteCampusCatService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const reportCampusCatContent = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsReport", 20);
+  return reportCampusCatContentService(db, uid, request.data ?? {}, campusCatDeps);
+});
+
+export const moderateCampusCatContent = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "campusCatsModerate", 30);
+  return moderateCampusCatContentService(db, uid, request.data ?? {}, campusCatDeps);
+});

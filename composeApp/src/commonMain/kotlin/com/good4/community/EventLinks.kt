@@ -24,6 +24,13 @@ internal fun parseEventShareLink(raw: String): String? {
     return segments[1].takeIf { EventIdPattern.matches(it) }
 }
 
+/** The public page of an event, the inverse of [parseEventShareLink]. */
+internal fun eventShareLink(eventId: String): String = "https://good4tr.com/e/$eventId"
+
+/** The public page answers 404 for drafts, cancelled events and unlisted communities, so those are not shared. */
+internal fun isEventShareable(community: CommunityDto, event: CommunityEntryDto): Boolean =
+    event.kind == "event" && event.status == "published" && community.listed
+
 /** Holds an event share link until navigation is ready (signed in, past splash/login) to open the event. */
 object EventLinks {
     private val incoming = MutableStateFlow<String?>(null)

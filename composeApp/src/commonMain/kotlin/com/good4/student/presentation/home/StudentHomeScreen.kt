@@ -24,6 +24,7 @@ import com.good4.review.StoreReviewViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,8 +99,18 @@ fun StudentHomeScreenRoot(
     var selectedItemIndex by rememberSaveable { mutableIntStateOf(0) }
     var dailyMenuMeal by rememberSaveable { mutableStateOf(DailyMeal.CAFETERIA) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    // The campus cats bubble on the home and the feature it opens (V2 only).
+    val campusCatsEnabled = config.ReleaseFeatures.campusCats
+    val campusCatsViewModel: com.good4.campuscats.CampusCatsViewModel? = if (campusCatsEnabled) koinViewModel() else null
+    var catsOpen by rememberSaveable { mutableStateOf(false) }
+    val openCats = remember(campusCatsEnabled) {
+        if (campusCatsEnabled) ({
+            analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.CAMPUS_CATS)
+            catsOpen = true
+        }) else null
+    }
     val permissionSuggestion = com.good4.notification.rememberHomePermissionSuggestionCard(
-        enabled = selectedItemIndex == 0 && !menuOpen
+        enabled = selectedItemIndex == 0 && !menuOpen && !catsOpen
     )
     var menuInitialShortcutId by rememberSaveable { mutableStateOf<String?>(null) }
     var editHomeRequested by remember { mutableStateOf(false) }
@@ -117,7 +128,7 @@ fun StudentHomeScreenRoot(
     DisposableEffect(reviewViewModel) {
         onDispose { reviewViewModel.leaveScreen() }
     }
-    com.good4.review.ReviewModalBlocker(menuOpen)
+    com.good4.review.ReviewModalBlocker(menuOpen || catsOpen)
     val reservationsState by (reservationsViewModel?.state ?: remember {
         kotlinx.coroutines.flow.MutableStateFlow(com.good4.student.presentation.reservations.StudentReservationsState())
     }).collectAsStateWithLifecycle()
@@ -163,6 +174,8 @@ fun StudentHomeScreenRoot(
         }
     }
 
+    // The cats feature can also be opened from the "Kampüs Haritası" card, so it stays reachable when the bubble is hidden.
+    CompositionLocalProvider(com.good4.campuscats.LocalOpenCampusCats provides openCats) {
     Good4NestedScaffold(
         modifier = modifier,
         bottomBar = {
@@ -207,7 +220,7 @@ fun StudentHomeScreenRoot(
         }
     ) { paddingValues ->
         com.good4.update.UpdateHomeContent(
-            enabled = selectedItemIndex == 0 && !menuOpen,
+            enabled = selectedItemIndex == 0 && !menuOpen && !catsOpen,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
@@ -297,6 +310,19 @@ fun StudentHomeScreenRoot(
                     )
                 }
             }
+        }
+    }
+    }
+    if (campusCatsEnabled && openCats != null) {
+        com.good4.campuscats.CampusCatsHomeEntry(
+            showBubble = selectedItemIndex == 0 && !menuOpen && !catsOpen,
+            onOpen = openCats
+        )
+        if (catsOpen) {
+            com.good4.campuscats.CampusCatsApp(
+                viewModel = campusCatsViewModel,
+                onClose = { catsOpen = false }
+            )
         }
     }
     if (menuOpen) {

@@ -208,6 +208,7 @@ class UserRepository(
             revokeAppleTokenIfNeeded()
             com.good4.notification.PushSession.detach()
             callV2Function("deleteMyAccount", buildJsonObject {})
+            com.good4.campuscats.CampusCatsSession.onDeleteAccount(userId)
             Result.Success(Unit)
         } catch (e: Exception) {
             com.good4.notification.PushSession.detaching = false

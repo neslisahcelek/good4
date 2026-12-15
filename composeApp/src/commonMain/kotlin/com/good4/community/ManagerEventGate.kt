@@ -7,6 +7,8 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import com.good4.core.util.shareText
 import good4.composeapp.generated.resources.*
 import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -49,6 +52,7 @@ internal fun ManagerEventGate(
     var manualFor by remember(entry.id) { mutableStateOf<CommunityEventRegistrationDto?>(null) }
     val clipboard = LocalClipboardManager.current
     val copied = stringResource(Res.string.event_staff_copied)
+    val linkCopied = stringResource(Res.string.event_link_copied)
     val scanner = rememberEventScanLauncher(
         onScanned = { viewModel.admit(entry, scanned = it) },
         onError = viewModel::reportGateError,
@@ -94,10 +98,22 @@ internal fun ManagerEventGate(
             onAdmit = { reason -> if (guest != null) viewModel.admitManually(entry, guest, reason) },
             onDismiss = { manualFor = null },
         )
+        val analytics: com.good4.analytics.AnalyticsTracker = org.koin.compose.koinInject()
         GateActionSheet(
             visible = menuOpen,
             title = data.title,
             actions = buildList {
+                if (isEventShareable(community.data, data)) {
+                    add(SheetAction(Icons.Rounded.IosShare, stringResource(Res.string.student_event_share)) {
+                        analytics.click(com.good4.analytics.Interaction.EVENT_SHARE)
+                        shareText(eventShareLink(entry.id))
+                    })
+                    add(SheetAction(Icons.Rounded.Link, stringResource(Res.string.event_action_copy_link)) {
+                        analytics.click(com.good4.analytics.Interaction.EVENT_COPY_LINK)
+                        clipboard.setText(AnnotatedString(eventShareLink(entry.id)))
+                        viewModel.showGateNotice(linkCopied)
+                    })
+                }
                 add(SheetAction(Icons.Rounded.Edit, stringResource(Res.string.event_action_edit)) { viewModel.openEventEditor(entry) })
                 add(SheetAction(Icons.Rounded.Groups, stringResource(Res.string.event_action_staff)) { staffOpen = true; viewModel.loadStaff() })
                 if (!ended) add(SheetAction(Icons.Rounded.Campaign, stringResource(Res.string.event_action_announce)) {

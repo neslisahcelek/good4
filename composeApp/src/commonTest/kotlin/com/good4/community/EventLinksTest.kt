@@ -2,7 +2,9 @@ package com.good4.community
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class EventLinksTest {
     @Test
@@ -22,5 +24,20 @@ class EventLinksTest {
         assertNull(parseEventShareLink("https://good4tr.com/e/abc/def"))
         assertNull(parseEventShareLink("https://good4tr.com/e/a%2Fb"))
         assertNull(parseEventShareLink("good4://quiz?session=abc"))
+    }
+
+    @Test
+    fun sharedLinkOpensTheSameEvent() {
+        assertEquals("QQ8wzmCG7qqO3HcwKJQ9", parseEventShareLink(eventShareLink("QQ8wzmCG7qqO3HcwKJQ9")))
+    }
+
+    @Test
+    fun onlyEventsWithAPublicPageAreShared() {
+        val event = CommunityEntryDto(kind = "event", status = "published")
+        assertTrue(isEventShareable(CommunityDto(), event))
+        assertFalse(isEventShareable(CommunityDto(listed = false), event))
+        assertFalse(isEventShareable(CommunityDto(), event.copy(status = "draft")))
+        assertFalse(isEventShareable(CommunityDto(), event.copy(status = "cancelled")))
+        assertFalse(isEventShareable(CommunityDto(), event.copy(kind = "coupon")))
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.good4.core.util.shareText
 import good4.composeapp.generated.resources.*
 import kotlinx.datetime.LocalDateTime
 import org.jetbrains.compose.resources.stringResource
@@ -60,6 +61,7 @@ internal fun StudentEventScreen(
     val registeredMessage = stringResource(Res.string.community_kaydin_tamamlandi_giriste_qr_biletini_gosterebilirsin)
     val message = state.error ?: registeredMessage.takeIf { state.justRegisteredEntryId == entry.id }
 
+    val analytics: com.good4.analytics.AnalyticsTracker = org.koin.compose.koinInject()
     Box(Modifier.fillMaxSize()) {
         StudentEventPage(
             communityId = community.id,
@@ -75,6 +77,10 @@ internal fun StudentEventScreen(
             busy = entry.id in state.registrationLoadingIds || entry.id in state.waitlistLoadingIds,
             onBack = onBack,
             onMore = { menuOpen = true },
+            onShare = if (isEventShareable(community.data, data)) ({
+                analytics.click(com.good4.analytics.Interaction.EVENT_SHARE)
+                shareText(eventShareLink(entry.id))
+            }) else null,
             onOpenHost = onBack,
             onRegister = { viewModel.toggleRegistration(entry) },
             onShowTicket = { viewModel.showTicket(entry) },

@@ -86,6 +86,15 @@
             <array><string>NSPrivacyCollectedDataTypePurposeAnalytics</string></array>
         </dict>
 
+        <!-- Campus Map & Campus Cats sighting location (rounded on the server). -->
+        <dict>
+            <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string>
+            <key>NSPrivacyCollectedDataTypeLinked</key><true/>
+            <key>NSPrivacyCollectedDataTypeTracking</key><false/>
+            <key>NSPrivacyCollectedDataTypePurposes</key>
+            <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
+        </dict>
+
 
 
         <!-- Firebase Auth -->

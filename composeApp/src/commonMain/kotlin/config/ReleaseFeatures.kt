@@ -36,6 +36,9 @@ object ReleaseFeatures {
     /** Kampüs etkinlikleri read the imported `campusEvents` collection, which exists only on V2 projects. */
     val campusEvents: Boolean get() = isV2
 
+    /** Kampüs Kedileri call V2 Cloud Functions (`campusCats.ts`). */
+    val campusCats: Boolean get() = isV2
+
     /** In-app staff panels still use legacy collections; V2 staff are sent to the web panel. */
     val inAppStaffPanels: Boolean get() = !isV2
 

@@ -73,6 +73,8 @@ fun StudentEventPage(
     message: String? = null,
     messageIsError: Boolean = false,
     onDismissMessage: () -> Unit = {},
+    /** Shares the event's public link; null when the event has no public page. */
+    onShare: (() -> Unit)? = null,
 ) {
     if (GatePalette.isDark) DarkPageSystemBars()
     val listState = rememberLazyListState()
@@ -120,6 +122,7 @@ fun StudentEventPage(
             }
         }
         PageTopBar(entry.data.imageUrl, entry.data.title, barScrim, barTitle, onBack) {
+            if (onShare != null) GlassCircle(Icons.Rounded.IosShare, stringResource(Res.string.student_event_share), onShare)
             GlassCircle(Icons.Rounded.MoreHoriz, stringResource(Res.string.event_gate_more), onMore)
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {

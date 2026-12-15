@@ -327,6 +327,8 @@ private fun ShortcutCard(tile: HomeShortcutUi, communityManager: Boolean, onClic
     val appearance = tile.shortcut.appearance(communityManager)
     val accent = appearance.accent
     val shape = RoundedCornerShape(18.dp)
+    // The map card also leads to the campus cats, so they stay reachable when the floating bubble is hidden.
+    val openCats = if (tile.shortcut == com.good4.student.home.HomeShortcut.CAMPUS_MAP) com.good4.campuscats.LocalOpenCampusCats.current else null
     Box(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape).background(GatePalette.dock)
             .border(0.5.dp, GatePalette.stroke, shape).clickable(onClick = onClick),
@@ -337,20 +339,27 @@ private fun ShortcutCard(tile: HomeShortcutUi, communityManager: Boolean, onClic
                 Brush.horizontalGradient(0.45f to Color.Transparent, 1f to accent.copy(alpha = if (GatePalette.isDark) 0.16f else 0.11f)),
             ),
         )
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 16.dp, end = 58.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                appearance.title, color = GatePalette.textPrimary, style = GateType.label.copy(fontSize = 15.sp, lineHeight = 18.sp),
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-            )
-            if (tile.badge > 0) {
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).clip(CircleShape).background(GatePalette.textPrimary).padding(horizontal = 5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(tile.badge.coerceAtMost(99).toString(), color = GatePalette.background, style = GateType.caption.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold))
+        Row(
+            Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 16.dp, end = 58.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    appearance.title, color = GatePalette.textPrimary, style = GateType.label.copy(fontSize = 15.sp, lineHeight = 18.sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                if (tile.badge > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.heightIn(min = 18.dp).widthIn(min = 18.dp).clip(CircleShape).background(GatePalette.textPrimary).padding(horizontal = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(tile.badge.coerceAtMost(99).toString(), color = GatePalette.background, style = GateType.caption.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold))
+                    }
                 }
             }
+            openCats?.let { com.good4.campuscats.CampusCatsCardEntry(it) }
         }
         appearance.tag?.let { tag ->
             Text(

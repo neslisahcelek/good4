@@ -699,3 +699,34 @@ test('campus events are readable when published, hidden when removed, and never 
   await assertFails(updateDoc(doc(studentDb, 'campusEvents/akdeniz-etkinlik-1'), { posterUrl: 'https://evil' }));
   await assertFails(updateDoc(doc(adminDb, 'campusEvents/akdeniz-etkinlik-1'), { posterUrl: 'https://x' }));
 });
+
+test('campus cats collections remain closed to direct client reads and writes', async () => {
+  await seed('users/student-1', { role: 'student', status: 'active' });
+  await seed('users/admin-1', { role: 'good4Admin', status: 'active' });
+  const collections = [
+    ['campusCats/cat-1', { name: 'Duman', status: 'active' }],
+    ['campusCatMeets/cat-1_student-1', { catId: 'cat-1', uid: 'student-1', sightings: 1 }],
+    ['campusCatVotes/cat-1_student-1', { catId: 'cat-1', uid: 'student-1', traits: ['SWEET'] }],
+    ['campusCatPhotos/photo-1', { catId: 'cat-1', uid: 'student-1', status: 'visible' }],
+    ['campusCatNotes/note-1', { catId: 'cat-1', uid: 'student-1', status: 'visible', text: 'Tatlı' }],
+    ['campusCatReports/photo_photo-1_student-1', { reporterUid: 'student-1', status: 'open' }],
+    ['campusCatUserState/student-1', { dayKey: '2026-12-15', meetsToday: 1 }],
+    ['campusCatMonthly/2026-12_student-1', { month: '2026-12', uid: 'student-1', points: 2 }],
+    ['campusCatMonthAwards/2026-11', { month: '2026-11', winners: [] }],
+  ];
+  for (const [path, data] of collections) await seed(path, data);
+
+  const studentDb = testEnv.authenticatedContext('student-1').firestore();
+  const adminDb = testEnv.authenticatedContext('admin-1').firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  for (const [path] of collections) {
+    const col = path.split('/')[0];
+    await assertFails(getDoc(doc(studentDb, path)));
+    await assertFails(getDocs(collection(studentDb, col)));
+    await assertFails(setDoc(doc(studentDb, path), { tampered: true }));
+    await assertFails(getDoc(doc(adminDb, path)));
+    await assertFails(setDoc(doc(adminDb, path), { tampered: true }));
+    await assertFails(getDoc(doc(anonDb, path)));
+  }
+});

@@ -45,6 +45,11 @@ kotlin {
             implementation("com.google.android.play:review:2.0.2")
             implementation("com.google.android.play:app-update:2.1.0")
             implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+            implementation(libs.androidx.camera.camera2)
+            implementation(libs.androidx.camera.lifecycle)
+            implementation(libs.androidx.camera.view)
+            implementation(libs.mlkit.`object`.detection)
+            implementation(libs.mlkit.image.labeling)
             implementation("androidx.credentials:credentials:1.3.0")
             implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
             implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
@@ -119,10 +124,10 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = providers.gradleProperty("good4.versionCode")
             .map { it.toInt() }
-            .orElse(26)
+            .orElse(27)
             .get()
         versionName = providers.gradleProperty("good4.versionName")
-            .orElse("1.2.1")
+            .orElse("1.3.0")
             .get()
     }
 
