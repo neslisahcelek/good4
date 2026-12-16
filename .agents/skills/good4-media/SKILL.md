@@ -11,6 +11,7 @@ description: Good4 KMP görsel seçme, hazırlama, yükleme ve kaldırma akışl
 
 - Android'de ham decode sonrası EXIF bilgisini atan yeniden JPEG üretimi yön/ayna bilgisini kaybettirir. Decode API'si bunu zaten uygulamıyorsa EXIF dönüşünü ve aynalamayı piksele uygula; iki kez döndürme.
 - Büyük kaynak görseli tam boy belleğe almadan önce boyutlarını oku ve hedefe göre örnekle. Stream'leri kapat; yalnız sahip olduğun, artık kullanılmayan geçici bitmap'leri geri bırak.
+- Görsel dışa aktarım/paylaşımda (`GraphicsLayer.toImageBitmap()` vb.) `HARDWARE` bitmap'ten `ARGB_8888` kopyalama, PNG/JPEG sıkıştırma ve dosya/MediaStore yazımını ana iş parçacığı dışında yap; `copy()` null kontrolünü ekle, yeni üretilen kopyayı `finally` bloğunda `recycle()` et ve `startActivity`/UI callback'lerini ana iş parçacığına post et.
 - iOS picker gerçek seçme/iptal akışını sağlamalı. Kullanılan API gerektiriyorsa izin açıklamalarını doğrula; Android çözümünü commonMain'e taşıma.
 - Görsel biçimi, byte boyutu, hedef oran ve sunucu sınırlarını mevcut ortak spec'ten al. EXIF okunamaması ile piksel decode edilememesini ayır; okunabilir görseli yalnız EXIF yok diye reddetme.
 

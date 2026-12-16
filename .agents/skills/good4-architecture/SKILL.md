@@ -37,6 +37,7 @@ Bu skill, repodaki `AGENTS.md` ile birlikte okunur. Çelişki varsa kullanıcı 
 - Yeni ekran eklerken `AnalyticsScreen` (`AnalyticsTracker.kt`) kataloğuna ekle ve `NavGraph` içindeki `LaunchedEffect(currentEntry?.destination)` rota eşlemesine bağla. Ekran alt sekmeleri varsa (ör. `NavigationBar`) tab geçişinde `analytics.screenView(...)` çağır.
 - Ekranın iş akışlarında kritik buton, form ve sonuçları `Interaction` ve `AnalyticsTarget` katalog enum'ları üzerinden izle; ViewModel'e `analytics: AnalyticsTracker = NoOpAnalyticsTracker` enjekte et ve `Modules.kt` içinde `analytics = get()` tanımla. KVKK gereği serbest kullanıcı metni veya ID gönderme.
 - Lazy list öğelerine stabil `key` ekle. Görünürlük/scroll state'ini ViewModel iş state'inin yerine koyma.
+- `NavHost` rotası yerine `Box` ile mevcut ekranın üstüne çizilen tam ekran overlay'lerde kök konteynere `.pointerInput(Unit) {}` tap-through koruması ve geri tuşu desteği ekle. Form doğrulama enum'una eklenen her alanın (opsiyonel composable slot'lar dahil) satır içi hata gösterimini bağla. Kaynak-bazlı yetki (`canManage`) ile global rol (`student`) ayrımını karıştırma; öğrenciye özel callable'larda `access` çözülmeden istek atma ve `ROLE_NOT_ALLOWED` / `enabled: false` dönüşünü kalıcı hata banner'ına çevirme.
 - Önemli yeni Compose ekranlarında Preview ekle; birden fazla ekranda yinelenen yapıyı ortaklaştır.
 
 ## Liste yükleme ve kategori geçişleri

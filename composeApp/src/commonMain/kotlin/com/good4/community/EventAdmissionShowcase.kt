@@ -262,6 +262,7 @@ fun EventAdmissionShowcase(stage: String) {
                             goingCount = 86, spotsLeft = 34, waitlistPosition = 3, ticketToken = ayse.ticketToken,
                             announcements = if (status == EventSeatStatus.REGISTERED) listOf(EventAnnouncement("Salon değişti: film B Blok 204’te, saat aynı.", now - 900)) else emptyList(),
                             busy = false, onBack = {}, onMore = {}, onOpenHost = {}, onRegister = {}, onShowTicket = {}, onJoinWaitlist = {}, onLeaveWaitlist = {},
+                            onShare = { com.good4.core.util.shareText(eventShareLink(e.id)) },
                         )
                     }
                 "mine", "mine-dark", "mine-empty", "apply", "apply-dark" -> Good4Theme(darkTheme = stage.endsWith("dark")) {

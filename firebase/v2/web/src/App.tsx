@@ -20,6 +20,7 @@ import { auth, functions, getFirestoreDb } from "./firebase";
 import { CampusEventsAdmin } from "./components/CampusEventsAdmin";
 import { socialText } from "./socialStrings";
 import { EVENT_CATEGORIES } from "../../functions/src/eventCategories";
+import { RUN_STICKERS } from "../../functions/src/runStickers";
 import { parseKykMenuText, type KykMenuDay } from "../../functions/src/kykMenuParser";
 import "./gate.css";
 import {
@@ -156,6 +157,7 @@ type CommunityEntry = {
   endTime?: string;
   imageUrl?: string;
   waitlistCount?: number;
+  runStickerId?: string;
   startsOn?: string;
   freeItem?: string;
   dailyLimit?: number | null;
@@ -173,6 +175,7 @@ type CommunityDashboardData = {
     logoUrl: string;
     coverUrl: string;
     listed?: boolean;
+    runCardEnabled?: boolean;
   };
   followerCount: number;
   businesses: Array<{ id: string; name: string }>;
@@ -190,6 +193,7 @@ type AdminCommunity = {
   legacyTestCommunityId: string;
   status?: string;
   listed?: boolean;
+  runCardEnabled?: boolean;
 };
 type LegacyBusiness = { id: string; name: string; linked: boolean };
 type PendingCoupon = {
@@ -397,6 +401,10 @@ const setOrganizationListing = httpsCallable<
   { organizationId: string; listed: boolean },
   { organizationId: string; listed: boolean }
 >(functions, "setOrganizationListing");
+const setCommunityRunCard = httpsCallable<
+  { organizationId: string; enabled: boolean },
+  { organizationId: string; enabled: boolean }
+>(functions, "setCommunityRunCard");
 const assignOrganizationMemberByEmail = httpsCallable<
   { organizationId: string; email: string; displayName: string; role: "owner" | "manager" | "staff"; temporaryPassword?: string },
   { organizationId: string; userId: string; created: boolean }
@@ -447,6 +455,7 @@ const saveCommunityPortalEntry = httpsCallable<{
   location?: string;
   capacity?: number;
   categoryId?: string;
+  runStickerId?: string;
   businessId?: string;
   discountType?: "percentage" | "fixed" | "freeItem";
   discountValue?: number;
@@ -596,6 +605,8 @@ export function functionErrorMessage(error: unknown): string {
   if (message.includes("EVENT_CATEGORY_INVALID")) {
     return "Geçerli bir etkinlik kategorisi seçin.";
   }
+  if (message.includes("RUN_CARD_NOT_ENABLED")) return "Koşu Kartı bu topluluk için kapalı. Sayfayı yenileyip tekrar dene.";
+  if (message.includes("RUN_STICKER_INVALID")) return "Listeden bir koşu stickerı seç.";
   if (message.includes("COUPON_NOT_EDITABLE")) return "Yalnızca onay bekleyen veya reddedilen kuponları düzenleyebilirsin.";
   if (message.includes("COUPON_NOT_PENDING")) return "Kuponun durumu değişmiş. Listeyi yenileyip tekrar dene.";
   if (message.includes("TOTAL_LIMIT_INVALID")) return "Toplam kullanım limitini en az 1 olacak şekilde gir.";
@@ -1198,6 +1209,7 @@ function CommunityPanel({
   const [location, setLocation] = useState("");
   const [capacity, setCapacity] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [runStickerId, setRunStickerId] = useState("");
   const [businessId, setBusinessId] = useState("");
   const [discountType, setDiscountType] = useState<"percentage" | "fixed" | "freeItem">(
     "percentage",
@@ -1340,6 +1352,7 @@ function CommunityPanel({
     setLocation("");
     setCapacity("");
     setCategoryId("");
+    setRunStickerId("");
     setDiscountValue("");
     setTotalLimit("");
     setCouponStartsOn("");
@@ -1360,6 +1373,7 @@ function CommunityPanel({
     setLocation(entry.location);
     setCapacity(entry.capacity ? String(entry.capacity) : "");
     setCategoryId(entry.categoryId ?? "");
+    setRunStickerId(entry.runStickerId ?? "");
     setBusinessId(entry.businessId || data?.businesses[0]?.id || "");
     setDiscountType(entry.discountType);
     setDiscountValue(entry.discountValue ? String(entry.discountValue) : "");
@@ -1420,6 +1434,7 @@ function CommunityPanel({
         location: location.trim(),
         capacity: Number.parseInt(capacity || "0", 10),
         categoryId,
+        ...(data?.community.runCardEnabled && runStickerId ? { runStickerId } : {}),
       });
       setNotice(status === "draft"
         ? "Taslak kaydedildi. Öğrenciler henüz göremez."
@@ -1660,6 +1675,14 @@ function CommunityPanel({
                       <option value="" disabled>Kategori seç</option>
                       {EVENT_CATEGORIES.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
                     </select>
+                    {data?.community.runCardEnabled ? <>
+                      <label className="field-label field-label-spaced" htmlFor="event-run-sticker">Koşu stickerı</label>
+                      <select id="event-run-sticker" value={runStickerId} onChange={(event) => setRunStickerId(event.target.value)} required={editingStatus !== "published"}>
+                        <option value="" disabled>Sticker seç</option>
+                        {RUN_STICKERS.map((sticker) => <option key={sticker.id} value={sticker.id}>{sticker.label}</option>)}
+                      </select>
+                      <small>Girişte QR’ı okutulan herkes bu stickerı Koşu Kartı’na ekler. Çizimleri uygulamada görebilirsin.</small>
+                    </> : null}
                     <label className="field-label field-label-spaced" htmlFor="event-description">Açıklama</label>
                     <textarea id="event-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={5} placeholder="Etkinliğin içeriğini ve katılımcıları nelerin beklediğini anlat." required />
                   </Card>
@@ -2171,6 +2194,8 @@ function diningDaysForForm(menu: DiningMenu | null): DiningMenuDayForm[] {
 }
 
 const auditLabels: Record<string, string> = {
+  "community.runCardEnabled": "Koşu Kartı açıldı",
+  "community.runCardDisabled": "Koşu Kartı kapatıldı",
   "legacyCoupon.approved": "Kupon onaylandı",
   "legacyCoupon.rejected": "Kupon reddedildi",
   "organization.created": "Kurum oluşturuldu",
@@ -2681,6 +2706,24 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
         listed: nextListed,
       });
       setNotice(nextListed ? `“${community.name}” mobilde yayına alındı.` : `“${community.name}” mobilde gizlendi (yalnızca yetkili yöneticiler görebilir).`);
+      await refresh(false);
+    } catch (requestError) {
+      setError(functionErrorMessage(requestError));
+    } finally {
+      setTogglingCommunityId(null);
+    }
+  }
+
+  async function handleToggleRunCard(community: AdminCommunity) {
+    const enabled = community.runCardEnabled !== true;
+    setTogglingCommunityId(community.id);
+    setError("");
+    setNotice("");
+    try {
+      await setCommunityRunCard({ organizationId: community.id, enabled });
+      setNotice(enabled
+        ? `“${community.name}” için Koşu Kartı açıldı. Topluluk artık etkinliklerine sticker seçebilir.`
+        : `“${community.name}” için Koşu Kartı kapatıldı. Kazanılan stickerlar silinmez; yeniden açınca görünür.`);
       await refresh(false);
     } catch (requestError) {
       setError(functionErrorMessage(requestError));
@@ -3616,8 +3659,8 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
                     const isListed = community.listed !== false;
                     const isBusy = togglingCommunityId === community.id;
                     return (
-                      <div key={community.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                      <div key={community.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "12px", gridColumn: "1 / -1", padding: "10px 12px", borderBottom: "1px solid var(--border)" }}>
+                        <div style={{ display: "flex", flex: "1 1 220px", alignItems: "center", gap: "10px", minWidth: 0 }}>
                           <span className="business-avatar">{community.name.slice(0, 1).toLocaleUpperCase("tr-TR")}</span>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -3625,19 +3668,29 @@ function AdminPanel({ user, context }: { user: User; context: Extract<PortalCont
                               <span className={`status-pill ${isListed ? "status-pill--published" : "status-pill--pending"}`}>
                                 {isListed ? "Mobilde Yayında" : "Gizli / Test"}
                               </span>
+                              {community.runCardEnabled ? <span className="status-pill status-pill--published">Koşu Kartı açık</span> : null}
                             </div>
                             <small>{community.university}{community.legacyTestCommunityId ? " · Good4Test bağlı" : ""}</small>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="quiet-button compact-button"
-                          style={{ flexShrink: 0 }}
-                          disabled={isBusy}
-                          onClick={() => void handleToggleCommunityListing(community)}
-                        >
-                          {isBusy ? "İşleniyor…" : isListed ? "Mobilde Gizle" : "Mobilde Listele"}
-                        </button>
+                        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "8px", flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="quiet-button compact-button"
+                            disabled={isBusy}
+                            onClick={() => void handleToggleRunCard(community)}
+                          >
+                            {isBusy ? "İşleniyor…" : community.runCardEnabled ? "Koşu Kartı’nı Kapat" : "Koşu Kartı’nı Aç"}
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet-button compact-button"
+                            disabled={isBusy}
+                            onClick={() => void handleToggleCommunityListing(community)}
+                          >
+                            {isBusy ? "İşleniyor…" : isListed ? "Mobilde Gizle" : "Mobilde Listele"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })()

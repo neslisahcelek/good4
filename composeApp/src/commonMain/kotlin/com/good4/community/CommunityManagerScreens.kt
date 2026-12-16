@@ -118,6 +118,7 @@ internal fun CommunityManagerFlow(
             target = target,
             saving = state.saving,
             error = state.error,
+            stickersEnabled = community.data.runCardEnabled,
             onClose = viewModel::closeEventEditor,
             onDraftChange = viewModel::updateEventDraft,
             onImageChange = viewModel::setEventImage,
@@ -451,8 +452,10 @@ private fun ManagerEventEditor(
     onClose: () -> Unit,
     onDraftChange: (CommunityEntryDto) -> Unit,
     onImageChange: (ByteArray?) -> Unit,
-    onSubmit: (String) -> Unit
+    onSubmit: (String) -> Unit,
+    stickersEnabled: Boolean = false
 ) {
+    var pickingSticker by remember(target.entryId) { mutableStateOf(false) }
     val isNew = target.entryId == null
     val canDraft = isNew || target.initial.status == "draft"
     val startingDraft = remember(target.entryId) { target.initial.withSuggestedEnd() }
@@ -486,7 +489,7 @@ private fun ManagerEventEditor(
     LaunchedEffect(fieldErrors) {
         if (fieldErrors.keys.firstOrNull() == EventField.END) customEnd = true
     }
-    CommunityBackHandler { if (!saving) close() }
+    CommunityBackHandler { if (pickingSticker) pickingSticker = false else if (!saving) close() }
     var confirmPublish by remember { mutableStateOf(false) }
     val message = when {
         error != null -> error
@@ -520,11 +523,18 @@ private fun ManagerEventEditor(
             onPublish = { if (canDraft) { dismissKeyboard(); confirmPublish = true } else if (dirty) submit("published") },
             message = message,
             preparing = coverPicker.preparing,
+            stickerRow = if (stickersEnabled) ({
+                RunStickerRow(RunSticker.fromId(draft.runStickerId), enabled = !saving) { dismissKeyboard(); pickingSticker = true }
+            }) else null,
             modifier = Modifier.padding(bottom = keyboardPadding),
         )
         // Inside the editor's Box so the sheets cover the form and the dimmed page catches taps.
         EventSchedulePickers(draft, dateTarget, timeTarget, eventNow().date, onChange = onDraftChange,
             onCloseDate = { dateTarget = null }, onCloseTime = { timeTarget = null })
+        if (stickersEnabled) RunStickerPicker(
+            pickingSticker, RunSticker.fromId(draft.runStickerId), draft.title, draft.date.takeIf { it.isNotBlank() }?.let(::stickerDate),
+            onPick = { onDraftChange(draft.copy(runStickerId = it.id)); pickingSticker = false }, onDismiss = { pickingSticker = false },
+        )
         GateConfirm(
             visible = confirmPublish, title = stringResource(Res.string.event_publish_confirm_title),
             message = stringResource(Res.string.event_publish_confirm_body), confirmLabel = stringResource(Res.string.event_publish_confirm),

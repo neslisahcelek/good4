@@ -417,7 +417,7 @@
 				CADisableMinimumFrameDurationOnPhone = YES;
 				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 25;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = NM79R577GW;
 				ENABLE_PREVIEWS = YES;
 				FIREBASE_CONFIG_FILE = "GoogleService-Info-Test.plist";
@@ -433,6 +433,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -478,7 +479,7 @@
 				CADisableMinimumFrameDurationOnPhone = YES;
 				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 25;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = NM79R577GW;
 				ENABLE_PREVIEWS = YES;
 				FIREBASE_CONFIG_FILE = "GoogleService-Info-Prod.plist";
@@ -494,6 +495,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -603,7 +605,7 @@
 				CADisableMinimumFrameDurationOnPhone = YES;
 				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 25;
+				CURRENT_PROJECT_VERSION = 26;
 				DEVELOPMENT_TEAM = NM79R577GW;
 				ENABLE_PREVIEWS = YES;
 				OTHER_LDFLAGS = ("$(inherited)", "-framework", ComposeApp,);
@@ -615,6 +617,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Etkinlik girişinde QR bilet okutmak, görsel çekmek ve kampüs kedilerini yakalamak için kamera erişimi gereklidir.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Kampüs haritasında konumunuzu göstermek, yakınınızdaki noktaları bulmak ve gördüğünüz kampüs kedilerinin yerini haritada işaretlemek için konumunuza erişmemiz gerekmektedir.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Koşu hikâyeni fotoğraflarına kaydetmek için izin gerekiyor.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Ürün görseli eklemek için galerinize erişmemiz gerekmektedir.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

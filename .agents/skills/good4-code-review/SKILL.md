@@ -99,7 +99,7 @@ Davranış/güvenlik incelemesinden sonra değişen kodda bakım ve proje kurall
 
 ## Bulgulardan türetilen senaryolar
 
-Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_REVIEW_PATTERNS.md) ilgili bölümlerini (5 Ekim, 11 Ekim, 11 Kasım, 3 Aralık, 6 Aralık) oku ve somut tetikleyiciyi kaynak üzerinden izle:
+Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_REVIEW_PATTERNS.md) ilgili bölümlerini (5 Ekim, 11 Ekim, 11 Kasım, 3 Aralık, 6 Aralık, 16 Aralık) oku ve somut tetikleyiciyi kaynak üzerinden izle:
 
 - Yetki ve kota sırası: organizasyon/kaynak bazlı rate-limit yetki doğrulamasından (`requireCommunityManager` vb.) önce tüketilmemeli; aksi halde yetkisiz kullanıcılar hedef kotayı doldurabilir.
 - Daraltılmış rol (`staff` / `staffOnlyIds`) izolasyonu: `isActiveOrganizationMember(...)` yerine `hasOrganizationAccess(...)` geçişi `quizSessions` dahil tüm koleksiyonlarda ve hem `firestore.rules` hem `firestore.bounded.rules` içinde doğrulanmalı; istemci yönetici korumaları da `staffOnlyIds` ayrımını taşımalı.
@@ -111,6 +111,7 @@ Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_
 - Form/liste: kapağın kaldırılması, görsel hazırlanırken submit, sistem geri tuşu ve öğrenci/yönetici devam sayfası. Kontrolün yeni UI yolunda erişilebilir olduğunu doğrula.
 - Zorunlu güncelleme/navigasyon kilidi: Android geri tuşu, iOS geri hareketi, push/deep link, mağazadan dönüş ve lifecycle resume yollarını izle. Flag/minimum sürüm değişince yeniden değerlendirme, timeout/okuma hatası, iptal ve cache davranışını hem ilk açılışta hem kilit ekranında kontrol et; soft ve force update politikalarını birbirine karıştırma.
 - Hata/boş sonuç: ağ/izin/decode hatası boş liste veya sıfır sayaca çevrilmemeli. İlk sayfa ve devam sayfası için görünür hata ve yeniden deneme olmalı.
+- Rol-kapsam ayrımı, overlay ve form slotları: yalnız `student` rolüne açık callable'larda `!canManage` kontrolü tek başına yetmez (`ROLE_NOT_ALLOWED` ve `enabled: false` kalıcı hata banner'ına dönmemeli; çağrı `access` çözüldükten sonra yapılmalı); `Box` ile üstüne çizilen tam ekran overlay'lerde `.pointerInput(Unit) {}` tap-through koruması olmalı; doğrulama enum'una eklenen her yeni alanın (slot dahil) formda `fieldErrors` gösterimi bulunmalı.
 
 Görsel değişikliğinde [good4-media](../good4-media/SKILL.md) içindeki dönüşüm ve hazırlama kontrollerini uygula. Sorgu/index değişikliğinde deploy sonucunu emülatör testinden çıkarma; yayın talebi varsa [good4-firebase-release](../good4-firebase-release/SKILL.md) üzerinden canlı hazır olma durumunu doğrula. Review tek başına deploy yetkisi vermez.
 

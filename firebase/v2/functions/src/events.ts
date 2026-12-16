@@ -11,6 +11,7 @@ import { requireActiveActor, requireNonEmptyString } from "./shared.js";
 import { enqueueNotification, notificationsEnabled } from "./notifications.js";
 import { EVENT_CATEGORIES, type EventCategoryId } from "./eventCategories.js";
 import { storageBucket } from "./firebase.js";
+import { isRunStickerId } from "./runStickers.js";
 
 export function isCommunityEventImageUrl(value: string, organizationId: string): boolean {
   try {
@@ -122,6 +123,8 @@ export interface SaveEventInput {
   status?: unknown;
   imageUrl?: unknown;
   categoryId?: unknown;
+  /** What attendees earn, in communities with the run card. Absent keeps the saved one. */
+  runStickerId?: unknown;
 }
 
 export async function saveEventService(
@@ -146,6 +149,10 @@ export async function saveEventService(
   const categoryId = input.categoryId === undefined ? undefined : input.categoryId;
   if (categoryId !== undefined && !EVENT_CATEGORIES.some((category) => category.id === categoryId)) {
     throw new HttpsError("invalid-argument", "EVENT_CATEGORY_INVALID");
+  }
+  const runStickerId = input.runStickerId;
+  if (runStickerId !== undefined && !isRunStickerId(runStickerId)) {
+    throw new HttpsError("invalid-argument", "RUN_STICKER_INVALID");
   }
   if (input.imageUrl !== undefined && typeof input.imageUrl !== "string") {
     throw new HttpsError("invalid-argument", "IMAGE_URL_INVALID");
@@ -196,6 +203,11 @@ export async function saveEventService(
       throw new HttpsError("invalid-argument", "IMAGE_URL_INVALID");
     }
     const savedCategoryId = categoryId ?? current?.get("categoryId");
+    const currentRunStickerId = current?.get("runStickerId");
+    if (runStickerId !== undefined && runStickerId !== currentRunStickerId && organization.get("runCardEnabled") !== true) {
+      throw new HttpsError("failed-precondition", "RUN_CARD_NOT_ENABLED");
+    }
+    const savedRunStickerId = runStickerId ?? currentRunStickerId;
     const auditRef = database.collection("auditLogs").doc();
     if (notificationsEnabled() && status === "published" && startsAt.toMillis() > Date.now()) {
       const firstPublication = !current?.exists || current.get("status") === "draft";
@@ -221,6 +233,7 @@ export async function saveEventService(
       location,
       imageUrl,
       ...(savedCategoryId !== undefined ? { categoryId: savedCategoryId as EventCategoryId } : {}),
+      ...(isRunStickerId(savedRunStickerId) ? { runStickerId: savedRunStickerId } : {}),
       capacity,
       registrationCount: Number(current?.get("registrationCount") ?? 0),
       attendanceCount: Number(current?.get("attendanceCount") ?? 0),

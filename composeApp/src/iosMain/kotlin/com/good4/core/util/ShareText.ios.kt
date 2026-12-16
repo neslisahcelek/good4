@@ -10,8 +10,10 @@ import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
 
+actual fun shareText(text: String) = presentShareSheet(listOf(text))
+
 @OptIn(ExperimentalForeignApi::class)
-actual fun shareText(text: String) {
+internal fun presentShareSheet(items: List<Any>) {
     val activeScene = UIApplication.sharedApplication.connectedScenes
         .filterIsInstance<UIWindowScene>()
         .firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
@@ -25,7 +27,7 @@ actual fun shareText(text: String) {
         if (presented.isBeingDismissed()) break
         top = presented
     }
-    val sheet = UIActivityViewController(activityItems = listOf(text), applicationActivities = null)
+    val sheet = UIActivityViewController(activityItems = items, applicationActivities = null)
     // iPad shows the sheet as a popover and crashes without an anchor.
     sheet.popoverPresentationController?.let { popover ->
         popover.sourceView = top.view

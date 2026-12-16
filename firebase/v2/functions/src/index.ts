@@ -89,6 +89,7 @@ import {
   setCampusEventPosterService, type PosterStorage,
 } from "./akdenizEventsImport.js";
 import { getFollowingCommunityIdsService, setCommunityFollowingService } from "./communityFollowing.js";
+import { myRunCardService, setCommunityRunCardService } from "./runCard.js";
 import {
   getMyCommunityApplicationService,
   listCommunityApplicationsService,
@@ -591,6 +592,18 @@ export const getMyEvents = onCall(readOptions, async (request) => {
   const uid = requireAuthenticatedUid(request.auth?.uid);
   await limitRequest(uid, "community", 30);
   return myEventsService(db, uid);
+});
+
+export const getMyRunCard = onCall(readOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "runCard", 30);
+  return myRunCardService(db, uid, request.data ?? {});
+});
+
+export const setCommunityRunCard = onCall(callableOptions, async (request) => {
+  const uid = requireAuthenticatedUid(request.auth?.uid);
+  await limitRequest(uid, "community", 30);
+  return setCommunityRunCardService(db, uid, request.data ?? {});
 });
 
 export const sendEventMessage = onCall(callableOptions, async (request) => {

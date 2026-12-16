@@ -65,6 +65,8 @@ internal fun StudentCommunityPage(
     onRetry: () -> Unit,
     /** The live quiz the community is running now, shown under the header. */
     liveQuiz: (@Composable () -> Unit)? = null,
+    /** The student's run card, in communities that have one. */
+    runCard: (@Composable () -> Unit)? = null,
     canLoadMore: Boolean = false,
     onLoadMore: () -> Unit = {},
     onBlock: (() -> Unit)? = null,
@@ -89,6 +91,7 @@ internal fun StudentCommunityPage(
                     )
                 }
                 liveQuiz?.let { quiz -> item(key = "live-quiz") { Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) { quiz() } } }
+                runCard?.let { card -> item(key = "run-card") { Box(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp)) { card() } } }
                 item(key = "tabs") {
                     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterPill(stringResource(Res.string.community_yaklasan), tab == CommunityPageTab.Upcoming, count = upcoming.size.takeIf { it > 0 }) { tab = CommunityPageTab.Upcoming }

@@ -689,7 +689,7 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
         status = document.getOrNull("status") ?: "", university = document.getOrNull("university") ?: "",
         description = document.getOrNull("description") ?: "", logoUrl = document.getOrNull("logoUrl") ?: "",
         coverUrl = document.getOrNull("coverUrl") ?: "", instagram = document.getOrNull("instagram") ?: "",
-        listed = document.getOrNull("listed") ?: true
+        listed = document.getOrNull("listed") ?: true, runCardEnabled = document.getOrNull("runCardEnabled") ?: false
     )
 
     private fun decodeV2MembershipDto(document: DocumentSnapshot) = com.good4.community.V2MembershipDto(
@@ -704,7 +704,8 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
         location = document.getOrNull("location") ?: "", imageUrl = document.getOrNull("imageUrl") ?: "",
         capacity = document.getAsInt("capacity") ?: 0, registrationCount = document.getAsInt("registrationCount") ?: 0,
         attendanceCount = document.getAsInt("attendanceCount") ?: 0, status = document.getOrNull("status") ?: "published",
-        categoryId = document.getOrNull("categoryId") ?: "", waitlistCount = document.getAsInt("waitlistCount") ?: 0
+        categoryId = document.getOrNull("categoryId") ?: "", waitlistCount = document.getAsInt("waitlistCount") ?: 0,
+        runStickerId = document.getOrNull("runStickerId") ?: ""
     )
 
     private fun decodeV2EventRegistrationDto(document: DocumentSnapshot) = com.good4.community.V2EventRegistrationDto(
