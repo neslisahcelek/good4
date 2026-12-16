@@ -198,8 +198,8 @@ jobs:
           packageName: com.good4
           releaseFiles: composeApp/build/outputs/bundle/prodRelease/composeApp-prod-release.aab
           tracks: ${{ inputs.track || 'internal' }}
-          status: completed
-          changesNotSentForReview: true
+          status: draft
+          whatsNewDirectory: distribution/whatsnew
           mappingFile: composeApp/build/outputs/mapping/prodRelease/mapping.txt
 
       - name: Clean up temporary credentials
