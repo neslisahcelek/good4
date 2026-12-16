@@ -76,6 +76,12 @@ skills-lock.json
 !.agents/skills/good4-store-compliance/SKILL.md
 !.agents/skills/good4-store-compliance/agents/
 !.agents/skills/good4-store-compliance/agents/openai.yaml
+!.agents/skills/good4-ship/
+!.agents/skills/good4-ship/SKILL.md
+!.agents/skills/good4-ship/scripts/
+!.agents/skills/good4-ship/scripts/bump-versions.mjs
+!.agents/skills/good4-ship/scripts/checkpoint.mjs
+!.agents/skills/good4-ship/scripts/asc-draft-release.mjs
 !.claude/skills/good4-store-compliance
 
 # CocoaPods

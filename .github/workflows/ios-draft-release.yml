@@ -1,0 +1,52 @@
+name: iOS Draft Release (App Store Connect)
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      attach_build:
+        description: 'En son VALID iOS buildini taslak surume bagla'
+        required: false
+        default: true
+        type: boolean
+      status_only:
+        description: 'Sadece Xcode Cloud son build durumunu raporla (taslak guncelleme)'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ios-draft-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Create/Update ASC Draft & Check Xcode Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync App Store Connect Draft & Xcode Cloud Status
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          FLAGS=""
+          if [ "${{ inputs.attach_build }}" = "true" ]; then
+            FLAGS="$FLAGS --attach-build"
+          fi
+          if [ "${{ inputs.status_only }}" = "true" ]; then
+            FLAGS="$FLAGS --status-only"
+          fi
+          node .agents/skills/good4-ship/scripts/asc-draft-release.mjs $FLAGS
