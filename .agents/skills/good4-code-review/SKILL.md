@@ -11,7 +11,8 @@ Review yaparken önce `AGENTS.md`, `.agents/skills/good4-architecture/SKILL.md` 
 
 - Yalnız review talebinde kodu değiştirme; davranış/güvenlik bulgularını ve uygulanabilir mimari/refactor önerilerini raporla.
 - Kullanıcı düzeltme veya refactor da istediyse, önce bulguları kısa bir ara mesajla göster, ardından yetkilendirilmiş kapsamda düzelt ve son diff'i yeniden incele. Daha önce verilen düzeltme yetkisi için tekrar onay isteme.
-- Commit/push öncesi kontrol, mevcut geliştirme veya düzeltme talebinin parçasıysa kapsam içindeki gerekli düzeltmeleri tamamla; bu yetkiyi ilgisiz refactor, deploy veya canlı veri değişikliğine genişletme.
+- Commit/push öncesi kontrol, mevcut geliştirme veya düzeltme talebinin parçasıysa kapsam içindeki gerekli düzeltmeleri tamamla; bu yetkiyi ilgisiz refactor veya canlı veri değişikliğine genişletme.
+- **Firebase backend deploy yetkisi:** İncelenen diff'te yeni/güncellenen Cloud Functions, Firestore/Storage kuralları, `firestore.indexes.json` veya `firebase/v2/web` hosting değişiklikleri varsa ve backend tarafında engelleyici Kritik/Yüksek bulgu yoksa, yalnız hatırlatma yapmakla yetinme; [good4-firebase-release](../good4-firebase-release/SKILL.md) rehberine uyarak yalnız etkilenen hedefleri açık `--project` ile deploy et ve canlı hazır olma durumunu (`READY` indeksler, yayınlanan fonksiyonlar) doğrula. Kritik/Yüksek güvenlik bulgusu varsa önce düzelt, sonra deploy et.
 
 ## İncelemeden skill güncelleme yetkisi
 
@@ -113,7 +114,7 @@ Değişen alana göre [tekrarlayan hata kalıplarının](../../../docs/REPEATED_
 - Hata/boş sonuç: ağ/izin/decode hatası boş liste veya sıfır sayaca çevrilmemeli. İlk sayfa ve devam sayfası için görünür hata ve yeniden deneme olmalı.
 - Rol-kapsam ayrımı, overlay ve form slotları: yalnız `student` rolüne açık callable'larda `!canManage` kontrolü tek başına yetmez (`ROLE_NOT_ALLOWED` ve `enabled: false` kalıcı hata banner'ına dönmemeli; çağrı `access` çözüldükten sonra yapılmalı); `Box` ile üstüne çizilen tam ekran overlay'lerde `.pointerInput(Unit) {}` tap-through koruması olmalı; doğrulama enum'una eklenen her yeni alanın (slot dahil) formda `fieldErrors` gösterimi bulunmalı.
 
-Görsel değişikliğinde [good4-media](../good4-media/SKILL.md) içindeki dönüşüm ve hazırlama kontrollerini uygula. Sorgu/index değişikliğinde deploy sonucunu emülatör testinden çıkarma; yayın talebi varsa [good4-firebase-release](../good4-firebase-release/SKILL.md) üzerinden canlı hazır olma durumunu doğrula. Review tek başına deploy yetkisi vermez.
+Görsel değişikliğinde [good4-media](../good4-media/SKILL.md) içindeki dönüşüm ve hazırlama kontrollerini uygula. Sorgu/index değişikliğinde deploy sonucunu emülatör testinden çıkarma; etkilenen Firebase backend hedeflerini (kurallar, indeksler, fonksiyonlar ve gerekiyorsa web hosting) engelleyici Kritik/Yüksek bulgu yoksa [good4-firebase-release](../good4-firebase-release/SKILL.md) üzerinden deploy edip canlı hazır olma durumunu doğrula.
 
 ## Secret taraması için örnek
 
