@@ -758,15 +758,18 @@ class CommunityRepository(
             )
         }
 
-    /** The student's runs with [communityId], oldest first; a run whose sticker this version can't draw is left out. */
-    suspend fun runCard(communityId: String): List<EarnedRun> =
-        callV2Function("getMyRunCard", buildJsonObject { put("organizationId", communityId) })["runs"]
+    /** The student's runs with [communityId], oldest first; null if the server closed the card. */
+    suspend fun runCard(communityId: String): List<EarnedRun>? {
+        val response = callV2Function("getMyRunCard", buildJsonObject { put("organizationId", communityId) })
+        if (response["enabled"]?.jsonPrimitive?.booleanOrNull == false) return null
+        return response["runs"]
             ?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { item ->
                 fun text(key: String) = item[key]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val sticker = RunSticker.fromId(text("stickerId")) ?: return@mapNotNull null
                 val startsAt = runCatching { Instant.parse(text("startsAt")) }.getOrNull() ?: return@mapNotNull null
                 EarnedRun(text("eventId"), sticker, text("title"), startsAt.toLocalDateTime(EventTimeZone).date.toString())
             }
+    }
 
     suspend fun createCouponCode(communityId: String, entry: CommunityEntry): String {
         if (isV2) {

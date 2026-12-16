@@ -491,7 +491,7 @@ internal fun RunCardPage(hostName: String, runs: List<EarnedRun>, onBack: () -> 
     }
     val open: (Collectible) -> Unit = { opened = it }
     CommunityBackHandler(onBack)
-    Box(Modifier.fillMaxSize().background(GatePalette.background).statusBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(GatePalette.background).pointerInput(Unit) {}.statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassCircle(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), onBack, size = 44.dp)

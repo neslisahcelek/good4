@@ -119,7 +119,11 @@ internal fun EventEditorPage(
                     }
                 }
                 fieldErrors[EventField.CAPACITY]?.let { FieldNote(it) }
-                stickerRow?.let { Spacer(Modifier.height(10.dp)); it() }
+                stickerRow?.let {
+                    Spacer(Modifier.height(10.dp))
+                    it()
+                    fieldErrors[EventField.STICKER]?.let { note -> FieldNote(note) }
+                }
             }
             EditorTopBar(
                 title = stringResource(if (isNew) Res.string.community_yeni_etkinlik else Res.string.community_etkinligi_duzenle),

@@ -345,7 +345,6 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 runs = null, runCardFailed = false, newRun = null
             )
         }
-        loadRunCard()
         loadingJob = viewModelScope.launch {
             try {
                 val access = repository.access()
@@ -387,6 +386,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     )
                 }
                 if (manager && updatesVisible) startRegistrationUpdates(community.id)
+                if (!manager) loadRunCard()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (generation == loadingGeneration && uid == repository.currentUserId) {
@@ -736,6 +736,10 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
             try {
                 val runs = repository.runCard(community.id)
                 if (generation != selectionGeneration || uid != repository.currentUserId) return@launch
+                if (runs == null) {
+                    mutable.update { it.copy(runs = null, runCardFailed = false, newRun = null) }
+                    return@launch
+                }
                 val fresh = newlyEarnedRun(runs, loadSeenRunIds(uid), eventNow().date)
                 mutable.update {
                     // The ticket is a dialog of its own and would cover the celebration.
@@ -743,8 +747,14 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     else it.copy(runs = runs, runCardFailed = false, newRun = null)
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
-                if (generation == selectionGeneration && uid == repository.currentUserId) mutable.update { it.copy(runCardFailed = true) }
+            catch (e: Exception) {
+                if (generation == selectionGeneration && uid == repository.currentUserId) {
+                    if ("ROLE_NOT_ALLOWED" in e.message.orEmpty()) {
+                        mutable.update { it.copy(runs = null, runCardFailed = false, newRun = null) }
+                    } else {
+                        mutable.update { it.copy(runCardFailed = true) }
+                    }
+                }
             }
         }
     }
