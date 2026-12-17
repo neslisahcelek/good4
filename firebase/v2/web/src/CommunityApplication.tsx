@@ -7,6 +7,7 @@ import {
   BrandMark,
   authErrorMessage,
   functionErrorMessage,
+  googleRedirectErrorMessage,
   isPopupDismissed,
   signInWithGoogle,
   type CommunityApplication as Application,
@@ -127,6 +128,16 @@ export default function CommunityApplicationPage() {
       requestScope.setAccount(null);
     };
   }, [load, requestScope]);
+
+  useEffect(() => {
+    let active = true;
+    void googleRedirectErrorMessage().then((text) => {
+      if (active && text) setMessage(text);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleGoogle() {
     setMessage("");
