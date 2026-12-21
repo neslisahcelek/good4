@@ -573,10 +573,15 @@ internal fun CatAvatar(cat: CampusCat, size: Dp) {
     }
     Box(Modifier.size(size).clip(CircleShape).background(PistachioGreen), contentAlignment = Alignment.Center) {
         val loaded = photo
-        if (loaded != null) {
-            Image(loaded, cat.name, Modifier.fillMaxSize().padding(size * 0.04f), contentScale = ContentScale.Fit)
-        } else {
-            CatPortraitArt(cat.coat, Modifier.fillMaxSize())
+        val cover = cat.coverThumbUrl
+        when {
+            loaded != null -> Image(loaded, cat.name, Modifier.fillMaxSize().padding(size * 0.04f), contentScale = ContentScale.Fit)
+            // Not met on this phone (or met elsewhere): the shared cover photo, with the drawing until it loads.
+            cover != null -> Box(Modifier.fillMaxSize()) {
+                CatPortraitArt(cat.coat, Modifier.fillMaxSize())
+                coil3.compose.AsyncImage(cover, cat.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            else -> CatPortraitArt(cat.coat, Modifier.fillMaxSize())
         }
     }
 }

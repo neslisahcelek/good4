@@ -141,7 +141,8 @@ internal fun CloudCat.toCampusCat(localSightings: Int = 0, localId: String? = nu
         discoveredByMe = discoveredByMe,
         confirmed = confirmed,
         mySightings = maxOf(mySightings, localSightings),
-        localId = localId
+        localId = localId,
+        coverThumbUrl = coverThumbUrl ?: coverUrl
     )
 }
 
@@ -308,7 +309,11 @@ internal object CampusCatsCloud {
         launchReporting(onFailure = onFailure) {
             call<CloudMeet>("meetCampusCat", buildJsonObject {
                 put("catId", catId)
-                where?.let { put("latitude", it.latitude); put("longitude", it.longitude) }
+                where?.let {
+                    put("latitude", it.latitude); put("longitude", it.longitude)
+                    // Used by the server only for a cat that has no place yet.
+                    zoneFor(it).takeIf { zone -> zone.isNotBlank() }?.let { zone -> put("zone", zone) }
+                }
                 photoField(photo)?.let { put("photo", it) }
             })
             atlasState.value = call<CloudAtlas>("getCampusCatsAtlas")

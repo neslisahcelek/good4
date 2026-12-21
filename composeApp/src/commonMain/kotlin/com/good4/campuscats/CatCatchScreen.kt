@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,9 +63,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.good4.community.GateType
 import com.good4.community.ProvideGateType
+import com.good4.core.presentation.GatePalette
 import com.good4.core.presentation.SecondaryContainer
 import good4.composeapp.generated.resources.*
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import kotlin.math.roundToInt
@@ -119,6 +126,13 @@ fun CatCatchScreen(
     var lastQuality by remember { mutableStateOf<ThrowQuality?>(null) }
     var lastMeters by remember { mutableStateOf<Float?>(null) }
     var caughtPhoto by remember { mutableStateOf<ImageBitmap?>(null) }
+    var photoJob by remember { mutableStateOf<Job?>(null) }
+    var catches by remember { mutableStateOf(0) }
+    val photoPending = photoJob?.isActive == true
+    // While the photo is still being made, a soft placeholder instead of a drawn cat that is not this one.
+    val portrait: @Composable (Modifier) -> Unit = { m ->
+        if (photoPending) PhotoPlaceholder(m) else catPortrait(m)
+    }
 
     if (phase != CatchPhase.AIMING) {
         com.good4.community.CommunityBackHandler(onBack = { phase = CatchPhase.AIMING })
@@ -199,15 +213,28 @@ fun CatCatchScreen(
                             val d = detection ?: return@clickable
                             capturing = true
                             lastMeters = d.meters
-                            scope.launch {
-                                // The photo is taken off the main thread while the cat is still in the frame.
-                                try {
-                                    caughtPhoto = captureCatPhoto()
-                                    phase = CatchPhase.GAME
-                                } finally {
-                                    capturing = false
+                            caughtPhoto = null
+                            val catchNumber = ++catches
+                            // UNDISPATCHED: the camera hands over its last frame right now, before it is
+                            // closed for the game. Cropping and encoding the photo (seconds on some phones)
+                            // then go on in the background, so the game opens at once instead of waiting.
+                            // NonCancellable: leaving the screen must not drop the photo of a cat the player
+                            // already chose; it is saved once ready. Only the latest catch shows its photo.
+                            val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                val photo = withContext(NonCancellable) {
+                                    // A failed photo must not end the catch: the game goes on without it.
+                                    try {
+                                        captureCatPhoto()
+                                    } catch (e: Exception) {
+                                        null
+                                    }
                                 }
+                                if (catchNumber == catches) caughtPhoto = photo
                             }
+                            photoJob = job
+                            job.invokeOnCompletion { if (photoJob === job) photoJob = null }
+                            phase = CatchPhase.GAME
+                            capturing = false
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -255,20 +282,34 @@ fun CatCatchScreen(
             }
         }
 
+        // The game stays behind the meet sheet, so the space above the sheet is not left black.
         AnimatedVisibility(
-            visible = phase == CatchPhase.GAME,
+            visible = phase != CatchPhase.AIMING,
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(220))
         ) {
             CatCatchGame(
                 photo = caughtPhoto,
-                catPortrait = catPortrait,
+                catPortrait = portrait,
                 onBack = { phase = CatchPhase.AIMING },
                 onCaught = { quality ->
                     lastQuality = quality
                     phase = CatchPhase.CAUGHT
                 },
                 rollCatch = rollCatch
+            )
+        }
+
+        AnimatedVisibility(
+            visible = phase == CatchPhase.CAUGHT,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(220))
+        ) {
+            // A dim layer that also keeps taps from reaching the finished game underneath.
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = GatePalette.backdropAlpha))
+                    .pointerInput(Unit) { detectTapGestures { } }
             )
         }
 
@@ -282,7 +323,7 @@ fun CatCatchScreen(
             val caughtMeters = lastMeters
             CatMeetSheet(
                 photo = caughtPhoto,
-                catPortrait = catPortrait,
+                catPortrait = portrait,
                 candidates = candidates,
                 zone = zone,
                 throwLine = if (quality != null && caughtMeters != null) {
@@ -297,6 +338,15 @@ fun CatCatchScreen(
             )
         }
     }
+}
+
+/** Shown where the cat's photo goes while it is still being made. */
+@Composable
+private fun PhotoPlaceholder(modifier: Modifier) {
+    val pulse by rememberInfiniteTransition(label = "photo").animateFloat(
+        0.35f, 0.7f, infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse"
+    )
+    Box(modifier.background(SecondaryContainer).graphicsLayer { alpha = pulse })
 }
 
 /** Torch toggle for night: a drawn bolt on dark glass, lit up in Good4 green while on. */

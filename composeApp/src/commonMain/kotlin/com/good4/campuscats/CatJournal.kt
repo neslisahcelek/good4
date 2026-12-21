@@ -279,7 +279,12 @@ private fun sampleAtlasCats(entries: List<JournalEntry>): List<CampusCat> {
 
 /** Cats to offer after a catch: the closest to where the player stands first. */
 internal fun candidatesNear(cats: List<CampusCat>, where: GeoPoint?): List<CampusCat> {
-    if (where == null) return cats.sortedByDescending { it.mySightings }.take(4)
+    // Without a place (Android asks for no location) four arbitrary cats rarely include the one in
+    // front of the player, who then registers it again as new: offer them all, familiar ones first.
+    if (where == null) {
+        return cats.sortedWith(compareByDescending<CampusCat> { it.mySightings }.thenByDescending { it.metCount })
+            .take(NO_PLACE_CANDIDATES)
+    }
     return cats.sortedBy { cat -> distanceMeters(where, cat.latitude, cat.longitude) }.take(4)
 }
 
@@ -295,6 +300,7 @@ internal fun zoneFor(where: GeoPoint?): String {
 }
 
 private const val ZONE_METERS = 350.0
+private const val NO_PLACE_CANDIDATES = 40
 private const val NEARBY_METERS = 300.0
 
 internal fun distanceMeters(from: GeoPoint, latitude: Double?, longitude: Double?): Double {
