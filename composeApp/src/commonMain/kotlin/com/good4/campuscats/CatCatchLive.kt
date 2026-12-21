@@ -32,8 +32,14 @@ import com.good4.community.ProvideGateType
 import com.good4.core.presentation.GatePalette
 import com.good4.core.util.AppEnvironment
 import good4.composeapp.generated.resources.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
@@ -98,9 +104,15 @@ fun CatCatchLive(
         },
         catPortrait = { CatPortraitArt(GingerTabbyCoat, it) },
         captureCatPhoto = {
-            val location = controller.currentLocation()
-            val bytes = controller.takeCatPhotoPng()
-            catch.capture(location, bytes)
+            // Place and frame are taken at once, before the camera closes; the photo is finished in the background.
+            val shot = catch.begin(controller.currentLocation())
+            var bytes: ByteArray? = null
+            try {
+                bytes = controller.takeCatPhotoPng()
+            } finally {
+                catch.finish(shot, bytes)
+            }
+            catch.decode(bytes)
         },
         showMeasurements = AppEnvironment.isDebug,
         candidates = catch.candidates,
@@ -133,40 +145,66 @@ private fun CatCameraUnavailable(onBack: () -> Unit, onOpenSettings: () -> Unit)
     }
 }
 
-/** One catch as the journal sees it: where it happened, its photo, and which cats to offer. */
+/**
+ * One catch as the journal sees it: where it happened, its photo, and which cats to offer. The game
+ * starts as soon as "Yakala" is tapped, while the photo is still being made, so a meeting chosen
+ * before the photo is ready waits for it and is saved in the order the player chose.
+ */
 internal class JournalCatch(
     private val entries: State<List<JournalEntry>>,
     private val cloud: State<CloudAtlas?>,
+    private val scope: CoroutineScope,
     private val analytics: AnalyticsTracker = NoOpAnalyticsTracker
 ) {
+    internal class Shot(val place: GeoPoint?) {
+        val photo = CompletableDeferred<ByteArray?>()
+    }
+
     var place by mutableStateOf<GeoPoint?>(null)
-    var png by mutableStateOf<ByteArray?>(null)
+    private var shot = Shot(null).also { it.photo.complete(null) }
+    private var saving: Job? = null
 
     val candidates: List<CampusCat> get() = candidatesNear(atlasCats(entries.value, cloud.value), place)
     val zone: String get() = zoneFor(place)
     val nearestTag: Boolean get() = isNearby(candidates.firstOrNull(), place)
 
-    suspend fun capture(where: GeoPoint?, photo: ByteArray?): ImageBitmap? {
+    /** A new catch at [where]; its photo follows with [finish]. */
+    fun begin(where: GeoPoint?): Shot {
         place = where
-        png = photo
-        return photo?.let { bytes ->
-            withContext(Dispatchers.Default) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() }
+        return Shot(where).also { shot = it }
+    }
+
+    fun finish(shot: Shot, photo: ByteArray?) {
+        shot.photo.complete(photo)
+    }
+
+    suspend fun decode(photo: ByteArray?): ImageBitmap? = photo?.let { bytes ->
+        withContext(Dispatchers.Default) { runCatching { bytes.decodeToImageBitmap() }.getOrNull() }
+    }
+
+    /** Runs [save] with this catch's photo once it is ready, after any earlier save of the same screen. */
+    private fun afterPhoto(save: (Shot, ByteArray?) -> Unit) {
+        val current = shot
+        val previous = saving
+        saving = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            previous?.join()
+            save(current, current.photo.await())
         }
     }
 
     fun met(cat: CampusCat) {
         analytics.click(Interaction.CATS_MEET)
-        CatJournal.recordMeet(cat, place, png)
+        afterPhoto { s, png -> CatJournal.recordMeet(cat, s.place, png) }
     }
 
     fun unmet(cat: CampusCat) {
         analytics.click(Interaction.CATS_UNMEET)
-        CatJournal.undoMeet(cat.id)
+        afterPhoto { _, _ -> CatJournal.undoMeet(cat.id) }
     }
 
     fun discovered(name: String, coat: CoatType?) {
         analytics.click(Interaction.CATS_DISCOVER)
-        CatJournal.recordDiscovery(name, coat, place, png)
+        afterPhoto { s, png -> CatJournal.recordDiscovery(name, coat, s.place, png) }
     }
 }
 
@@ -174,5 +212,9 @@ internal class JournalCatch(
 internal fun rememberJournalCatch(analytics: AnalyticsTracker = NoOpAnalyticsTracker): JournalCatch {
     val entries = CatJournal.entries.collectAsStateWithLifecycle()
     val cloud = CampusCatsCloud.atlas.collectAsStateWithLifecycle()
-    return remember(analytics) { JournalCatch(entries, cloud, analytics) }
+    // Not the screen's scope: a meeting chosen just before leaving must still be saved.
+    return remember(analytics) { JournalCatch(entries, cloud, CatJournalScope, analytics) }
 }
+
+/** Saves catches on the main thread, outliving the catch screen. */
+private val CatJournalScope: CoroutineScope = MainScope()

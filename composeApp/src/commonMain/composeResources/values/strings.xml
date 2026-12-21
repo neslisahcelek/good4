@@ -2249,6 +2249,7 @@
     <string name="cat_meet_coat_prompt">Tüyü nasıl?</string>
     <string name="cat_meet_save">Albümüme ekle</string>
     <string name="cat_meet_back_to_list">Listeye dön</string>
+    <string name="cat_meet_cancel">Vazgeç, kaydetmeden çık</string>
     <string name="cat_meet_saved_title">Merhaba, %1$s!</string>
     <string name="cat_meet_saved_body">Albümüne eklendi. İki kişi daha onu görünce herkes Atlas’ta görecek.</string>
     <string name="cat_coat_tabby">Tekir</string>

@@ -106,6 +106,24 @@ test("the first finder names a cat; its place is rounded and the photo is re-enc
   assert.ok(cat.coverThumbUrl?.endsWith("thumb.jpg"));
 });
 
+test("a transparent cat sticker (iOS) is saved on white, not black", async () => {
+  const sticker = (await sharp({ create: { width: 64, height: 64, channels: 4, background: { r: 200, g: 120, b: 40, alpha: 0 } } })
+    .png().toBuffer()).toString("base64");
+  const kept: Buffer[] = [];
+  const save = deps.photos.save;
+  deps.photos.save = async (objectName, bytes) => {
+    kept.push(bytes);
+    return save(objectName, bytes);
+  };
+  await discoverCampusCatService(db, finder, { name: "Pamuk", coat: "WHITE", zone: "Kütüphane", photo: sticker }, deps);
+  assert.equal(kept.length, 2);
+  for (const bytes of kept) {
+    const { data } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+    const [r = 0, g = 0, b = 0] = data;
+    assert.ok(r > 240 && g > 240 && b > 240, `expected white, got ${r},${g},${b}`);
+  }
+});
+
 test("any student plays without a school e-mail; other accounts can only look", async () => {
   const cat = await discover();
   await db.doc("users/shop1").set({ role: "business", status: "active", displayName: "Kafe" });
@@ -137,6 +155,41 @@ test("meeting counts players once and gives each their place in line", async () 
   await student("third", "Can Er", "can@ogr.akdeniz.edu.tr");
   await meetCampusCatService(db, "third", { catId: cat.id }, deps);
   assert.equal((await db.doc(`campusCats/${cat.id}`).get()).get("confirmed"), true);
+});
+
+test("a cat found without a place (Android) gets one from the first located sighting; undo takes it back", async () => {
+  const found = await discoverCampusCatService(db, finder, { name: "Pamuk", coat: "WHITE" }, deps);
+  const ref = db.doc(`campusCats/${found.cat.id}`);
+  assert.equal((await ref.get()).get("latitude"), null);
+
+  // A sighting without a place changes nothing.
+  await meetCampusCatService(db, friend, { catId: found.cat.id }, deps);
+  assert.equal((await ref.get()).get("latitude"), null);
+
+  // The first one with a place puts the cat on the map, with its zone.
+  await meetCampusCatService(db, friend, { catId: found.cat.id, latitude: 36.896123, longitude: 30.652987, zone: "Kütüphane" }, deps);
+  let cat = await ref.get();
+  assert.equal(cat.get("latitude"), 36.8961);
+  assert.equal(cat.get("longitude"), 30.653);
+  assert.equal(cat.get("zone"), "Kütüphane");
+  const atlas = await getCampusCatsAtlasService(db, finder);
+  assert.equal(atlas.cats.find((entry) => entry.id === found.cat.id)?.latitude, 36.8961);
+
+  // "That was another cat": the place goes with the sighting.
+  await undoCampusCatMeetService(db, friend, { catId: found.cat.id }, deps);
+  cat = await ref.get();
+  assert.equal(cat.get("latitude"), null);
+  assert.equal(cat.get("zone"), "");
+});
+
+test("a cat that already has a place is not moved by later sightings", async () => {
+  const cat = await discover();
+  await meetCampusCatService(db, friend, { catId: cat.id, latitude: 36.9, longitude: 30.7, zone: "Başka yer" }, deps);
+  const stored = await db.doc(`campusCats/${cat.id}`).get();
+  assert.equal(stored.get("latitude"), 36.8961);
+  assert.equal(stored.get("zone"), "Kütüphane");
+  await undoCampusCatMeetService(db, friend, { catId: cat.id }, deps);
+  assert.equal((await db.doc(`campusCats/${cat.id}`).get()).get("latitude"), 36.8961);
 });
 
 test("a sighting can be taken back soon after, with its photo", async () => {
