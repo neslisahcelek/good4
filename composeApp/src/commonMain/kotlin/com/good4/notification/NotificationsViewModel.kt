@@ -27,6 +27,7 @@ class NotificationsViewModel(private val repository: NotificationDataSource) : V
     val state = mutable.asStateFlow()
     private var foreground = false
     private var refreshJob: Job? = null
+    private var permissionJob: Job? = null
     private var sessionUid: String? = null
     private var pageJob: Job? = null
     private var generation = 0
@@ -39,6 +40,7 @@ class NotificationsViewModel(private val repository: NotificationDataSource) : V
                     generation++
                     fetchedCount = 0
                     refreshJob?.cancel()
+                    permissionJob?.cancel()
                     pageJob?.cancel()
                     PushSession.detaching = false
                     mutable.update { NotificationsState(supported = repository.supported) }
@@ -51,8 +53,26 @@ class NotificationsViewModel(private val repository: NotificationDataSource) : V
         viewModelScope.launch { PushSignals.received.collect { if (foreground) receive(it) } }
     }
     fun setForeground(value: Boolean) { foreground = value; if (value) refresh() }
+    fun refreshPermission() {
+        if (!repository.supported) return
+        permissionJob?.cancel()
+        val requestGeneration = generation
+        permissionJob = viewModelScope.launch {
+            val granted = try {
+                repository.permissionGranted()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (generation == requestGeneration) {
+                mutable.update { it.copy(permission = granted) }
+            }
+        }
+    }
     fun refresh() {
         if (!repository.supported || repository.currentUserId == null || PushSession.detaching) return
+        refreshPermission()
         if (refreshJob?.isActive == true) return
         val uid = repository.currentUserId
         val requestGeneration = ++generation
@@ -66,7 +86,14 @@ class NotificationsViewModel(private val repository: NotificationDataSource) : V
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { null }
                 // The inbox remains usable even if APNs/FCM registration is temporarily unavailable.
-                val permission = try { repository.syncDevice().permission } catch (e: CancellationException) { throw e } catch (_: Exception) { mutable.value.permission }
+                // Read local OS permission directly on sync failure so the banner reflects reality.
+                val permission = try { repository.syncDevice().permission }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) {
+                        try { repository.permissionGranted() }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { mutable.value.permission }
+                    }
                 if (repository.currentUserId == uid && generation == requestGeneration) {
                     fetchedCount = page.fetchedCount
                     mutable.update { it.copy(notifications = preserveRead(notifications, it.notifications),
