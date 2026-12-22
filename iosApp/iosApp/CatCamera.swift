@@ -35,9 +35,19 @@ final class CatCameraProvider: NSObject, NativeCatCamera, CLLocationManagerDeleg
         locationManager.stopUpdatingLocation()
     }
 
-    func latitude() -> Double { location?.coordinate.latitude ?? .nan }
+    /// The latest fix, or the phone's last known one (a few minutes old at most) when the first
+    /// update has not come yet: a cat caught right after opening the camera still gets its place.
+    private var place: CLLocation? {
+        guard isActive else { return nil }
+        if let location { return location }
+        guard let cached = locationManager.location, cached.horizontalAccuracy >= 0,
+              -cached.timestamp.timeIntervalSinceNow < 300 else { return nil }
+        return cached
+    }
 
-    func longitude() -> Double { location?.coordinate.longitude ?? .nan }
+    func latitude() -> Double { place?.coordinate.latitude ?? .nan }
+
+    func longitude() -> Double { place?.coordinate.longitude ?? .nan }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard isActive else { return }
@@ -80,6 +90,8 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "good4.catcamera.session")
     private let visionQueue = DispatchQueue(label: "good4.catcamera.vision")
+    /// Lifting the cat out and encoding the photo can take seconds; it must not hold up the frames.
+    private let photoQueue = DispatchQueue(label: "good4.catcamera.photo", qos: .userInitiated)
     private let ciContext = CIContext()
     private let videoOutput = AVCaptureVideoDataOutput()
     private let depthOutput = AVCaptureDepthDataOutput()
@@ -407,38 +419,47 @@ private final class CatCameraUIView: UIView, AVCaptureDataOutputSynchronizerDele
     /// The last frame cropped around the cat, rendered off the main thread. On iOS 17+ the cat is
     /// lifted out of the background (transparent PNG, like a sticker); otherwise it is a square photo.
     func captureCatPhotoPng(onDone: @escaping (Data?) -> Void) {
-        visionQueue.async { [weak self] in
-            guard let self, let image = self.lastImage, let box = self.lastBox else {
+        // Only the frame and box are read on the frames queue; the work itself runs on photoQueue,
+        // so the camera can be closed (and the game shown) without waiting for it. The view is held
+        // strongly until the photo is done: it is released as soon as the game opens.
+        visionQueue.async {
+            guard let image = self.lastImage, let box = self.lastBox else {
                 DispatchQueue.main.async { onDone(nil) }
                 return
             }
-            let extent = image.extent
-            // CIImage's origin is bottom left.
-            let catRect = CGRect(
-                x: extent.minX + box.minX * extent.width,
-                y: extent.minY + (1 - box.maxY) * extent.height,
-                width: box.width * extent.width,
-                height: box.height * extent.height
-            )
-            let side = min(max(catRect.width, catRect.height) * 1.25, min(extent.width, extent.height))
-            var crop = CGRect(x: catRect.midX - side / 2, y: catRect.midY - side / 2, width: side, height: side)
-            crop.origin.x = min(max(crop.minX, extent.minX), extent.maxX - side)
-            crop.origin.y = min(max(crop.minY, extent.minY), extent.maxY - side)
-            let cropped = image.cropped(to: crop).transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
-
-            self.savePrototypeShots(frame: image, crop: cropped)
-
-            var output = cropped
-            if #available(iOS 17.0, *), let lifted = self.liftSubject(cropped) { output = lifted }
-            output = Self.limitSide(output, to: Self.maxPhotoSide)
-            let data: Data?
-            if let cgImage = self.ciContext.createCGImage(output, from: output.extent) {
-                data = UIImage(cgImage: cgImage).pngData()
-            } else {
-                data = nil
+            self.photoQueue.async {
+                self.renderCatPhoto(image: image, box: box, onDone: onDone)
             }
-            DispatchQueue.main.async { onDone(data) }
         }
+    }
+
+    private func renderCatPhoto(image: CIImage, box: CGRect, onDone: @escaping (Data?) -> Void) {
+        let extent = image.extent
+        // CIImage's origin is bottom left.
+        let catRect = CGRect(
+            x: extent.minX + box.minX * extent.width,
+            y: extent.minY + (1 - box.maxY) * extent.height,
+            width: box.width * extent.width,
+            height: box.height * extent.height
+        )
+        let side = min(max(catRect.width, catRect.height) * 1.25, min(extent.width, extent.height))
+        var crop = CGRect(x: catRect.midX - side / 2, y: catRect.midY - side / 2, width: side, height: side)
+        crop.origin.x = min(max(crop.minX, extent.minX), extent.maxX - side)
+        crop.origin.y = min(max(crop.minY, extent.minY), extent.maxY - side)
+        let cropped = image.cropped(to: crop).transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+
+        self.savePrototypeShots(frame: image, crop: cropped)
+
+        var output = cropped
+        if #available(iOS 17.0, *), let lifted = self.liftSubject(cropped) { output = lifted }
+        output = Self.limitSide(output, to: Self.maxPhotoSide)
+        let data: Data?
+        if let cgImage = self.ciContext.createCGImage(output, from: output.extent) {
+            data = UIImage(cgImage: cgImage).pngData()
+        } else {
+            data = nil
+        }
+        DispatchQueue.main.async { onDone(data) }
     }
 
     /// Longest side a saved cat photo may have. A close-up crop can be well over 1500 px; the

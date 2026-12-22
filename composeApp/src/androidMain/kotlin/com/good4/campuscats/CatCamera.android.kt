@@ -353,8 +353,12 @@ private class AndroidCatCamera(
 
     private fun publish(detection: CatDetection?) = mainExecutor.execute { if (!stopped) onDetection(detection) }
 
-    /** The last frame with a cat, cropped square around it, at most [MAX_PHOTO_SIDE] px, off the main thread. */
-    suspend fun catPhotoPng(): ByteArray? = withContext(Dispatchers.Default) {
+    /**
+     * The last frame with a cat, cropped square around it, at most [MAX_PHOTO_SIDE] px. The crop is
+     * taken at once (a few milliseconds), because the catch screen closes the camera right after and
+     * that frees the frame; scaling and PNG encoding then run off the main thread.
+     */
+    suspend fun catPhotoPng(): ByteArray? {
         val crop = synchronized(frameLock) {
             val frame = lastFrame ?: return@synchronized null
             val image = frame.image
@@ -363,17 +367,20 @@ private class AndroidCatCamera(
                 .coerceIn(1, min(image.width, image.height))
             val left = (frame.box.centerX() - side / 2).coerceIn(0, image.width - side)
             val top = (frame.box.centerY() - side / 2).coerceIn(0, image.height - side)
-            Bitmap.createBitmap(image, left, top, side, side)
-        } ?: return@withContext null
-        var photo: Bitmap = crop
-        try {
-            if (crop.width > MAX_PHOTO_SIDE) {
-                photo = Bitmap.createScaledBitmap(crop, MAX_PHOTO_SIDE, MAX_PHOTO_SIDE, true)
+            // A copy, never a view of the frame: the frame is recycled when the camera stops.
+            Bitmap.createBitmap(image, left, top, side, side).let { if (it === image) it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) ?: return@synchronized null else it }
+        } ?: return null
+        return withContext(Dispatchers.Default) {
+            var photo: Bitmap = crop
+            try {
+                if (crop.width > MAX_PHOTO_SIDE) {
+                    photo = Bitmap.createScaledBitmap(crop, MAX_PHOTO_SIDE, MAX_PHOTO_SIDE, true)
+                }
+                ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            } finally {
+                if (photo !== crop && !photo.isRecycled) photo.recycle()
+                if (!crop.isRecycled) crop.recycle()
             }
-            ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        } finally {
-            if (photo !== crop && !photo.isRecycled) photo.recycle()
-            if (!crop.isRecycled) crop.recycle()
         }
     }
 

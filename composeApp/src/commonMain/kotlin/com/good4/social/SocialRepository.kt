@@ -329,9 +329,14 @@ class SocialRepository(private val auth: AuthRepository, private val badge: Soci
 
     suspend fun inbox(): SocialInbox = call<SocialInbox>("listSocialConversations")
 
-    suspend fun messages(conversationId: String, after: String?): SocialThread = call("getSocialMessages", buildJsonObject {
+    suspend fun messages(
+        conversationId: String,
+        after: String?,
+        includeProfile: Boolean = true
+    ): SocialThread = call("getSocialMessages", buildJsonObject {
         put("conversationId", conversationId)
         after?.let { put("after", it) }
+        if (!includeProfile) put("includeProfile", false)
     })
 
     suspend fun sendMessage(conversationId: String, text: String) {

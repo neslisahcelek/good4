@@ -217,17 +217,17 @@ internal fun PosterArt(imageUrl: String, modifier: Modifier) {
 /** The cover, blurred and darkened, fills the top of the page like stage light. */
 @Composable
 internal fun Backdrop(imageUrl: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(620.dp)) {
-        PosterArt(imageUrl, Modifier.fillMaxSize().blur(90.dp).alpha(GatePalette.backdropAlpha))
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to GatePalette.background.copy(alpha = 0.35f),
-                    0.55f to GatePalette.background.copy(alpha = 0.78f),
-                    1f to GatePalette.background,
-                )
-            )
+    val bgColor = GatePalette.background
+    val scrimBrush = remember(bgColor) {
+        Brush.verticalGradient(
+            0f to bgColor.copy(alpha = 0.35f),
+            0.55f to bgColor.copy(alpha = 0.78f),
+            1f to bgColor,
         )
+    }
+    Box(modifier.fillMaxWidth().height(460.dp)) {
+        PosterArt(imageUrl, Modifier.fillMaxSize().blur(24.dp).alpha(GatePalette.backdropAlpha))
+        Box(Modifier.fillMaxSize().background(scrimBrush))
     }
 }
 
@@ -256,7 +256,7 @@ internal fun Cover(entry: CommunityEntry, hostName: String) {
 
 /** Shows a cover whole inside any frame; the gaps around it are filled with a blurred copy of the same image. */
 @Composable
-internal fun FittedPoster(imageUrl: Any, description: String?, modifier: Modifier, blur: Dp = 28.dp) {
+internal fun FittedPoster(imageUrl: Any, description: String?, modifier: Modifier, blur: Dp = 14.dp) {
     Box(modifier) {
         AsyncImage(imageUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(blur))
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.2f)))

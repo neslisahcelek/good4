@@ -87,7 +87,7 @@ fun CatCatchShowcase(
         onOpenAlbum = onOpenAlbum,
         startCaught = scenario == "meet",
         // Without a camera the catch is placed at the library, so the journal and map can be tried out.
-        captureCatPhoto = { if (keepInJournal) catch.capture(SimulatedPlace, null) else null },
+        captureCatPhoto = { if (keepInJournal) catch.finish(catch.begin(SimulatedPlace), null); null },
         candidates = if (keepInJournal) catch.candidates else CampusCatsSample.nearby,
         zone = if (keepInJournal) catch.zone else CampusCatsSample.zone,
         nearestTag = !keepInJournal || catch.nearestTag,

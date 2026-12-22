@@ -11,11 +11,15 @@ import com.good4.core.util.AppEnvironment
 import com.good4.core.util.FirebaseBackend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
 
 data class EventEditorState(
     val entryId: String?,
@@ -30,6 +34,7 @@ data class EventEditorState(
 
 data class CommunityState(
     val communities: List<Community> = emptyList(),
+    val communitiesLoaded: Boolean = false,
     val featuredEvents: List<CommunityFeaturedEvent> = emptyList(),
     val featuredCoupons: List<CommunityFeaturedEvent> = emptyList(),
     val couponsError: UiText? = null,
@@ -146,14 +151,19 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
     private var visibleStudentEventId: String? = null
     private var selectionGeneration = 0
     private var loadingGeneration = 0
+    private var hasLoadedCommunities = false
+    private var pendingAutoSelectManaged = false
 
     init {
-        load()
+        loadAccessOnly()
         viewModelScope.launch {
             repository.authStateFlow.collect { user ->
                 if (user?.uid != observedUserId) {
+                    repository.invalidateAccessCache()
                     selectionGeneration++
                     loadingGeneration++
+                    hasLoadedCommunities = false
+                    pendingAutoSelectManaged = false
                     couponIssueJob?.cancel()
                     couponCountdownJob?.cancel()
                     observedUserId = user?.uid
@@ -164,9 +174,44 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     followingJob?.cancel()
                     featuredEventsKey = null
                     followingUserId = null
-                    mutable.value = CommunityState(loading = user != null)
-                    if (user != null) load()
+                    mutable.value = CommunityState(loading = false, communitiesLoaded = false)
+                    if (user != null) loadAccessOnly()
                 }
+            }
+        }
+    }
+
+    /**
+     * Opens the manager's single managed community when entering Communities from Home.
+     * If communities have not loaded yet, queues selection for right after [load] completes.
+     */
+    fun openManagedIfSingle() {
+        val snapshot = mutable.value
+        if (snapshot.communitiesLoaded) {
+            pendingAutoSelectManaged = false
+            val managed = snapshot.communities.filter { snapshot.access.active && it.id in snapshot.access.communityIds }
+            if (managed.size == 1) select(managed.first()) else back()
+        } else {
+            pendingAutoSelectManaged = true
+            back()
+            refreshCommunities()
+        }
+    }
+
+    /** Lightweight startup check: resolves manager/staff access without triggering the full community list waterfall. */
+    private fun loadAccessOnly() {
+        val uid = repository.currentUserId ?: return
+        val generation = ++loadingGeneration
+        loadingJob?.cancel()
+        loadingJob = viewModelScope.launch {
+            try {
+                val access = repository.access()
+                if (generation != loadingGeneration || uid != repository.currentUserId) return@launch
+                mutable.update { it.copy(access = access) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Full load() will surface errors when the user opens Communities.
             }
         }
     }
@@ -216,7 +261,7 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
      */
     fun refreshCommunities() {
         if (mutable.value.loading || repository.currentUserId == null) return
-        load(silent = true)
+        load(silent = hasLoadedCommunities)
     }
 
     fun load(silent: Boolean = false) {
@@ -226,10 +271,15 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         loadingJob = viewModelScope.launch {
             if (!silent) mutable.update { it.copy(loading = true, error = null) }
             try {
-                val communities = repository.list()
-                val access = repository.access()
-                val businesses = repository.businesses()
-                val blocked = loadBlockedCommunityIds()
+                val (communities, access, blocked) = coroutineScope {
+                    val communitiesDeferred = async { repository.list() }
+                    val accessDeferred = async { repository.access() }
+                    val blockedDeferred = async { loadBlockedCommunityIds() }
+                    Triple(communitiesDeferred.await(), accessDeferred.await(), blockedDeferred.await())
+                }
+                val businesses = if (access.active && access.communityIds.isNotEmpty()) {
+                    repository.businesses()
+                } else emptyList()
                 val visibleCommunities = filterVisibleCommunities(communities, access, blocked)
                 var couponFailure: String? = null
                 // One quiet retry covers a dropped connection right after the app comes to the front.
@@ -245,10 +295,12 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                     }
                 }
                 if (generation != loadingGeneration || uid != repository.currentUserId) return@launch
+                hasLoadedCommunities = true
                 mutable.update {
                     it.copy(
                         // Managers always keep their own community, even if it was blocked earlier.
                         communities = visibleCommunities,
+                        communitiesLoaded = true,
                         blockedCommunityIds = blocked,
                         access = access,
                         businesses = businesses,
@@ -262,6 +314,11 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                         loading = false,
                         error = null
                     )
+                }
+                if (pendingAutoSelectManaged && mutable.value.selected == null) {
+                    pendingAutoSelectManaged = false
+                    val managed = visibleCommunities.filter { access.active && it.id in access.communityIds }
+                    if (managed.size == 1) select(managed.first())
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -351,26 +408,45 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 val manager = access.active && community.id in access.communityIds
                 // Door helpers only see published events; the rules refuse them drafts, so a query that
                 // could return a draft would fail as a whole.
-                val page = repository.entryPage(community.id, manager && community.id !in access.staffOnlyIds)
-                // An unavailable coupon query must not hide successfully loaded events.
-                val coupons = try {
-                    repository.couponEntries(community.id)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
+                val (page, coupons, following) = coroutineScope {
+                    val pageDeferred = async {
+                        repository.entryPage(community.id, manager && community.id !in access.staffOnlyIds)
+                    }
+                    // An unavailable coupon query must not hide successfully loaded events.
+                    val couponsDeferred = async {
+                        try {
+                            repository.couponEntries(community.id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    val followingDeferred = async { repository.isFollowing(community.id) }
+                    Triple(pageDeferred.await(), couponsDeferred.await(), followingDeferred.await())
                 }
                 val loadedEntries = page.first + coupons.orEmpty()
                 val target = targetEventId?.takeIf { id -> loadedEntries.none { it.id == id } }
                     ?.let { repository.publishedEntry(community.id, it) }
                 val entries = loadedEntries + listOfNotNull(target)
-                val following = repository.isFollowing(community.id)
                 val events = entries.filter { it.data.kind == "event" && it.data.status == "published" }
                 val registrations = if (manager) {
-                    events.associate { it.id to repository.registrations(community.id, it.id) }
+                    coroutineScope {
+                        events.map { event ->
+                            async {
+                                event.id to repository.registrations(community.id, event.id, skipManagerCheck = true)
+                            }
+                        }.awaitAll().toMap()
+                    }
                 } else emptyMap()
                 val registered = if (manager) emptySet() else {
-                    events.filter { repository.isRegistered(community.id, it.id) }.mapTo(mutableSetOf()) { it.id }
+                    coroutineScope {
+                        events.map { event ->
+                            async {
+                                if (repository.isRegistered(community.id, event.id)) event.id else null
+                            }
+                        }.awaitAll().filterNotNull().toSet()
+                    }
                 }
                 if (generation != loadingGeneration || uid != repository.currentUserId) return@launch
                 mutable.update {
@@ -407,7 +483,13 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
         loadingJob = viewModelScope.launch {
             try {
                 val page = repository.entryPage(community.id, snapshot.canEditEvents, cursor)
-                val registered = if (snapshot.canManage) emptySet() else page.first.filter { repository.isRegistered(community.id, it.id) }.mapTo(mutableSetOf()) { it.id }
+                val registered = if (snapshot.canManage) emptySet() else coroutineScope {
+                    page.first.map { entry ->
+                        async {
+                            if (repository.isRegistered(community.id, entry.id)) entry.id else null
+                        }
+                    }.awaitAll().filterNotNull().toSet()
+                }
                 if (generation != loadingGeneration || uid != repository.currentUserId) return@launch
                 mutable.update { it.copy(entries = (it.entries + page.first).distinctBy { entry -> entry.id }, entriesCursor = page.second, registeredEventIds = it.registeredEventIds + registered, loading = false) }
                 if (snapshot.canManage && updatesVisible) startRegistrationUpdates(community.id)
@@ -996,7 +1078,23 @@ class CommunityViewModel(private val repository: CommunityRepository, private va
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) { reportError("Takipçi sayısı güncellenemiyor. Tekrar deneyin.") }
             }
-            mutable.value.entries.filter { it.data.kind == "event" }.forEach { entry ->
+            val today = kotlinx.datetime.Clock.System.now()
+                .toLocalDateTime(kotlinx.datetime.TimeZone.of("Europe/Istanbul"))
+                .date.toString()
+            val publishedEvents = mutable.value.entries
+                .filter { it.data.kind == "event" && it.data.status == "published" }
+            val upcoming = publishedEvents
+                .filter { it.data.date >= today }
+                .sortedBy { it.data.date }
+                .take(3)
+            val activeEvents = if (upcoming.size >= 3) upcoming else {
+                val past = publishedEvents
+                    .filter { it.data.date < today }
+                    .sortedByDescending { it.data.date }
+                    .take(3 - upcoming.size)
+                upcoming + past
+            }
+            activeEvents.forEach { entry ->
                 launch {
                     try {
                         admission.observe(communityId, entry.id).collect { snapshot ->

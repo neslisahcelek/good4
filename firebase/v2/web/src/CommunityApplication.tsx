@@ -7,6 +7,7 @@ import {
   BrandMark,
   authErrorMessage,
   functionErrorMessage,
+  googleRedirectErrorMessage,
   isPopupDismissed,
   signInWithGoogle,
   type CommunityApplication as Application,
@@ -112,12 +113,16 @@ export default function CommunityApplicationPage() {
   }, [requestScope]);
 
   useEffect(() => {
+    let lastUid: string | null = null;
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      requestScope.setAccount(nextUser?.uid ?? null);
+      const nextUid = nextUser?.uid ?? null;
+      requestScope.setAccount(nextUid);
       setUser(nextUser);
       setLoaded(null);
       setEditing(false);
-      setMessage("");
+      // Do not clear a Google redirect error emitted before the initial signed-out auth callback.
+      if (nextUid !== lastUid) setMessage("");
+      lastUid = nextUid;
       setLoading(false);
       setAuthReady(true);
       if (nextUser) void load(nextUser.uid);
@@ -127,6 +132,16 @@ export default function CommunityApplicationPage() {
       requestScope.setAccount(null);
     };
   }, [load, requestScope]);
+
+  useEffect(() => {
+    let active = true;
+    void googleRedirectErrorMessage().then((text) => {
+      if (active && text) setMessage(text);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleGoogle() {
     setMessage("");

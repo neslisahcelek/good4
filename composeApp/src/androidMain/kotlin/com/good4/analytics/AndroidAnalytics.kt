@@ -10,7 +10,7 @@ class AndroidAnalyticsConsentStorage(context: Context) : AnalyticsConsentStorage
     override fun read(): AnalyticsConsent = preferences.getString(ANALYTICS_CONSENT_KEY, null)
         ?.let { raw -> AnalyticsConsent.entries.firstOrNull { it.name == raw } } ?: AnalyticsConsent.UNKNOWN
     override fun write(value: AnalyticsConsent) {
-        check(preferences.edit().putString(ANALYTICS_CONSENT_KEY, value.name).commit())
+        preferences.edit().putString(ANALYTICS_CONSENT_KEY, value.name).apply()
     }
 }
 

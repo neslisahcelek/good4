@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -58,8 +60,12 @@ class AkdenizDiningMenuViewModel(
         }
     }
 
-    fun loadMenu() {
+    fun loadMenu(force: Boolean = false) {
         val today = todayInIstanbul()
+        val current = _state.value
+        if (!force && !current.isLoading && current.loadedDate == today && current.menu != null) {
+            return
+        }
         val requestGeneration = ++generation
         menuJob?.cancel()
         voteJobs.values.forEach { it.cancel() }
@@ -86,21 +92,25 @@ class AkdenizDiningMenuViewModel(
 
     /** Ratings are read only for meals that were published today (the KYK fallback day is not today). */
     private suspend fun loadRatings(loaded: AkdenizDiningMenuState, requestGeneration: Int) {
-        publishedMeals(loaded).forEach { meal ->
-            if (meal in _state.value.ratingInFlight) return@forEach
-            val version = voteVersions[meal] ?: 0
-            try {
-                val rating = ratingRepository.load(loaded.loadedDate, meal)
-                if (generation == requestGeneration && (voteVersions[meal] ?: 0) == version) {
-                    _state.update { it.copy(ratings = it.ratings + (meal to rating)) }
+        coroutineScope {
+            publishedMeals(loaded).map { meal ->
+                async {
+                    if (meal in _state.value.ratingInFlight) return@async
+                    val version = voteVersions[meal] ?: 0
+                    try {
+                        val rating = ratingRepository.load(loaded.loadedDate, meal)
+                        if (generation == requestGeneration && (voteVersions[meal] ?: 0) == version) {
+                            _state.update { it.copy(ratings = it.ratings + (meal to rating)) }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (generation == requestGeneration && (voteVersions[meal] ?: 0) == version) _state.update {
+                            it.copy(ratingLoadFailed = true, ratingError = UiText.StringResourceId(Res.string.meal_rating_load_error))
+                        }
+                    }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (generation == requestGeneration && (voteVersions[meal] ?: 0) == version) _state.update {
-                    it.copy(ratingLoadFailed = true, ratingError = UiText.StringResourceId(Res.string.meal_rating_load_error))
-                }
-            }
+            }.awaitAll()
         }
     }
 

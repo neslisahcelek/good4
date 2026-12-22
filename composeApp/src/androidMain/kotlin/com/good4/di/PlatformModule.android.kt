@@ -15,7 +15,7 @@ import org.koin.core.module.Module
 import org.koin.dsl.module
 
 actual val platformModule: Module = module {
-    single<com.good4.analytics.AnalyticsTracker>(createdAtStart = true) {
+    single<com.good4.analytics.AnalyticsTracker> {
         com.good4.analytics.DeviceAnalyticsTracker(
             com.good4.analytics.AndroidAnalyticsConsentStorage(get()),
             com.good4.analytics.AndroidAnalyticsTransport(get()),

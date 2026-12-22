@@ -67,14 +67,6 @@ class SplashViewModel(
                 }
             }
 
-            val notice = forceUpdateDeferred.await()
-            val currentVersion = getAppVersionInfo()
-            if (notice != null && notice.isForceUpdateRequired(currentVersion)) {
-                Logger.e(TAG, "Force update required for version=$currentVersion, notice=$notice")
-                _startDestination.value = Route.ForceUpdate
-                return@launch
-            }
-
             val resolution = resolutionDeferred.await() ?: run {
                 val fallbackRoute = if (authRepository.currentUser != null) {
                     Route.SessionRestore
@@ -91,6 +83,21 @@ class SplashViewModel(
                     userFetchMs = 0L,
                     cacheHit = false
                 )
+            }
+
+            // When resolved immediately from a verified session cache, NavGraph's
+            // LifecycleResumeEffect enforces Route.ForceUpdate in the background without
+            // blocking cold-start first paint. For non-cached launches, check upfront.
+            if (!resolution.cacheHit) {
+                val notice = forceUpdateDeferred.await()
+                val currentVersion = getAppVersionInfo()
+                if (notice != null && notice.isForceUpdateRequired(currentVersion)) {
+                    Logger.e(TAG, "Force update required for version=$currentVersion, notice=$notice")
+                    _startDestination.value = Route.ForceUpdate
+                    return@launch
+                }
+            } else {
+                forceUpdateDeferred.cancel()
             }
 
             val decision = resolution.decision

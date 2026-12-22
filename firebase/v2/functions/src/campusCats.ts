@@ -162,11 +162,15 @@ function decodePhoto(value: unknown): Buffer | null {
   return bytes;
 }
 
-/** Re-encodes on the server: applies rotation, strips EXIF (and GPS), 768 px photo + 256 px thumbnail. */
+/**
+ * Re-encodes on the server: applies rotation, strips EXIF (and GPS), 768 px photo + 256 px thumbnail.
+ * iOS sends the cat lifted out of its background as a transparent PNG; JPEG has no transparency, so
+ * it is laid on white first; without that the empty area turns black.
+ */
 async function processPhoto(bytes: Buffer): Promise<{ full: Buffer; thumb: Buffer }> {
   const { default: sharp } = await import("sharp");
   try {
-    const base = sharp(bytes, { failOn: "error", limitInputPixels: 40_000_000 }).rotate();
+    const base = sharp(bytes, { failOn: "error", limitInputPixels: 40_000_000 }).rotate().flatten({ background: "#ffffff" });
     const [full, thumb] = await Promise.all([
       base.clone().resize(768, 768, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80, mozjpeg: true }).toBuffer(),
       base.clone().resize(256, 256, { fit: "cover" }).jpeg({ quality: 74, mozjpeg: true }).toBuffer(),
@@ -297,6 +301,7 @@ export async function meetCampusCatService(
   const now = nowOf(deps);
   const catId = requireId(input.catId, "CAT_ID_INVALID");
   const place = parsePlace(input.latitude, input.longitude);
+  const zone = parseZone(input.zone);
   const rawPhoto = decodePhoto(input.photo);
   const catRef = database.doc(`campusCats/${catId}`);
   const meetRef = database.doc(`campusCatMeets/${catId}_${uid}`);
@@ -332,9 +337,13 @@ export async function meetCampusCatService(
       const author = publicName(member.user.get("displayName"));
 
       const monthFields = countForMonth(transaction, database, uid, author, meet, now);
+      // A cat found on a phone that sends no place (Android) is not on the map; the first
+      // sighting that has one puts it there. The meet remembers it, so undo can take it back.
+      const placesCat = place !== null && typeof cat.get("latitude") !== "number";
       transaction.set(meetRef, {
         catId, uid,
         ...monthFields,
+        ...(placesCat ? { placedAt: Timestamp.fromMillis(now), placedZone: !cat.get("zone") && zone !== "" } : {}),
         sightings: FieldValue.increment(1),
         ...(firstMeet ? { firstAt: Timestamp.fromMillis(now), meetNumber: metCount, discovered: false } : {}),
         ...(photoAllowed ? { photoCount: FieldValue.increment(1) } : {}),
@@ -347,6 +356,8 @@ export async function meetCampusCatService(
         confirmed: cat.get("confirmed") === true || metCount >= CAMPUS_CAT_LIMITS.playersToConfirm,
         lastSeenAt: Timestamp.fromMillis(now),
         ...(place ? { lastLatitude: place.latitude, lastLongitude: place.longitude } : {}),
+        ...(placesCat ? { latitude: place!.latitude, longitude: place!.longitude } : {}),
+        ...(placesCat && !cat.get("zone") && zone !== "" ? { zone } : {}),
         ...(photoAllowed && !cat.get("coverUrl") ? { coverUrl: photo!.url, coverThumbUrl: photo!.thumbUrl } : {}),
         updatedAt: Timestamp.fromMillis(now),
       });
@@ -410,6 +421,14 @@ export async function undoCampusCatMeetService(
     const photos = await transaction.get(database.collection("campusCatPhotos")
       .where("catId", "==", catId).where("uid", "==", uid).where("createdAt", ">=", lastAt).limit(5));
     const update: Record<string, unknown> = { updatedAt: Timestamp.fromMillis(now) };
+    // The sighting being taken back was of another cat, so the place it gave this one goes too.
+    const placedAt = meet.get("placedAt");
+    const undoesPlace = placedAt instanceof Timestamp && placedAt.isEqual(lastAt);
+    if (undoesPlace) {
+      update.latitude = null;
+      update.longitude = null;
+      if (meet.get("placedZone") === true) update.zone = "";
+    }
     const monthAt = meet.get("monthAt");
     const undoesPoint = monthAt instanceof Timestamp && monthAt.isEqual(lastAt);
     if (undoesPoint) {
@@ -440,6 +459,7 @@ export async function undoCampusCatMeetService(
         lastAt: meet.get("prevLastAt") ?? meet.get("firstAt") ?? lastAt,
         prevLastAt: null,
         undoableAt: null,
+        ...(undoesPlace ? { placedAt: null, placedZone: null } : {}),
         ...(undoesPoint ? { month: meet.get("prevMonth") ?? null, prevMonth: null, monthAt: null } : {}),
       });
     }

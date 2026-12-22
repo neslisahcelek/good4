@@ -213,10 +213,7 @@ fun ProductListScreenRoot(
     val diningMenuState by diningMenuViewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
-        viewModel.loadActiveReservation()
-        viewModel.loadStudentInfo()
-        viewModel.loadHomeBanner()
-        diningMenuViewModel.loadMenu()
+        diningMenuViewModel.loadMenu(force = false)
     }
     // Returning to the app on a new day must not keep yesterday's menu on the widget.
     LifecycleResumeEffect(Unit) {
@@ -315,19 +312,26 @@ fun ProductListScreen(
                         place = active.product.storeName
                     )
                 }
+                val rawMeals = diningMenuState.meals()
+                val meals = remember(rawMeals) {
+                    rawMeals.map {
+                        HomeMealUi(it.meal, it.title, it.place, it.icon, it.items, it.emptyText)
+                    }
+                }
+                val shortcuts = remember(homeShortcuts, campusClosetUnread) {
+                    homeShortcuts.map { shortcut ->
+                        HomeShortcutUi(shortcut, if (shortcut == HomeShortcut.CAMPUS_CLOSET) campusClosetUnread else 0)
+                    }
+                }
                 StudentHomePage(
                     welcomeName = state.userName.orEmpty(),
                     hasUnseenNotifications = hasUnseenNotifications,
                     weather = HomeWeatherUi(weather.temperature, weather.label),
                     campusPhoto = currentCampusPhoto(weather.rainy),
-                    meals = diningMenuState.meals().map {
-                        HomeMealUi(it.meal, it.title, it.place, it.icon, it.items, it.emptyText)
-                    },
+                    meals = meals,
                     initialMeal = remember { mealForNow() },
                     banners = state.homeBanners,
-                    shortcuts = homeShortcuts.map { shortcut ->
-                        HomeShortcutUi(shortcut, if (shortcut == HomeShortcut.CAMPUS_CLOSET) campusClosetUnread else 0)
-                    },
+                    shortcuts = shortcuts,
                     communityManager = communityManager,
                     reservation = reservation,
                     updateBanner = updateBanner,

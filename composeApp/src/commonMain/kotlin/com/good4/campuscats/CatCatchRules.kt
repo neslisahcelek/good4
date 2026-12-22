@@ -26,7 +26,9 @@ data class CampusCat(
     /** How many times this player has caught it; 0 means not met yet. */
     val mySightings: Int = 0,
     /** Local album id before the server assigned a shared id, so an open profile stays attached. */
-    val localId: String? = null
+    val localId: String? = null,
+    /** The shared cover photo (small), from whoever met the cat first; shown when this phone has none. */
+    val coverThumbUrl: String? = null
 )
 
 /** Fur types the album is sorted by; picked by the finder, later suggested from the photo. */

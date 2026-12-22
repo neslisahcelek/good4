@@ -19,6 +19,14 @@
       ]
     },
     {
+      "collectionGroup": "campusCatMonthly",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "month", "order": "ASCENDING" },
+        { "fieldPath": "points", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "campusCats",
       "queryScope": "COLLECTION",
       "fields": [

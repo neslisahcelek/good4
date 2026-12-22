@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,10 +74,15 @@ fun BusinessHomeScreenRoot(
     )
 
     var selectedItemIndex by rememberSaveable { mutableIntStateOf(0) }
+    var hasInitializedTab by rememberSaveable { mutableStateOf(false) }
     val dashboardViewModel: BusinessDashboardViewModel = koinViewModel()
     val productsViewModel: BusinessProductsViewModel = koinViewModel()
 
     LaunchedEffect(selectedItemIndex) {
+        if (!hasInitializedTab) {
+            hasInitializedTab = true
+            return@LaunchedEffect
+        }
         when (selectedItemIndex) {
             0 -> dashboardViewModel.refreshDashboard()
             2 -> productsViewModel.refreshProducts()

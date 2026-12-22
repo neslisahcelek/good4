@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -48,7 +49,7 @@ fun LiveQuizCard(
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "live_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
+    val pulseScale = infiniteTransition.animateFloat(
         initialValue = 0.85f,
         targetValue = 1.25f,
         animationSpec = infiniteRepeatable(
@@ -86,7 +87,11 @@ fun LiveQuizCard(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .scale(pulseScale)
+                            .graphicsLayer {
+                                val s = pulseScale.value
+                                scaleX = s
+                                scaleY = s
+                            }
                             .clip(CircleShape)
                             .background(ErrorRed)
                     )

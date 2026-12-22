@@ -32,7 +32,18 @@ const testConfig = {
 };
 
 const isTestProject = import.meta.env.VITE_FIREBASE_PROJECT === "test" || import.meta.env.VITE_FIREBASE_PROJECT === "staging";
-const firebaseConfig = isTestProject ? testConfig : prodConfig;
+
+/**
+ * Prod domains served by good4tr-v2 Firebase Hosting, which also serves /__/auth/handler.
+ * Using the page's own domain as authDomain keeps the Google sign-in handler same-origin,
+ * so redirect sign-in survives Safari's third-party storage blocking.
+ */
+const SAME_ORIGIN_AUTH_HOSTS = ["good4tr.com", "panel.good4tr.com"];
+const currentHost = typeof window === "undefined" ? "" : window.location.hostname;
+export const authHandlerIsSameOrigin = !isTestProject && SAME_ORIGIN_AUTH_HOSTS.includes(currentHost);
+const firebaseConfig = isTestProject
+  ? testConfig
+  : { ...prodConfig, authDomain: authHandlerIsSameOrigin ? currentHost : prodConfig.authDomain };
 
 const useFirebaseEmulators = import.meta.env.VITE_USE_FIREBASE_EMULATORS === "true";
 const app = initializeApp(useFirebaseEmulators ? { apiKey: "demo-api-key", projectId: "demo-good4-v2", appId: "1:123456789:web:demo", authDomain: "localhost" } : firebaseConfig);

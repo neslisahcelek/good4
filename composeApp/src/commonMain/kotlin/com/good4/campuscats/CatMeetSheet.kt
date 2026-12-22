@@ -150,7 +150,8 @@ internal fun CatMeetSheet(
                         onMet(it)
                         step = MeetStep.KNOWN
                     },
-                    onNew = { if (step == MeetStep.MATCH) step = MeetStep.NEW }
+                    onNew = { if (step == MeetStep.MATCH) step = MeetStep.NEW },
+                    onCancel = onSearchAgain
                 )
 
                 MeetStep.KNOWN -> {
@@ -259,7 +260,8 @@ private fun MatchStep(
     zone: String?,
     nearestTag: Boolean,
     onPick: (CampusCat) -> Unit,
-    onNew: () -> Unit
+    onNew: () -> Unit,
+    onCancel: () -> Unit
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,6 +332,15 @@ private fun MatchStep(
                 Text(stringResource(Res.string.cat_meet_none_body), color = GatePalette.textSecondary, style = GateType.meta)
             }
         }
+        // Not a cat, or a bad shot: leave without saving anything.
+        Spacer(Modifier.height(10.dp))
+        Text(
+            stringResource(Res.string.cat_meet_cancel),
+            color = GatePalette.textSecondary,
+            style = GateType.label,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clip(CircleShape).clickable(onClick = onCancel).padding(vertical = 8.dp)
+        )
     }
 }
 

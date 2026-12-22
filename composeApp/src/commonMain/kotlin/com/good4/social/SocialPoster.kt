@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -65,10 +66,13 @@ fun SocialActivityPoster(
     Box(modifier.clipToBounds()) {
         Canvas(Modifier.fillMaxSize()) { drawPoster(if (type == "board-games" && game == "okey") "okey" else type, sport, alignEnd, artTopInset.toPx()) }
         if (timeLabel != null) {
+            val fadeBrush = remember(paper) {
+                Brush.verticalGradient(listOf(paper.copy(alpha = 0f), paper.copy(alpha = 0.9f)))
+            }
             // A soft fade of the poster colour keeps the time readable over court lines.
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.45f)
-                    .background(Brush.verticalGradient(listOf(paper.copy(alpha = 0f), paper.copy(alpha = 0.9f))))
+                    .background(fadeBrush)
             )
             Column(Modifier.align(Alignment.BottomStart).padding(textPadding)) {
                 dayLabel?.let { Text(it, color = text.copy(alpha = 0.85f), fontSize = (timeSize.value * 0.46f).sp) }

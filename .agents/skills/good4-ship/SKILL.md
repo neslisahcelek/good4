@@ -75,12 +75,8 @@ Hız kazanmak için aşağıdaki iki bağımsız read-only görevi `invoke_subag
    ```bash
    node .agents/skills/good4-ship/scripts/bump-versions.mjs --dry-run
    ```
-2. Kullanıcıdan `versionName` (Android) ve `MARKETING_VERSION` (iOS) için **açık onay / seçim** al (ör. `ask_question` ile):
-   - Mevcut sürüm kalsın (yalnızca build numaraları `+1`),
-   - Patch artır (`X.Y.(Z+1)` — `--bump-patch`),
-   - Minor artır (`X.(Y+1).0` — `--bump-minor`),
-   - Özel sürüm gir (`--version X.Y.Z`).
-3. Kullanıcının onayladığı seçeneğe göre yardımcı betiği çalıştır:
+2. **Varsayılan kural:** Kullanıcı aksini açıkça söylemedikçe tekrar soru sormadan **patch artırarak** (`--bump-patch`, `X.Y.(Z+1)` + build numaraları `+1`) ilerle. Kullanıcı açıkça farklı bir tercih belirtirse (yalnızca build `+1`, minor artış veya özel `--version X.Y.Z`) onu uygula.
+3. Kullanıcının belirttiği veya varsayılan `--bump-patch` seçeneğine göre yardımcı betiği çalıştır:
    ```bash
    # Yalnızca build numaraları +1:
    node .agents/skills/good4-ship/scripts/bump-versions.mjs

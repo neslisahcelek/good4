@@ -24,6 +24,12 @@ import com.good4.core.presentation.resolveDark
 import com.good4.core.presentation.saveThemeMode
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import coil3.ImageLoader
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
+import com.good4.core.media.platformImageCacheDir
 import com.good4.navigation.Good4NavGraph
 import com.good4.navigation.Route
 
@@ -32,6 +38,24 @@ fun App(
     startDestination: Route = Route.Splash,
     onSplashReady: (() -> Unit)? = null
 ) {
+    setSingletonImageLoaderFactory { context ->
+        ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }
+            .diskCache {
+                platformImageCacheDir(context)?.let { dir ->
+                    DiskCache.Builder()
+                        .directory(dir)
+                        .maxSizeBytes(80L * 1024 * 1024)
+                        .build()
+                }
+            }
+            .crossfade(true)
+            .build()
+    }
     val reviewCoordinator: StoreReviewCoordinator = koinInject()
     val permissionPrompts: com.good4.notification.HomePermissionPromptStore = koinInject()
     LifecycleResumeEffect(reviewCoordinator) {

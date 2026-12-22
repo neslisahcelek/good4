@@ -7,10 +7,13 @@ import com.good4.campaign.data.repository.CampaignRepository
 import com.good4.core.domain.Result
 import com.good4.product.data.repository.FirestoreProductRepository
 import com.good4.user.data.repository.UserRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
 
 class AdminDashboardViewModel(
     private val productRepository: FirestoreProductRepository,
@@ -22,69 +25,84 @@ class AdminDashboardViewModel(
     private val _state = MutableStateFlow(AdminDashboardState())
     val state = _state.asStateFlow()
 
+    private var lastLoadedAtMs: Long = 0L
+    private var refreshGeneration: Long = 0L
+
     init {
-        refreshDashboard()
+        refreshDashboard(force = true)
     }
 
-    fun refreshDashboard() {
+    fun refreshDashboard(force: Boolean = false) {
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (!force && lastLoadedAtMs > 0L && nowMs - lastLoadedAtMs < 30_000L) return
+        val generation = ++refreshGeneration
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
 
-            // Get products count
-            when (val result = productRepository.getProducts(includeOutOfStock = true)) {
-                is Result.Success -> {
-                    val activeProducts = result.data
-                        .filter { product -> product.pendingCount > 0 }
-                        .map { product ->
-                            ActiveProductStock(
-                                id = product.documentId,
-                                name = product.name,
-                                stock = product.pendingCount
-                            )
-                        }
-                    _state.update {
-                        it.copy(
-                            totalProducts = result.data.size,
-                            activeProducts = activeProducts
-                        )
+            coroutineScope {
+                val productsDeferred = async { productRepository.getProducts(includeOutOfStock = true) }
+                val businessesDeferred = async { businessRepository.getBusinesses() }
+                val campaignsDeferred = async { campaignRepository.getCampaigns() }
+                val usersDeferred = async { userRepository.getAllUsers() }
+
+                val productsResult = productsDeferred.await()
+                val businessesResult = businessesDeferred.await()
+                val campaignsResult = campaignsDeferred.await()
+                val usersResult = usersDeferred.await()
+                if (generation != refreshGeneration) return@coroutineScope
+
+                val errors = mutableListOf<String>()
+                var totalProducts = _state.value.totalProducts
+                var activeProducts = _state.value.activeProducts
+                when (productsResult) {
+                    is Result.Success -> {
+                        totalProducts = productsResult.data.size
+                        activeProducts = productsResult.data
+                            .filter { product -> product.pendingCount > 0 }
+                            .map { product ->
+                                ActiveProductStock(
+                                    id = product.documentId,
+                                    name = product.name,
+                                    stock = product.pendingCount
+                                )
+                            }
                     }
+                    is Result.Error -> errors.add("Ürünler alınamadı: ${productsResult.error.message}")
                 }
-                is Result.Error -> {
-                    _state.update { it.copy(errorMessage = "Urunler alinamadi: ${result.error.message}") }
+
+                var totalBusinesses = _state.value.totalBusinesses
+                when (businessesResult) {
+                    is Result.Success -> totalBusinesses = businessesResult.data.size
+                    is Result.Error -> errors.add("İşletmeler alınamadı: ${businessesResult.error.message}")
+                }
+
+                var totalCampaigns = _state.value.totalCampaigns
+                when (campaignsResult) {
+                    is Result.Success -> totalCampaigns = campaignsResult.data.size
+                    is Result.Error -> errors.add("Kampanyalar alınamadı: ${campaignsResult.error.message}")
+                }
+
+                var totalUsers = _state.value.totalUsers
+                when (usersResult) {
+                    is Result.Success -> totalUsers = usersResult.data.size
+                    is Result.Error -> errors.add("Kullanıcılar alınamadı: ${usersResult.error.message}")
+                }
+
+                val errorMessage = errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                lastLoadedAtMs = if (errorMessage == null) Clock.System.now().toEpochMilliseconds() else 0L
+
+                _state.update {
+                    it.copy(
+                        totalProducts = totalProducts,
+                        activeProducts = activeProducts,
+                        totalBusinesses = totalBusinesses,
+                        totalCampaigns = totalCampaigns,
+                        totalUsers = totalUsers,
+                        errorMessage = errorMessage,
+                        isLoading = false
+                    )
                 }
             }
-
-            // Get businesses count
-            when (val result = businessRepository.getBusinesses()) {
-                is Result.Success -> {
-                    _state.update { it.copy(totalBusinesses = result.data.size) }
-                }
-                is Result.Error -> {
-                    _state.update { it.copy(errorMessage = "Isletmeler alinamadi: ${result.error.message}") }
-                }
-            }
-
-            // Get campaigns count
-            when (val result = campaignRepository.getCampaigns()) {
-                is Result.Success -> {
-                    _state.update { it.copy(totalCampaigns = result.data.size) }
-                }
-                is Result.Error -> {
-                    _state.update { it.copy(errorMessage = "Kampanyalar alinamadi: ${result.error.message}") }
-                }
-            }
-
-            // Get users count
-            when (val result = userRepository.getAllUsers()) {
-                is Result.Success -> {
-                    _state.update { it.copy(totalUsers = result.data.size) }
-                }
-                is Result.Error -> {
-                    _state.update { it.copy(errorMessage = "Kullanicilar alinamadi: ${result.error.message}") }
-                }
-            }
-
-            _state.update { it.copy(isLoading = false) }
         }
     }
 }

@@ -42,8 +42,17 @@ class ProductListViewModel(
     val state = _state.asStateFlow()
 
     private var isLoaded: Boolean = false
+    private var lastRefreshUid: String? = null
+    private var lastRefreshAtMs: Long = 0L
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
+        val uid = authRepository.currentUser?.uid
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (!force && uid != null && uid == lastRefreshUid && nowMs - lastRefreshAtMs < 30_000L) {
+            return
+        }
+        lastRefreshUid = uid
+        lastRefreshAtMs = nowMs
         loadActiveReservation()
         loadStudentInfo()
         loadHomeBanner()

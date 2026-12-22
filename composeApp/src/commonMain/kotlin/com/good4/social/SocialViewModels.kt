@@ -373,7 +373,8 @@ class SocialChatViewModel(
         do {
             val after = if (full && firstPage) null else (messageCursor
                 ?: _state.value.messages.lastOrNull()?.createdAt)
-            val result = attempt { repository.messages(conversationId, after) }
+            val includeProfile = full || _state.value.conversation == null
+            val result = attempt { repository.messages(conversationId, after, includeProfile = includeProfile) }
             val thread = result.getOrNull()
             if (thread == null) {
                 if (full) _state.update { it.copy(isLoading = false, loadError = socialErrorMessage(result.exceptionOrNull()!!)) }
@@ -382,7 +383,13 @@ class SocialChatViewModel(
             if (thread.messages.isNotEmpty() && !full) markActivity()
             messageCursor = thread.nextAfter
             _state.update {
-                it.copy(isLoading = false, loadError = null, conversation = thread.conversation,
+                val mergedConversation = if (!includeProfile && it.conversation != null) {
+                    thread.conversation.copy(
+                        otherName = it.conversation.otherName,
+                        otherPhotoUrl = it.conversation.otherPhotoUrl
+                    )
+                } else thread.conversation
+                it.copy(isLoading = false, loadError = null, conversation = mergedConversation,
                     messages = if (full && firstPage) thread.messages
                         else (it.messages + thread.messages).distinctBy(SocialMessage::id))
             }

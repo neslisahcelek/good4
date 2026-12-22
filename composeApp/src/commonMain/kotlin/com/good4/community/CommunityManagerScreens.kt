@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.findRootCoordinates
@@ -730,7 +731,7 @@ private fun ManagerQuizSection(
             val session = activeSession
             if (session != null) {
                 val infiniteTransition = rememberInfiniteTransition(label = "mgr_quiz_pulse")
-                val pulseScale by infiniteTransition.animateFloat(
+                val pulseScale = infiniteTransition.animateFloat(
                     initialValue = 0.85f,
                     targetValue = 1.25f,
                     animationSpec = infiniteRepeatable(
@@ -756,7 +757,11 @@ private fun ManagerQuizSection(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .scale(pulseScale)
+                                .graphicsLayer {
+                                    val s = pulseScale.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
                                 .clip(CircleShape)
                                 .background(ErrorRed)
                         )

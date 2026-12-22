@@ -9,9 +9,12 @@ import com.good4.core.domain.NetworkError
 import com.good4.core.domain.Result
 import com.good4.core.util.FirebaseDebugLogger
 import com.good4.user.data.dto.UserDto
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
@@ -22,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.serializer
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
 class FirestoreRepositoryAndroidImpl(
@@ -35,7 +39,7 @@ class FirestoreRepositoryAndroidImpl(
             .orderBy(com.google.firebase.firestore.FieldPath.documentId(), Query.Direction.DESCENDING)
         cursor?.let { query = query.startAfter(it.value, it.id) }
         val documents = query.limit(pageSize).get().await().documents
-        val items = documents.map { DocumentWithId(it.id, decodeFromJsonString(convertMapToJsonString(it.data ?: emptyMap()), clazz)) }
+        val items = decodeDocumentsWithIds(documents, clazz)
         val next = documents.lastOrNull()?.takeIf { documents.size.toLong() == pageSize }
             ?.let { com.good4.core.data.repository.NumericPageCursor(it.getLong(orderByField) ?: error("Missing numeric sort value"), it.id) }
         Result.Success(com.good4.core.data.repository.NumericDocumentPage(items, next))
@@ -54,12 +58,10 @@ class FirestoreRepositoryAndroidImpl(
             query = if (minimumTimestamp != null) {
                 val boundary = TimestampPageCursor.decode(it)
                 query.startAfter(com.google.firebase.Timestamp(boundary.seconds, boundary.nanoseconds), boundary.id)
-            } else query.startAfter(firestore.collection(collectionPath).document(it).get().await())
+            } else query.startAfter(firestore.collection(collectionPath).document(it))
         }
         val documents = query.limit(pageSize).get().await().documents
-        val items = documents.map { document ->
-            DocumentWithId(document.id, decodeFromJsonString(convertMapToJsonString(document.data ?: emptyMap()), clazz))
-        }
+        val items = decodeDocumentsWithIds(documents, clazz)
         val nextCursor = documents.lastOrNull()?.takeIf { documents.size.toLong() == pageSize }?.let { document ->
             if (minimumTimestamp != null) {
                 val timestamp = document.getTimestamp(minimumTimestamp.first) ?: error("Missing timestamp sort value")
@@ -121,15 +123,23 @@ class FirestoreRepositoryAndroidImpl(
         return json.encodeToString(ser, data)
     }
 
+    private val serializerCache = ConcurrentHashMap<KClass<*>, KSerializer<Any>>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> serializerFor(clazz: KClass<T>): KSerializer<T> {
+        val cached = serializerCache[clazz]
+        if (cached != null) return cached as KSerializer<T>
+        val resolved = serializer(clazz.java)
+        serializerCache.putIfAbsent(clazz, resolved)
+        return resolved as KSerializer<T>
+    }
+
     // --- Read helpers ---
 
-    private fun convertMapToJsonString(map: Map<String, Any?>): String {
-        val jsonObject = buildJsonObject {
-            map.forEach { (key, value) ->
-                put(key, convertValue(key, value))
-            }
+    private fun convertMapToJsonObject(map: Map<String, Any?>): JsonObject = buildJsonObject {
+        map.forEach { (key, value) ->
+            put(key, convertValue(key, value))
         }
-        return jsonObject.toString()
     }
 
     private fun convertValue(fieldName: String, value: Any?): JsonElement {
@@ -189,10 +199,67 @@ class FirestoreRepositoryAndroidImpl(
 
     // --- Decode helpers ---
 
-    @Suppress("UNCHECKED_CAST")
-    private fun <T : Any> decodeFromJsonString(jsonString: String, clazz: KClass<T>): T {
-        val ser = serializer(clazz.java) as KSerializer<T>
-        return json.decodeFromString(ser, jsonString)
+    private suspend fun <T : Any> decodeDocument(data: Map<String, Any?>, clazz: KClass<T>): T =
+        withContext(Dispatchers.Default) {
+            val ser = serializerFor(clazz)
+            json.decodeFromJsonElement(ser, convertMapToJsonObject(data))
+        }
+
+    private suspend fun <T : Any> decodeDocumentsWithIds(
+        documents: List<DocumentSnapshot>,
+        clazz: KClass<T>
+    ): List<DocumentWithId<T>> = withContext(Dispatchers.Default) {
+        val ser = serializerFor(clazz)
+        documents.map { document ->
+            val jsonObj = convertMapToJsonObject(document.data ?: emptyMap())
+            DocumentWithId(document.id, json.decodeFromJsonElement(ser, jsonObj))
+        }
+    }
+
+    private suspend fun <T : Any> decodeDocumentsSafe(
+        documents: List<DocumentSnapshot>,
+        clazz: KClass<T>,
+        operation: String,
+        collectionPath: String
+    ): List<T> = withContext(Dispatchers.Default) {
+        val ser = serializerFor(clazz)
+        documents.mapNotNull { document ->
+            try {
+                val jsonObj = convertMapToJsonObject(document.data ?: emptyMap())
+                json.decodeFromJsonElement(ser, jsonObj)
+            } catch (e: Exception) {
+                FirebaseDebugLogger.error(
+                    operation = operation,
+                    path = collectionPath,
+                    throwable = e,
+                    detail = "documentId=${document.id}, type=${clazz.simpleName}"
+                )
+                null
+            }
+        }
+    }
+
+    private suspend fun <T : Any> decodeDocumentsWithIdsSafe(
+        documents: List<DocumentSnapshot>,
+        clazz: KClass<T>,
+        operation: String,
+        collectionPath: String
+    ): List<DocumentWithId<T>> = withContext(Dispatchers.Default) {
+        val ser = serializerFor(clazz)
+        documents.mapNotNull { document ->
+            try {
+                val jsonObj = convertMapToJsonObject(document.data ?: emptyMap())
+                DocumentWithId(id = document.id, data = json.decodeFromJsonElement(ser, jsonObj))
+            } catch (e: Exception) {
+                FirebaseDebugLogger.error(
+                    operation = operation,
+                    path = collectionPath,
+                    throwable = e,
+                    detail = "documentId=${document.id}, type=${clazz.simpleName}"
+                )
+                null
+            }
+        }
     }
 
     // --- FirestoreRepository implementation ---
@@ -285,8 +352,7 @@ class FirestoreRepositoryAndroidImpl(
 
             if (documentSnapshot.exists()) {
                 val data: Map<String, Any?> = documentSnapshot.data ?: emptyMap()
-                val jsonString = convertMapToJsonString(data)
-                val result = decodeFromJsonString<T>(jsonString, clazz)
+                val result = decodeDocument(data, clazz)
                 FirebaseDebugLogger.success(
                     operation = "getDocument",
                     path = collectionPath,
@@ -445,21 +511,12 @@ class FirestoreRepositoryAndroidImpl(
         return try {
             val querySnapshot = firestore.collection(collectionPath).limit(100L).get().await()
 
-            val results = querySnapshot.documents.mapNotNull { document ->
-                try {
-                    val data: Map<String, Any?> = document.data ?: emptyMap()
-                    val jsonString = convertMapToJsonString(data)
-                    decodeFromJsonString(jsonString, clazz)
-                } catch (e: Exception) {
-                    FirebaseDebugLogger.error(
-                        operation = "getCollectionDecode",
-                        path = collectionPath,
-                        throwable = e,
-                        detail = "documentId=${document.id}, type=${clazz.simpleName}"
-                    )
-                    null
-                }
-            }
+            val results = decodeDocumentsSafe(
+                documents = querySnapshot.documents,
+                clazz = clazz,
+                operation = "getCollectionDecode",
+                collectionPath = collectionPath
+            )
             val idsPreview = querySnapshot.documents.take(5).joinToString(",") { it.id }
 
             FirebaseDebugLogger.success(
@@ -491,22 +548,12 @@ class FirestoreRepositoryAndroidImpl(
         return try {
             val querySnapshot = firestore.collection(collectionPath).limit(100L).get().await()
 
-            val results = querySnapshot.documents.mapNotNull { document ->
-                try {
-                    val data: Map<String, Any?> = document.data ?: emptyMap()
-                    val jsonString = convertMapToJsonString(data)
-                    val decoded = decodeFromJsonString(jsonString, clazz)
-                    DocumentWithId(id = document.id, data = decoded)
-                } catch (e: Exception) {
-                    FirebaseDebugLogger.error(
-                        operation = "getCollectionWithIdsDecode",
-                        path = collectionPath,
-                        throwable = e,
-                        detail = "documentId=${document.id}, type=${clazz.simpleName}"
-                    )
-                    null
-                }
-            }
+            val results = decodeDocumentsWithIdsSafe(
+                documents = querySnapshot.documents,
+                clazz = clazz,
+                operation = "getCollectionWithIdsDecode",
+                collectionPath = collectionPath
+            )
             val idsPreview = querySnapshot.documents.take(5).joinToString(",") { it.id }
 
             FirebaseDebugLogger.success(
@@ -544,22 +591,12 @@ class FirestoreRepositoryAndroidImpl(
                 .get()
                 .await()
 
-            val results = querySnapshot.documents.mapNotNull { document ->
-                try {
-                    val data: Map<String, Any?> = document.data ?: emptyMap()
-                    val jsonString = convertMapToJsonString(data)
-                    val decoded = decodeFromJsonString(jsonString, clazz)
-                    DocumentWithId(id = document.id, data = decoded)
-                } catch (e: Exception) {
-                    FirebaseDebugLogger.error(
-                        operation = "queryCollectionWithIdsDecode",
-                        path = collectionPath,
-                        throwable = e,
-                        detail = "documentId=${document.id}, type=${clazz.simpleName}"
-                    )
-                    null
-                }
-            }
+            val results = decodeDocumentsWithIdsSafe(
+                documents = querySnapshot.documents,
+                clazz = clazz,
+                operation = "queryCollectionWithIdsDecode",
+                collectionPath = collectionPath
+            )
             val idsPreview = querySnapshot.documents.take(5).joinToString(",") { it.id }
 
             FirebaseDebugLogger.success(
@@ -598,22 +635,12 @@ class FirestoreRepositoryAndroidImpl(
 
             val querySnapshot = query.limit(100L).get().await()
 
-            val results = querySnapshot.documents.mapNotNull { document ->
-                try {
-                    val data: Map<String, Any?> = document.data ?: emptyMap()
-                    val jsonString = convertMapToJsonString(data)
-                    val decoded = decodeFromJsonString(jsonString, clazz)
-                    DocumentWithId(id = document.id, data = decoded)
-                } catch (e: Exception) {
-                    FirebaseDebugLogger.error(
-                        operation = "queryCollectionWithMultipleConditionsDecode",
-                        path = collectionPath,
-                        throwable = e,
-                        detail = "documentId=${document.id}, type=${clazz.simpleName}"
-                    )
-                    null
-                }
-            }
+            val results = decodeDocumentsWithIdsSafe(
+                documents = querySnapshot.documents,
+                clazz = clazz,
+                operation = "queryCollectionWithMultipleConditionsDecode",
+                collectionPath = collectionPath
+            )
             val idsPreview = querySnapshot.documents.take(5).joinToString(",") { it.id }
 
             FirebaseDebugLogger.success(
@@ -664,22 +691,12 @@ class FirestoreRepositoryAndroidImpl(
 
             val querySnapshot = query.limit(limit).get().await()
 
-            val results = querySnapshot.documents.mapNotNull { document ->
-                try {
-                    val data: Map<String, Any?> = document.data ?: emptyMap()
-                    val jsonString = convertMapToJsonString(data)
-                    val decoded = decodeFromJsonString(jsonString, clazz)
-                    DocumentWithId(id = document.id, data = decoded)
-                } catch (e: Exception) {
-                    FirebaseDebugLogger.error(
-                        operation = "queryCollectionWithMultipleConditionsAndLimitDecode",
-                        path = collectionPath,
-                        throwable = e,
-                        detail = "documentId=${document.id}, type=${clazz.simpleName}"
-                    )
-                    null
-                }
-            }
+            val results = decodeDocumentsWithIdsSafe(
+                documents = querySnapshot.documents,
+                clazz = clazz,
+                operation = "queryCollectionWithMultipleConditionsAndLimitDecode",
+                collectionPath = collectionPath
+            )
             val idsPreview = querySnapshot.documents.take(5).joinToString(",") { it.id }
 
             FirebaseDebugLogger.success(

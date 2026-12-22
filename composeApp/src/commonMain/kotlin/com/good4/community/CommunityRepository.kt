@@ -253,36 +253,76 @@ class CommunityRepository(
         return Result.Success(items)
     }
 
-    suspend fun access(): CommunityAccessDto {
+    private data class CachedAccess(val uid: String, val access: CommunityAccessDto, val fetchedAtMs: Long)
+    @kotlin.concurrent.Volatile
+    private var accessCache: CachedAccess? = null
+    @kotlin.concurrent.Volatile
+    private var accessCacheGeneration: Long = 0L
+    private val accessCacheTtlMs = 120_000L
+
+    fun invalidateAccessCache() {
+        accessCacheGeneration += 1L
+        accessCache = null
+    }
+
+    suspend fun access(forceRefresh: Boolean = false): CommunityAccessDto {
         val user = auth.currentUser ?: return CommunityAccessDto()
         if (!user.isEmailVerified) return CommunityAccessDto()
-        if (isV2) {
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (!forceRefresh) {
+            accessCache?.takeIf { it.uid == user.uid && nowMs - it.fetchedAtMs < accessCacheTtlMs }?.let {
+                return it.access
+            }
+        }
+        val generation = accessCacheGeneration
+        val resolved = if (isV2) {
             // Only these roles can hold a community membership, so ordinary students skip the
             // per-organization membership reads. If the role cannot be read, fall back to the scan.
             val profile = (store.getDocument("users", user.uid, V2UserRoleDto::class) as? Result.Success)?.data
             val role = profile?.role
             // Students hold a seat only where they were invited to work the door; the server keeps that list.
             val candidates = when {
-                role == "student" -> profile.staffOrganizationIds.ifEmpty { return CommunityAccessDto() }.toSet()
-                role != null && role !in listOf("communityManager", "communityStaff", "good4Admin") -> return CommunityAccessDto()
+                role == "student" -> profile.staffOrganizationIds.ifEmpty {
+                    val empty = CommunityAccessDto()
+                    if (accessCacheGeneration == generation) {
+                        accessCache = CachedAccess(user.uid, empty, Clock.System.now().toEpochMilliseconds())
+                    }
+                    return empty
+                }.toSet()
+                role != null && role !in listOf("communityManager", "communityStaff", "good4Admin") -> {
+                    val empty = CommunityAccessDto()
+                    if (accessCacheGeneration == generation) {
+                        accessCache = CachedAccess(user.uid, empty, Clock.System.now().toEpochMilliseconds())
+                    }
+                    return empty
+                }
                 else -> null
             }
             val organizations = list().filter { candidates == null || it.id in candidates }
-            val seats = organizations.mapNotNull { organization ->
-                val member = store.getDocument(
-                    "organizations/${organization.id}/members", user.uid, V2MembershipDto::class
-                )
-                val data = (member as? Result.Success)?.data
-                data?.takeIf { it.status == "active" && it.role in listOf("manager", "staff") }?.let { organization.id to it.role }
+            val seats = coroutineScope {
+                organizations.map { organization ->
+                    async {
+                        val member = store.getDocument(
+                            "organizations/${organization.id}/members", user.uid, V2MembershipDto::class
+                        )
+                        val data = (member as? Result.Success)?.data
+                        data?.takeIf { it.status == "active" && it.role in listOf("manager", "staff") }?.let { organization.id to it.role }
+                    }
+                }.awaitAll().filterNotNull()
             }
             val managed = seats.map { it.first }
-            return CommunityAccessDto(managed, managed.isNotEmpty(), seats.filter { it.second == "staff" }.map { it.first })
+            CommunityAccessDto(managed, managed.isNotEmpty(), seats.filter { it.second == "staff" }.map { it.first })
+        } else {
+            val email = user.email ?: return CommunityAccessDto()
+            when (val result = store.getDocument("community_access", email, CommunityAccessDto::class)) {
+                is Result.Success -> result.data
+                is Result.Error -> CommunityAccessDto()
+            }
         }
-        val email = user.email ?: return CommunityAccessDto()
-        return when (val result = store.getDocument("community_access", email, CommunityAccessDto::class)) {
-            is Result.Success -> result.data
-            is Result.Error -> CommunityAccessDto()
+        if (accessCacheGeneration == generation) {
+            accessCache = CachedAccess(user.uid, resolved, Clock.System.now().toEpochMilliseconds())
         }
+        return resolved
     }
 
     suspend fun businesses(): List<CommunityBusiness> {
@@ -586,8 +626,12 @@ class CommunityRepository(
         ) is Result.Success
     }
 
-    suspend fun registrations(communityId: String, entryId: String): List<CommunityEventRegistrationDto> {
-        requireManager(communityId)
+    suspend fun registrations(
+        communityId: String,
+        entryId: String,
+        skipManagerCheck: Boolean = false
+    ): List<CommunityEventRegistrationDto> {
+        if (!skipManagerCheck) requireManager(communityId)
         if (isV2) return when (val result = store.getCollectionWithIds(
             "events/$entryId/registrations", V2EventRegistrationDto::class
         )) {
@@ -682,7 +726,14 @@ class CommunityRepository(
         })["changed"]?.jsonPrimitive?.booleanOrNull ?: false
 
     suspend fun eventMessages(eventId: String): List<EventAnnouncement> =
-        when (val result = store.getCollectionWithIds("events/$eventId/messages", V2EventMessageDto::class)) {
+        when (val result = store.queryCollectionWithMultipleConditionsAndLimit(
+            collectionPath = "events/$eventId/messages",
+            conditions = emptyMap(),
+            orderByField = "createdAt",
+            descending = true,
+            limit = 5L,
+            clazz = V2EventMessageDto::class
+        )) {
             is Result.Success -> result.data.map { EventAnnouncement(it.data.body, it.data.createdAt) }
                 .filter { it.text.isNotBlank() }.sortedByDescending { it.sentAt }.take(5)
             is Result.Error -> error("EVENT_MESSAGES_LOAD_FAILED")

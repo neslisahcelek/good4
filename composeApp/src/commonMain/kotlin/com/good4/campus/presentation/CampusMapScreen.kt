@@ -192,7 +192,9 @@ fun CampusMapScreen(
         CampusPointCategory.SPORTS to painterResource(Res.drawable.campus_sports_pin),
         CampusPointCategory.DORMITORY to painterResource(Res.drawable.campus_dormitory_pin)
     )
-    val visibleGeoJson = CampusPoints.all.filter { it.category in visibleCategories }.toGeoJson()
+    val visibleGeoJson = remember(visibleCategories) {
+        CampusPoints.all.filter { it.category in visibleCategories }.toGeoJson()
+    }
     val searchResults = remember(query) { CampusPoints.search(query) }
 
     val cameraState = rememberCameraState(
