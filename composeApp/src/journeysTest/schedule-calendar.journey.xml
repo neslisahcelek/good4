@@ -1,0 +1,22 @@
+<journey name="Good4 Schedule and Academic Calendar">
+    <description>
+        Read-only check for Ders Programı and Akademik Takvim screens opened from Home.
+    </description>
+    <actions>
+        <action>
+            Tap "Ders Programı" on the home screen
+        </action>
+        <action>
+            Verify that the schedule screen is displayed without crashing or showing an error dialog
+        </action>
+        <action>
+            Navigate back to the home screen
+        </action>
+        <action>
+            Scroll down if needed and tap "Akademik Takvim"
+        </action>
+        <action>
+            Verify that the academic calendar screen is displayed without crashing or showing an error dialog
+        </action>
+    </actions>
+</journey>

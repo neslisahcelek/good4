@@ -1,0 +1,19 @@
+<journey name="Good4 Home and Menu Navigation">
+    <description>
+        Read-only navigation check between the bottom bar tabs (Ana Sayfa and Menü) on the authenticated home screen.
+    </description>
+    <actions>
+        <action>
+            Tap the "Menü" tab in the bottom navigation bar
+        </action>
+        <action>
+            Verify that the menu screen loads cleanly without crashing or showing an error dialog
+        </action>
+        <action>
+            Tap the "Ana Sayfa" tab in the bottom navigation bar
+        </action>
+        <action>
+            Verify that the home screen is displayed with shortcut cards visible
+        </action>
+    </actions>
+</journey>

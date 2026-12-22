@@ -7,10 +7,10 @@ description: >-
   MARKETING_VERSION ve build numaralarını yükseltir, onaydan sonra main'e
   pushlayıp master'a merge eder ve Play Console + App Store Connect taslak
   sürümlerini oluşturur. Kullanıcı /good4-ship veya uçtan uca
-  incele-düzelt-sürümle-merge-taslak istediğinde kullan.
+  incele-düzelt-cihazda test et-sürümle-merge-taslak istediğinde kullan.
 ---
 
-# Good4 Ship (Pull → Parallel Review & Notes → Fix → Bump → Approve → Merge → Store Drafts)
+# Good4 Ship (Pull → Parallel Review & Notes → Fix → Device Test → Bump → Approve → Merge → Store Drafts)
 
 Bu skill, Good4 V2'de tekrarlanan yayın/senkronizasyon akışını tek komutta ve **paralel subagent'larla** hızlı biçimde orkestre eder. Mevcut proje kurallarını tekrarlamaz; [AGENTS.md](../../../AGENTS.md), [good4-code-review](../good4-code-review/SKILL.md), [good4-architecture](../good4-architecture/SKILL.md) ve gerektiğinde [good4-firebase-release](../good4-firebase-release/SKILL.md) rehberlerini doğrudan uygular.
 
@@ -21,6 +21,8 @@ Bu skill, Good4 V2'de tekrarlanan yayın/senkronizasyon akışını tek komutta 
 - Kullanıcının önceden var olan yerel değişikliklerini koru; asla geri alma, izinsiz stage etme veya `git add -A` kullanma.
 - Xcode üzerinde aktif derleme sürerken dal değiştirme (`git checkout`) veya merge yapma.
 - `Package.resolved` diff'inde yalnızca ikili paket kayması (`abseil-cpp-binary` / `grpc-binary`) varsa bunu commit kapsamına alma, revert et. `* 2.*` Finder kopyalarını, keystore, `local.properties`, `.env*`, `google-services*.json` ve `GoogleService-Info*.plist` dosyalarını stage etme.
+- **Cihaz testi (Prod) güvenliği ve bloklamama kuralı:** Faz 2.5'te çalıştırılan `prodDebug` Journey testleri **yalnızca okuma/gezinme (smoke)** amaçlıdır; production (`good4tr-v2`) üzerinde kayıt oluşturma, silme, sipariş veya ilan gönderme gibi yan etkili işlemler yapılmaz. Cihaz testi `FAIL` veya `SKIPPED` olsa bile sonraki adımlar (Faz 3 → Faz 4) **bloke edilmez**; ancak sonuç `PASS` değilse kullanıcı açıkça onaylamadan **`master` dalına push yapılmaz**.
+- Journey raporlarını (ve yalnızca hata halinde alınan ekran görüntülerini) repo dışına (ör. `<artifact-dir>/scratch/journeys/` veya geçici klasöre) yaz; test çıktılarını asla commit kapsamına alma.
 
 ## Faz 0 — Ön Kontrol ve Remote Senkronizasyon
 
@@ -69,6 +71,41 @@ Hız kazanmak için aşağıdaki iki bağımsız read-only görevi `invoke_subag
 4. İncelenen diff'te Cloud Functions, Firestore/Storage kuralları, `firestore.indexes.json` veya `firebase/v2/web` değişikliği varsa ve engelleyici Kritik/Yüksek bulgu kalmadıysa [good4-firebase-release](../good4-firebase-release/SKILL.md) ile etkilenen hedefleri açık `--project` belirterek deploy et ve canlı hazır olma durumunu (`READY` indeksler, yayınlanan fonksiyonlar) doğrula.
 5. Son diff'i tekrar gözden geçir; kalan Kritik/Yüksek bulgu olmadığından emin ol.
 
+## Faz 2.5 — Cihazda Test (Prod Debug + Android CLI / Journeys)
+
+Review düzeltmeleri tamamlandıktan sonra, sürüm numarası yükseltme ve commit öncesinde **`prodDebug`** derlemesiyle cihazda Journey smoke testlerini çalıştır. Bu faz **bloke edici değildir**: hata veya eksik ortam durumunda sonucu kaydedip Faz 3 ve Faz 4'e devam et; **`master` push kararını Faz 4'te kullanıcıya sor**.
+
+1. **Araç ve cihaz seçimi** (önce `android-cli` eklentisinin `references/interact.md` ve `references/journeys.md` rehberlerini uygula):
+   - `android` CLI mevcut mu kontrol et (yoksa `%USERPROFILE%\AppData\AndroidCLI\android.exe` yolunu dene) ve isteğe bağlı `android studio check` ile Android Studio Rabbit 3 bağlantısını raporla.
+   - `adb devices` çıktısından `device` durumundaki cihazları seç:
+     1. Öncelik: **fiziksel cihaz** (seri numarası `emulator-` ile başlamayan).
+     2. Fiziksel cihaz yoksa: çalışan bir `emulator-*` cihazı.
+     3. Çalışan emülatör de yoksa: `android emulator list` ile mevcut AVD'yi (ör. `Pixel_8a`) bul ve `android emulator start <avd>` ile başlat.
+   - `android` CLI veya hiçbir cihaz/emülatör kullanılamıyorsa durumu `SKIPPED` (nedeniyle birlikte) kaydet ve doğrudan Faz 3'e geç.
+2. **Prod Debug derleme ve başlatma:**
+   - Sahte güncelleme penceresinin test akışını bölmemesi için `SIMULATE_APP_UPDATE=false` ile derle (`prodDebug` `good4tr-v2` ortamına bağlanır ve `analyticsDeactivated=true` ile prod Analytics'i kirletmez):
+     - Windows (PowerShell): `.\gradlew.bat :composeApp:assembleProdDebug "-Pgood4.simulateAppUpdate=false"`
+     - macOS/Linux: `./gradlew :composeApp:assembleProdDebug -Pgood4.simulateAppUpdate=false`
+   - Test öncesi ekran kapalıysa uyandır (`adb -s <SERIAL> shell input keyevent KEYCODE_WAKEUP`). Kilit ekranı şifresiz kaydırma ekranıysa (ör. `"Açmak için kaydırın"` / `Swipe to unlock`, PIN/desen/biyometrik yok) yukarı kaydırarak aç (`adb -s <SERIAL> shell input swipe 540 1900 540 600 300`); güvenli kilit (PIN/desen) görünüyorsa aşmaya çalışma, kullanıcıdan açmasını iste veya `SKIPPED` kaydet.
+   - Uygulamayı seçilen cihaza yükleyip başlat:
+     ```bash
+     android run --apks composeApp/build/outputs/apk/prod/debug/composeApp-prod-debug.apk --activity com.good4.MainActivity --device <SERIAL>
+     ```
+   - Derleme/kurulum/başlatma başarısız olursa hatayı `FAIL` olarak kaydet ve Faz 3'e devam et.
+3. **Journey testlerini çalıştırma ve raporlama (token tasarruflu):**
+   - Her çalıştırmada `composeApp/src/journeysTest/smoke.journey.xml` dosyasını mutlaka çalıştır.
+   - Diğer Journey'leri yalnızca `BASE_SHA..HEAD_SHA` diff'i ilgili alana dokunuyorsa çalıştır (veya kullanıcı açıkça tümünü isterse):
+     - `home-navigation.journey.xml` → `navigation/` veya `student/` değişiklikleri
+     - `events.journey.xml` → `community/` veya `campusevents/` değişiklikleri
+     - `schedule-calendar.journey.xml` → `schedule/` veya `calendar/` değişiklikleri
+     - `discounts-map.journey.xml` → `discounts/`, `campus/` veya `campuscats/` değişiklikleri
+     - `profile-notifications.journey.xml` → `user/`, `student/` veya `notification/` değişiklikleri
+   - **Token tasarrufu kuralları (varsayılan: ekran görüntüsüz):** Doğrulamayı yalnızca `android layout` (ve adımlar arasında `android layout --diff`) + `pidof`/focus kontrolü ile yap; **`android screen capture` varsayılan olarak alınmaz** (yalnızca bir adım fail ederse veya `layout` okunamıyorsa — ör. WebView/animasyon). Büyük JSON ağaçlarının ana bağlamı şişirmemesi için gerekiyorsa Journey çalıştırmasını tek bir `self` subagent'ına devredip yalnızca kısa özet + rapor yolu döndür.
+   - Adımları `adb -s <SERIAL> shell input` ve `android layout` ile `journeys.md` kurallarına göre değerlendir.
+   - Aynı `.journey.xml` dosyaları Android Studio Rabbit 3 içinden de native olarak çalıştırılabilir.
+   - `prodDebug` üzerinde `DebugAppCheckProviderFactory` debug token'ı Firebase `good4tr-v2`'de kayıtlı değilse callable isteklerinde 401/403 görülebilir; bunu kod hatası yerine açıkça **"App Check debug token ortam uyarısı"** olarak işaretle.
+   - Sonuç raporunu (✅/❌; ekran görüntüsü yalnızca fail durumunda) repo dışında `<artifact-dir>/scratch/journeys/` altında sakla; sonucu `PASS`, `FAIL` veya `SKIPPED` olarak özetle ve Faz 3'e geç.
+
 ## Faz 3 — Android ve iOS Sürüm & Build Numaralarını Yükseltme
 
 1. Önce mevcut sürüm ve build numaralarını dosya değiştirmeden oku:
@@ -102,6 +139,8 @@ Hız kazanmak için aşağıdaki iki bağımsız read-only görevi `invoke_subag
 - **Alınan / incelenen kapsam:** `BASE_SHA..HEAD_SHA` ve commit listesi.
 - **Düzeltilen bulgular & iyileştirmeler:** Uygulanan tüm davranış/güvenlik düzeltmeleri, mimari/refactor değişiklikleri ve güncellenen skill'ler.
 - **Doğrulama & Firebase deploy:** Çalıştırılan test/derleme/deploy komutları ve sonuçları (varsa ortam kısıtları).
+- **Cihaz testi (Prod Debug / Journeys):** `PASS | FAIL | SKIPPED`, kullanılan cihaz (fiziksel / emülatör + seri no), çalıştırılan `.journey.xml` dosyaları, varsa başarısız/atlanan adımlar veya App Check uyarıları ve rapor yolu.
+  - Durum `PASS` değilse açıkça belirt: **"Cihaz testi tam geçmediği için onayınız olmadan `master` dalına push yapılmayacak."** — kullanıcıdan nasıl ilerleneceğini (`master`'a merge+push, önce düzelt, veya yalnızca `main`) açıkça sor.
 - **Yeni sürüm ve build numaraları:** `versionName / MARKETING_VERSION` durumu ve `Android N -> N+1`, `iOS M -> M+1`.
 - **Hazırlanan mağaza sürüm notları:** Google Play Console ve App Store Connect için taslak "Yenilikler" metinleri.
 - **Stage edilecek dosyalar ve önerilen commit mesajı:** Mevcut repo stiline uygun (ör. `fix(<alan>): <özet> (Android N+1, iOS M+1)` veya `chore(release): bump mobile versions to X.Y.Z (Android N+1, iOS M+1)`).
@@ -109,7 +148,7 @@ Hız kazanmak için aşağıdaki iki bağımsız read-only görevi `invoke_subag
 
 ## Faz 5 — Sürüm Notlarını Yazma, Commit, `main` Push ve `master` Merge & Push
 
-Kullanıcı onay verdikten sonra sırayla uygula:
+Kullanıcı onay verdikten sonra sırayla uygula (Faz 2.5 `PASS` değilse, `master` merge & push adımını **yalnızca** kullanıcı bu riski açıkça onayladıysa çalıştır; aksi halde `main` commit/push sonrasında dur ve tekrar sor):
 
 1. Onaylanan mağaza sürüm notlarını repo dosyalarına yaz:
    - `distribution/whatsnew/whatsnew-tr-TR` (Google Play — en fazla 500 karakter)

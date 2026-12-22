@@ -1,0 +1,22 @@
+<journey name="Good4 Profile and Notifications">
+    <description>
+        Read-only check for Bildirimler and Profil screens opened from the Home top bar.
+    </description>
+    <actions>
+        <action>
+            Tap the "Bildirimler" icon in the top bar
+        </action>
+        <action>
+            Verify that the notifications screen is displayed without crashing or showing an error dialog
+        </action>
+        <action>
+            Navigate back to the home screen
+        </action>
+        <action>
+            Tap the "Profil" icon in the top bar
+        </action>
+        <action>
+            Verify that the profile screen is displayed without crashing or showing an error dialog
+        </action>
+    </actions>
+</journey>

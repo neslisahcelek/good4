@@ -1,0 +1,13 @@
+<journey name="Good4 Prod Smoke Test">
+    <description>
+        Read-only smoke check on the prodDebug build: verifies the app launches without crashing and renders either the login screen or the authenticated home screen cleanly without blocking dialogs.
+    </description>
+    <actions>
+        <action>
+            Verify that the Good4 app is open in the foreground and has not crashed or frozen, showing either the login screen or an authenticated home screen
+        </action>
+        <action>
+            Verify that no app update dialog or error dialog blocks the screen
+        </action>
+    </actions>
+</journey>

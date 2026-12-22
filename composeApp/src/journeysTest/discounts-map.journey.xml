@@ -1,0 +1,22 @@
+<journey name="Good4 Discounts and Campus Map">
+    <description>
+        Read-only check for İndirimler and Kampüs Haritası screens opened from Home.
+    </description>
+    <actions>
+        <action>
+            Tap "İndirimler" on the home screen
+        </action>
+        <action>
+            Verify that the discounts screen is displayed without crashing or showing an error dialog
+        </action>
+        <action>
+            Navigate back to the home screen
+        </action>
+        <action>
+            Tap "Kampüs Haritası" on the home screen
+        </action>
+        <action>
+            Verify that the campus map screen opens without crashing or showing an error dialog
+        </action>
+    </actions>
+</journey>

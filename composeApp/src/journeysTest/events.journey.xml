@@ -1,0 +1,19 @@
+<journey name="Good4 Events Read-Only Flow">
+    <description>
+        Read-only check that the Etkinlikler screen opens from Home without crashing or error dialogs and returns cleanly to Home.
+    </description>
+    <actions>
+        <action>
+            Tap "Etkinlikler" on the home screen
+        </action>
+        <action>
+            Verify that the events screen is displayed without crashing or showing an error dialog
+        </action>
+        <action>
+            Navigate back to the home screen
+        </action>
+        <action>
+            Verify that the home screen is visible again
+        </action>
+    </actions>
+</journey>
