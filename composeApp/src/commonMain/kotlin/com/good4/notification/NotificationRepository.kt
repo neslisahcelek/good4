@@ -30,6 +30,7 @@ interface NotificationDataSource {
     suspend fun markRead(ids: Set<String>)
     suspend fun delete(ids: Set<String>)
     suspend fun deleteAll()
+    suspend fun permissionGranted(): Boolean
     suspend fun syncDevice(): PushSnapshot
 }
 
@@ -129,6 +130,7 @@ class NotificationRepository(private val store: FirestoreRepository, private val
             put("all", true)
         })
     }
+    override suspend fun permissionGranted(): Boolean = notificationPermissionGranted()
     override suspend fun syncDevice(): PushSnapshot = PushSession.mutex.withLock {
         if (!supported || currentUserId == null || PushSession.detaching) return@withLock PushSnapshot()
         val uid = currentUserId

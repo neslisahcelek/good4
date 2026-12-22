@@ -28,6 +28,8 @@ class NotificationsViewModelTest {
         val deletedIds = mutableListOf<Set<String>>()
         var deleteAllCalled = false
         var deleteFails = false
+        var osPermissionGranted = false
+        var syncFails = false
         var page: suspend (NumericPageCursor?) -> NotificationPage = { NotificationPage(emptyList(), null, 0) }
         var single: suspend (String) -> StudentNotification? = { notification(it, 500) }
         override suspend fun inbox(cursor: NumericPageCursor?): NotificationPage { cursors += cursor; return page(cursor) }
@@ -44,7 +46,11 @@ class NotificationsViewModelTest {
             if (deleteFails) error("network_error")
             deleteAllCalled = true
         }
-        override suspend fun syncDevice() = PushSnapshot()
+        override suspend fun permissionGranted() = osPermissionGranted
+        override suspend fun syncDevice(): PushSnapshot {
+            if (syncFails) error("register_failed")
+            return PushSnapshot(permission = osPermissionGranted)
+        }
     }
 
     @Test fun aLatePageCannotReplaceARefreshedInboxOrItsCursor() = runTest {
@@ -199,6 +205,41 @@ class NotificationsViewModelTest {
 
             assertEquals(listOf("first"), vm.state.value.notifications.map { it.id })
             assertNotNull(vm.state.value.error)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
+    @Test fun permissionUpdatesFromOsEvenWhenSyncDeviceFails() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val source = Source()
+            source.osPermissionGranted = false
+            val vm = NotificationsViewModel(source).also { store.put("inbox", it) }
+            runCurrent(); vm.refresh(); runCurrent()
+            assertFalse(vm.state.value.permission)
+
+            source.osPermissionGranted = true
+            source.syncFails = true
+            vm.refresh(); runCurrent()
+
+            assertTrue(vm.state.value.permission)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
+    @Test fun permissionUpdatesOnResumeEvenWhenInboxFails() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val store = ViewModelStore()
+        try {
+            val source = Source()
+            source.page = { error("offline") }
+            val vm = NotificationsViewModel(source).also { store.put("inbox", it) }
+            runCurrent(); vm.refresh(); runCurrent()
+            assertFalse(vm.state.value.permission)
+
+            source.osPermissionGranted = true
+            vm.refreshPermission(); runCurrent()
+
+            assertTrue(vm.state.value.permission)
         } finally { store.clear(); Dispatchers.resetMain() }
     }
 

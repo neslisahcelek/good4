@@ -2,6 +2,7 @@ package com.good4.notification
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.good4.core.presentation.Good4Theme
 import org.jetbrains.compose.ui.tooling.preview.Preview
@@ -12,6 +13,10 @@ fun NotificationsScreen(onBack: () -> Unit, viewModel: NotificationsViewModel, o
     val launcher = rememberNotificationPermissionLauncher()
     var showPreferences by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.refresh() }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshPermission()
+        onPauseOrDispose { }
+    }
 
     NotificationsPage(
         supported = state.supported,
