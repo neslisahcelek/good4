@@ -57,9 +57,12 @@ import com.good4.schedule.presentation.ClassScheduleScreen
 import com.good4.user.domain.UserRole
 import com.good4.user.presentation.accountsettings.AccountSettingsMode
 import com.good4.user.presentation.accountsettings.AccountSettingsScreen
+import com.good4.core.data.local.cacheStartupSession
+import com.good4.core.data.local.shouldCheckEmailVerificationFor
 import com.good4.config.data.repository.AppConfigRepository
 import com.good4.core.util.getAppVersionInfo
 import com.good4.update.ForceUpdateScreenRoot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
@@ -81,8 +84,16 @@ fun Good4NavGraph(
     val pushManager = androidx.compose.runtime.remember(primaryAuth) { com.good4.notification.PushRegistrationManager(primaryAuth) }
     val pushDestination by com.good4.notification.CampusPushNotifications.pending.collectAsStateWithLifecycle()
     val configRepo: AppConfigRepository = koinInject()
+    val userRepository: com.good4.user.data.repository.UserRepository = koinInject()
+    val startupSessionCache: com.good4.core.data.local.StartupSessionCache = koinInject()
     val analytics: AnalyticsInteractionViewModel = koinViewModel()
     val resumeScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(primaryUser?.uid) {
+        if (primaryUser == null) {
+            userRepository.invalidateUserCache()
+        }
+    }
 
     LaunchedEffect(currentEntry?.destination) {
         val dest = currentEntry?.destination ?: return@LaunchedEffect
@@ -213,10 +224,6 @@ fun Good4NavGraph(
         navController.navigate(Route.NotificationEvent(organizationId, eventId)) { launchSingleTop = true }
     }
     val notificationsViewModel: NotificationsViewModel = koinViewModel()
-    LifecycleResumeEffect(notificationsViewModel) {
-        notificationsViewModel.setForeground(true)
-        onPauseOrDispose { notificationsViewModel.setForeground(false) }
-    }
     val entry by navController.currentBackStackEntryAsState()
     val pendingOpen by PushSignals.pendingOpen.collectAsStateWithLifecycle()
     val destination = entry?.destination
@@ -225,6 +232,80 @@ fun Good4NavGraph(
         !destination.hasRoute<Route.Login>() && !destination.hasRoute<Route.SessionRestore>() &&
         !destination.hasRoute<Route.EmailVerification>() && !destination.hasRoute<Route.RegisterOptions>() &&
         !destination.hasRoute<Route.StudentRegister>() && !destination.hasRoute<Route.BusinessRegister>()
+    LifecycleResumeEffect(notificationsViewModel, ready) {
+        if (ready) notificationsViewModel.setForeground(true)
+        onPauseOrDispose { notificationsViewModel.setForeground(false) }
+    }
+    LaunchedEffect(primaryUser?.uid, ready) {
+        val uid = primaryUser?.uid ?: return@LaunchedEffect
+        if (!ready) return@LaunchedEffect
+        try {
+            configRepo.loadConfig()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Non-fatal: ForceUpdate/config checks also run via LifecycleResumeEffect.
+        }
+        val userResult = try {
+            userRepository.getUser(uid, forceRefresh = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        when (userResult) {
+            is com.good4.core.domain.Result.Success -> {
+                val user = userResult.data
+                val needsVerification = shouldCheckEmailVerificationFor(user.role)
+                val authVerified = if (needsVerification) {
+                    val reloaded = try {
+                        primaryAuth.reloadCurrentUser()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    when (reloaded) {
+                        is com.good4.core.domain.Result.Success -> reloaded.data.isEmailVerified
+                        else -> primaryUser?.isEmailVerified ?: false
+                    }
+                } else true
+                startupSessionCache.cacheStartupSession(
+                    uid = uid,
+                    role = user.role,
+                    isUserVerified = user.verified,
+                    isAuthEmailVerified = authVerified
+                )
+                if (needsVerification && (!authVerified || !user.verified)) {
+                    navController.navigate(Route.EmailVerification) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                    return@LaunchedEffect
+                }
+                val activeDest = navController.currentDestination
+                val roleMismatch = activeDest != null && (
+                    (activeDest.hasRoute<Route.StudentHome>() && user.role != UserRole.STUDENT) ||
+                        (activeDest.hasRoute<Route.BusinessHome>() && user.role != UserRole.BUSINESS) ||
+                        (activeDest.hasRoute<Route.AdminHome>() && user.role != UserRole.ADMIN)
+                    )
+                if (roleMismatch) {
+                    navController.navigate(user.role.toHomeRoute()) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            }
+            is com.good4.core.domain.Result.Error -> {
+                val msg = userResult.error.message.lowercase()
+                if ("not found" in msg || "permission" in msg || "denied" in msg) {
+                    startupSessionCache.clear(uid)
+                    navController.navigate(Route.SessionRestore) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            }
+            null -> Unit
+        }
+    }
     LaunchedEffect(pendingOpen, ready) {
         val intent = pendingOpen
         if (ready && intent != null) notificationsViewModel.openPending(intent) { notification ->

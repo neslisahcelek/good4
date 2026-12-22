@@ -24,6 +24,24 @@ export async function requireActiveActor(
   acceptedRoles?: readonly UserRole[],
 ): Promise<Actor> {
   const snapshot = await transaction.get(database.doc(`users/${uid}`));
+  return assertActiveActorSnapshot(snapshot, uid, acceptedRoles);
+}
+
+/** Read-only active-account check that avoids unnecessary Firestore transaction overhead. */
+export async function requireActiveActorRead(
+  database: Firestore,
+  uid: string,
+  acceptedRoles?: readonly UserRole[],
+): Promise<Actor> {
+  const snapshot = await database.doc(`users/${uid}`).get();
+  return assertActiveActorSnapshot(snapshot, uid, acceptedRoles);
+}
+
+function assertActiveActorSnapshot(
+  snapshot: FirebaseFirestore.DocumentSnapshot,
+  uid: string,
+  acceptedRoles?: readonly UserRole[],
+): Actor {
   if (!snapshot.exists || snapshot.get("status") !== "active") {
     throw new HttpsError("permission-denied", "ACCOUNT_NOT_ACTIVE");
   }

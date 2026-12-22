@@ -1139,7 +1139,7 @@ export async function listSocialConversationsService(
 export async function getSocialMessagesService(
   database: Firestore,
   uid: string,
-  input: { conversationId?: unknown; after?: unknown },
+  input: { conversationId?: unknown; after?: unknown; includeProfile?: unknown },
   deps: Pick<SocialDeps, "now" | "photos"> = {},
 ) {
   const now = nowOf(deps);
@@ -1184,9 +1184,13 @@ export async function getSocialMessagesService(
   if (Number(conversation.get(`unread.${uid}`) ?? 0) > 0) {
     await markSocialConversationReadService(database, uid, { conversationId });
   }
+  const skipProfile = incremental && input.includeProfile === false;
+  const profiles = skipProfile
+    ? new Map()
+    : await loadSocialProfiles(database, [otherUidOf(conversation, uid)], uid, deps.photos);
   return {
     conversation: {
-      ...conversationForStudent(conversation, uid, now, await loadSocialProfiles(database, [otherUidOf(conversation, uid)], uid, deps.photos)),
+      ...conversationForStudent(conversation, uid, now, profiles),
       unread: 0,
     },
     nextAfter: `s:${nextSequence}`,

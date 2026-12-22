@@ -122,18 +122,24 @@ fun CommunitiesScreen(
     )
     var targetHandled by rememberSaveable(initialEventId) { mutableStateOf(false) }
     val unavailable = org.jetbrains.compose.resources.stringResource(good4.composeapp.generated.resources.Res.string.notification_unavailable)
-    LaunchedEffect(initialEventId, state.loading, state.selected?.id) {
-        if (initialEventId.isNotBlank() && !targetHandled && !state.loading) {
-            previewAsStudent = true
-            if (state.selected == null || (initialOrganizationId.isNotBlank() && state.selected?.id != initialOrganizationId)) {
-                val target = state.communities.firstOrNull { it.id == initialOrganizationId }
-                if (target != null) viewModel.select(target, initialEventId)
-                else { targetHandled = true; viewModel.reportError(unavailable) }
-            } else {
-                targetHandled = true
-                val event = state.entries.firstOrNull { it.id == initialEventId && it.data.status == "published" }
-                if (event == null) viewModel.reportError(unavailable)
-                else { detail = event; if (initialShowTicket && event.id in state.registeredEventIds) viewModel.showTicket(event) }
+    LaunchedEffect(initialEventId, state.loading, state.communitiesLoaded, state.selected?.id) {
+        if (initialEventId.isNotBlank() && !targetHandled) {
+            if (!state.communitiesLoaded) {
+                if (!state.loading) viewModel.refreshCommunities()
+                return@LaunchedEffect
+            }
+            if (!state.loading) {
+                previewAsStudent = true
+                if (state.selected == null || (initialOrganizationId.isNotBlank() && state.selected?.id != initialOrganizationId)) {
+                    val target = state.communities.firstOrNull { it.id == initialOrganizationId }
+                    if (target != null) viewModel.select(target, initialEventId)
+                    else { targetHandled = true; viewModel.reportError(unavailable) }
+                } else {
+                    targetHandled = true
+                    val event = state.entries.firstOrNull { it.id == initialEventId && it.data.status == "published" }
+                    if (event == null) viewModel.reportError(unavailable)
+                    else { detail = event; if (initialShowTicket && event.id in state.registeredEventIds) viewModel.showTicket(event) }
+                }
             }
         }
     }

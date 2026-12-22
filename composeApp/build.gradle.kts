@@ -208,6 +208,10 @@ dependencies {
     "prodImplementation"(platform(libs.firebase.bom))
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 // A persisted SDK opt-in must not enable collection in emulator or production debug builds.
 androidComponents {
     onVariants { variant ->

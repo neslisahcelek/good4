@@ -50,6 +50,19 @@ internal class SplashStartupResolver(
         }
 
         val cachedSession = startupSessionCache.read(currentUser.uid)
+        if (cachedSession != null && !cachedSession.shouldOpenEmailVerification()) {
+            return StartupResolution(
+                decision = StartupDecision(
+                    route = cachedSession.role.toHomeRoute(),
+                    userRole = cachedSession.role,
+                    userId = cachedSession.uid
+                ),
+                authMs = authMs,
+                userFetchMs = 0L,
+                cacheHit = true
+            )
+        }
+
         val userFetchStartedAt = nowEpochMillis()
         val networkDecision = withTimeoutOrNull(userFetchTimeoutMs) {
             resolveFromNetwork(

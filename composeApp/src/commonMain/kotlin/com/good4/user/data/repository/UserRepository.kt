@@ -13,6 +13,7 @@ import com.good4.core.util.FirebaseBackend
 import com.good4.user.User
 import com.good4.user.data.dto.UserDto
 import com.good4.user.domain.UserRole
+import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -21,6 +22,17 @@ class UserRepository(
     private val firestoreRepository: FirestoreRepository,
     private val configRepository: AppConfigRepository
 ) {
+    private data class CachedUser(val user: User, val fetchedAtMs: Long)
+    @kotlin.concurrent.Volatile
+    private var userCache: Map<String, CachedUser> = emptyMap()
+    @kotlin.concurrent.Volatile
+    private var userCacheGeneration: Long = 0L
+    private val userCacheTtlMs = 60_000L
+
+    fun invalidateUserCache(userId: String? = null) {
+        userCacheGeneration += 1L
+        userCache = if (userId == null) emptyMap() else userCache - userId
+    }
     suspend fun ensureV2StudentProfile(
         displayName: String? = null,
         university: String? = null,
@@ -37,6 +49,7 @@ class UserRepository(
                     put("kvkkNoticeAcknowledged", kvkkNoticeAcknowledged)
                 }
             )
+            invalidateUserCache()
             Result.Success(Unit)
         } catch (e: Exception) {
             Result.Error(NetworkError(e.message ?: "Öğrenci profili oluşturulamadı"))
@@ -52,6 +65,7 @@ class UserRepository(
                     put("kvkkNoticeAcknowledged", true)
                 }
             )
+            invalidateUserCache()
             Result.Success(Unit)
         } catch (e: Exception) {
             Result.Error(NetworkError(e.message ?: "Hukuki kayıtlar kaydedilemedi"))
@@ -59,13 +73,27 @@ class UserRepository(
     }
 
     suspend fun createUser(userId: String, userDto: UserDto): Result<Unit, Error> {
+        invalidateUserCache(userId)
         return firestoreRepository.updateDocument("users", userId, userDto)
     }
 
-    suspend fun getUser(userId: String): Result<User, Error> {
+    suspend fun getUser(userId: String, forceRefresh: Boolean = false): Result<User, Error> {
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (!forceRefresh) {
+            userCache[userId]?.takeIf { nowMs - it.fetchedAtMs < userCacheTtlMs }?.let {
+                return Result.Success(it.user)
+            }
+        }
+        val generation = userCacheGeneration
         return when (val result =
             firestoreRepository.getDocument("users", userId, UserDto::class)) {
-            is Result.Success -> Result.Success(result.data.toUser(userId))
+            is Result.Success -> {
+                val user = result.data.toUser(userId)
+                if (userCacheGeneration == generation) {
+                    userCache = userCache + (userId to CachedUser(user, Clock.System.now().toEpochMilliseconds()))
+                }
+                Result.Success(user)
+            }
             is Result.Error -> result
         }
     }
@@ -75,6 +103,7 @@ class UserRepository(
     }
 
     suspend fun updateUser(userId: String, userDto: UserDto): Result<Unit, Error> {
+        invalidateUserCache(userId)
         return firestoreRepository.updateDocument("users", userId, userDto)
     }
 
@@ -111,6 +140,7 @@ class UserRepository(
         if (educationLevel != null) {
             fields["educationLevel"] = educationLevel.trim().ifBlank { null }
         }
+        invalidateUserCache(userId)
         return firestoreRepository.updateFields("users", userId, fields)
     }
 
@@ -199,10 +229,12 @@ class UserRepository(
     }
 
     suspend fun deleteUser(userId: String): Result<Unit, Error> {
+        invalidateUserCache(userId)
         return firestoreRepository.deleteDocument("users", userId)
     }
 
     suspend fun deleteAccount(userId: String): Result<Unit, Error> {
+        invalidateUserCache(userId)
         if (AppEnvironment.firebaseBackend != FirebaseBackend.V2) return deleteUser(userId)
         return try {
             revokeAppleTokenIfNeeded()
@@ -267,9 +299,8 @@ class UserRepository(
     }
 
     suspend fun getUserRole(userId: String): Result<UserRole, Error> {
-        return when (val result =
-            firestoreRepository.getDocument("users", userId, UserDto::class)) {
-            is Result.Success -> Result.Success(UserRole.fromValue(result.data.role))
+        return when (val result = getUser(userId)) {
+            is Result.Success -> Result.Success(result.data.role)
             is Result.Error -> result
         }
     }

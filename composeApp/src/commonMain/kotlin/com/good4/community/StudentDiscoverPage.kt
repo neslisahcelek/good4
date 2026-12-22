@@ -143,20 +143,40 @@ internal fun StudentDiscoverPage(
     // Coupons get their own box next to the filters, so the main view stays communities + events.
     var couponsTab by rememberSaveable { mutableStateOf(false) }
     val searching = query.isNotBlank()
-    fun matches(text: String) = text.contains(query.trim(), ignoreCase = true)
-    val shownEvents = events
-        .filter { !followedOnly || it.community.id in followedCommunityIds }
-        .filter { !searching || matches(it.entry.data.title) || matches(it.community.data.name) || matches(it.entry.data.location) }
-        .sortedBy { it.entry.data.date + it.entry.data.time }
-    val shownCoupons = coupons
-        .filter { !searching || matches(it.entry.data.title) || matches(it.community.data.name) }
-    val shownCommunities = communities
-        .filter { !followedOnly || it.id in followedCommunityIds }
-        .filter { !searching || matches(it.data.name) || matches(it.data.description) }
+    val trimmedQuery = remember(query) { query.trim() }
+    val shownEvents = remember(events, followedOnly, followedCommunityIds, searching, trimmedQuery) {
+        events
+            .filter { !followedOnly || it.community.id in followedCommunityIds }
+            .filter {
+                !searching ||
+                    it.entry.data.title.contains(trimmedQuery, ignoreCase = true) ||
+                    it.community.data.name.contains(trimmedQuery, ignoreCase = true) ||
+                    it.entry.data.location.contains(trimmedQuery, ignoreCase = true)
+            }
+            .sortedBy { it.entry.data.date + it.entry.data.time }
+    }
+    val shownCoupons = remember(coupons, searching, trimmedQuery) {
+        coupons.filter {
+            !searching ||
+                it.entry.data.title.contains(trimmedQuery, ignoreCase = true) ||
+                it.community.data.name.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+    val shownCommunities = remember(communities, followedOnly, followedCommunityIds, searching, trimmedQuery) {
+        communities
+            .filter { !followedOnly || it.id in followedCommunityIds }
+            .filter {
+                !searching ||
+                    it.data.name.contains(trimmedQuery, ignoreCase = true) ||
+                    it.data.description.contains(trimmedQuery, ignoreCase = true)
+            }
+    }
     // The next few events lead; the rest open on request so the page doesn't turn into one long list.
     var allEvents by remember { mutableStateOf(false) }
-    val visibleEvents = if (allEvents || searching) shownEvents else shownEvents.take(EventsPreview)
-    val days = visibleEvents.groupBy { it.entry.data.date }.toList()
+    val visibleEvents = remember(shownEvents, allEvents, searching) {
+        if (allEvents || searching) shownEvents else shownEvents.take(EventsPreview)
+    }
+    val days = remember(visibleEvents) { visibleEvents.groupBy { it.entry.data.date }.toList() }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 8 } }
     val barScrim by animateFloatAsState(if (scrolled) 1f else 0f)
 

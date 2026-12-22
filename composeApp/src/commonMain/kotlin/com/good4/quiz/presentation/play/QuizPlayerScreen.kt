@@ -439,7 +439,7 @@ private fun ShapeRow(size: Int, bounce: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "shape_row")
     Row(horizontalArrangement = Arrangement.spacedBy((size / 2).dp)) {
         QuizAnswerShape.entries.forEach { shape ->
-            val hop by if (bounce) {
+            val hop = if (bounce) {
                 transition.animateFloat(
                     initialValue = 0f,
                     targetValue = 1f,
@@ -451,11 +451,14 @@ private fun ShapeRow(size: Int, bounce: Boolean = false) {
                     label = "hop_${shape.name}"
                 )
             } else remember { mutableStateOf(0f) }
-            val lift = if (hop < 0.3f) kotlin.math.sin(hop / 0.3f * kotlin.math.PI).toFloat() else 0f
             Box(
                 modifier = Modifier
                     .size((size + 16).dp)
-                    .graphicsLayer { translationY = -lift * size * 0.6f }
+                    .graphicsLayer {
+                        val h = hop.value
+                        val lift = if (h < 0.3f) kotlin.math.sin(h / 0.3f * kotlin.math.PI).toFloat() else 0f
+                        translationY = -lift * size * 0.6f
+                    }
                     .clip(RoundedCornerShape(10.dp))
                     .background(shape.color),
                 contentAlignment = Alignment.Center

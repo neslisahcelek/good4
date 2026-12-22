@@ -64,7 +64,6 @@ class MainActivity : ComponentActivity() {
         com.good4.campuscloset.CampusEmailVerificationLinks.receive(url)
     }
 
-    override fun onResume() { super.onResume(); AndroidCampusPush.refresh() }
     override fun onDestroy() {
         if (AndroidCampusPush.requestPermission === requestPushPermission) AndroidCampusPush.requestPermission = null
         super.onDestroy()

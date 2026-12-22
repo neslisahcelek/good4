@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
+import sharp from "sharp";
 import { getCommunityContextService } from "./communityPortal.js";
 import { storageBucket } from "./firebase.js";
 
@@ -46,13 +47,24 @@ export async function uploadCommunityEventImageService(
     throw new HttpsError("invalid-argument", "COMMUNITY_IMAGE_CONTENT_INVALID");
   }
 
-  const objectName = `community-events/${context.organizationId}/${randomUUID()}.${extensions[contentType]}`;
+  let optimizedBytes: Buffer;
+  try {
+    optimizedBytes = await sharp(bytes, { limitInputPixels: 25_000_000 })
+      .rotate()
+      .resize({ width: 1280, height: 1280, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+  } catch {
+    throw new HttpsError("invalid-argument", "COMMUNITY_IMAGE_CONTENT_INVALID");
+  }
+
+  const objectName = `community-events/${context.organizationId}/${randomUUID()}.jpg`;
   const downloadToken = randomUUID();
-  await storageBucket.file(objectName).save(bytes, {
+  await storageBucket.file(objectName).save(optimizedBytes, {
     resumable: false,
     metadata: {
-      contentType,
-      cacheControl: "public,max-age=3600",
+      contentType: "image/jpeg",
+      cacheControl: "public,max-age=31536000,immutable",
       metadata: { firebaseStorageDownloadTokens: downloadToken },
     },
   });

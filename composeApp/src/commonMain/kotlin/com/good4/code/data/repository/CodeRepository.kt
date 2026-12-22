@@ -16,6 +16,8 @@ import com.good4.product.data.repository.FirestoreProductRepository
 import good4.composeapp.generated.resources.Res
 import good4.composeapp.generated.resources.error_code_not_found
 import good4.composeapp.generated.resources.error_code_not_found_or_used
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.jetbrains.compose.resources.getString
 
 data class CodeWithDetails(
@@ -72,23 +74,28 @@ class CodeRepository(
 
     private suspend fun buildCodesWithDetails(
         userCodes: List<com.good4.core.data.repository.DocumentWithId<CodeDto>>
-    ): List<CodeWithDetails> {
-        return userCodes.map { documentWithId ->
+    ): List<CodeWithDetails> = coroutineScope {
+        val productIds = userCodes.mapNotNull { it.data.productId?.takeIf(String::isNotBlank) }.distinct()
+        val businessIds = userCodes.mapNotNull { it.data.businessId?.takeIf(String::isNotBlank) }.distinct()
+
+        val productsDeferred = productIds.map { id ->
+            async {
+                id to (productRepository.getProductById(id) as? Result.Success)?.data?.name
+            }
+        }
+        val businessesDeferred = businessIds.map { id ->
+            async {
+                id to (businessRepository.getBusinessById(id) as? Result.Success)?.data
+            }
+        }
+
+        val productNames = productsDeferred.map { it.await() }.toMap()
+        val businesses = businessesDeferred.map { it.await() }.toMap()
+
+        userCodes.map { documentWithId ->
             val code = documentWithId.data
-
-            val productName = code.productId?.let { productId ->
-                when (val productResult = productRepository.getProductById(productId)) {
-                    is Result.Success -> productResult.data.name
-                    is Result.Error -> null
-                }
-            }
-
-            val business = code.businessId?.let { businessId ->
-                when (val businessResult = businessRepository.getBusinessById(businessId)) {
-                    is Result.Success -> businessResult.data
-                    is Result.Error -> null
-                }
-            }
+            val productName = code.productId?.let { productNames[it] }
+            val business = code.businessId?.let { businesses[it] }
 
             CodeWithDetails(
                 id = documentWithId.id,

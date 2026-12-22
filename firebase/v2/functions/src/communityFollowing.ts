@@ -1,12 +1,12 @@
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
-import { requireActiveActor, requireNonEmptyString } from "./shared.js";
+import { requireActiveActor, requireActiveActorRead, requireNonEmptyString } from "./shared.js";
 
 /** One group query; only the authenticated user's canonical follower documents are returned. */
 export async function getFollowingCommunityIdsService(
   database: Firestore, actorUid: string,
 ): Promise<{ communityIds: string[] }> {
-  await database.runTransaction((transaction) => requireActiveActor(database, transaction, actorUid));
+  await requireActiveActorRead(database, actorUid);
   const followers = await database.collectionGroup("followers").where("userId", "==", actorUid).get();
   const communityIds = new Set<string>();
   for (const follower of followers.docs) {

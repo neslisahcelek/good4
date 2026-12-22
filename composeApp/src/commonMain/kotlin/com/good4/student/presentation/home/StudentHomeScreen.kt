@@ -234,11 +234,14 @@ fun StudentHomeScreenRoot(
                     onNavigateToQuizPlay = onNavigateToQuizPlay
                 )
                 0 -> {
+                    val visibleShortcuts = remember(layoutState) {
+                        layoutState.layout.visible.mapNotNull { id -> layoutState.shortcuts.firstOrNull { it.id == id } }
+                    }
                     ProductListScreenRoot(
                         permissionSuggestion = permissionSuggestion,
                         communityManager = communityState.access.active && communityState.access.communityIds.isNotEmpty(),
                         viewModel = productListViewModel,
-                        homeShortcuts = layoutState.layout.visible.mapNotNull { id -> layoutState.shortcuts.firstOrNull { it.id == id } },
+                        homeShortcuts = visibleShortcuts,
                         onEditHomeClick = ::editHome,
                         onMenuShortcutClick = { shortcut ->
                             analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.shortcut(shortcut.id))
@@ -251,8 +254,7 @@ fun StudentHomeScreenRoot(
                         },
                         onCommunitiesClick = {
                             analytics.click(Interaction.HOME_SHORTCUT, AnalyticsTarget.COMMUNITIES)
-                            val managed = communityState.communities.filter { communityState.access.active && it.id in communityState.access.communityIds }
-                            if (managed.size == 1) communityViewModel.select(managed.first()) else communityViewModel.back()
+                            communityViewModel.openManagedIfSingle()
                             selectedItemIndex = 2
                         },
                         onProfileClick = { analytics.click(Interaction.PROFILE_OPEN); onNavigateToProfile() },

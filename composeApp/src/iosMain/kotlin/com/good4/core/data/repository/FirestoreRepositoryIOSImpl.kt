@@ -54,7 +54,7 @@ class FirestoreRepositoryIOSImpl : FirestoreRepository {
             query = if (minimumTimestamp != null) {
                 val boundary = TimestampPageCursor.decode(it)
                 query.startAfter(Timestamp(boundary.seconds, boundary.nanoseconds), boundary.id)
-            } else query.startAfter(firestore.collection(collectionPath).document(it).get())
+            } else query.startAfter(it)
         }
         val documents = query.limit(pageSize).get().documents
         val nextCursor = documents.lastOrNull()?.takeIf { documents.size.toLong() == pageSize }?.let { document ->
