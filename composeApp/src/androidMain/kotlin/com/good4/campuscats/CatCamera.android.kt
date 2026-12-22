@@ -368,7 +368,7 @@ private class AndroidCatCamera(
             val left = (frame.box.centerX() - side / 2).coerceIn(0, image.width - side)
             val top = (frame.box.centerY() - side / 2).coerceIn(0, image.height - side)
             // A copy, never a view of the frame: the frame is recycled when the camera stops.
-            Bitmap.createBitmap(image, left, top, side, side).let { if (it === image) it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) else it }
+            Bitmap.createBitmap(image, left, top, side, side).let { if (it === image) it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) ?: return@synchronized null else it }
         } ?: return null
         return withContext(Dispatchers.Default) {
             var photo: Bitmap = crop

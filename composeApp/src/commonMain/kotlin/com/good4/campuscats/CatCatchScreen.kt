@@ -66,6 +66,7 @@ import com.good4.community.ProvideGateType
 import com.good4.core.presentation.GatePalette
 import com.good4.core.presentation.SecondaryContainer
 import good4.composeapp.generated.resources.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -225,6 +226,8 @@ fun CatCatchScreen(
                                     // A failed photo must not end the catch: the game goes on without it.
                                     try {
                                         captureCatPhoto()
+                                    } catch (e: CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
                                         null
                                     }

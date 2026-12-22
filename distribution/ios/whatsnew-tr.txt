@@ -1,1 +1,7 @@
-Good4'da performans iyileştirmeleri ve hata düzeltmeleri yapıldı.
+Good4'da Kampüs Kedileri deneyimi daha hızlı ve kararlı hale getirildi:
+
+• Anında yakalama oyunu: "Yakala"ya dokunduğunda oyun artık fotoğraf işlenirken beklemeden hemen açılıyor; arka plan geçişi ve dokunma koruması iyileştirildi.
+• Paylaşılan kedi fotoğrafları: Diğer öğrencilerin keşfettiği kedilerde artık çizim yerine paylaşılan kapak fotoğrafları görünüyor.
+• Daha temiz kedi görselleri: iOS'ta arka plandan ayrılan kedi fotoğraflarının siyah yerine beyaz arka planla kaydedilmesi sağlandı.
+• Kaydetmeden çıkma seçeneği: Yanlış çekim veya kedi olmayan durumlar için eşleşme ekranına "Vazgeç, kaydetmeden çık" seçeneği eklendi.
+• Harita konumu ve sıralama düzeltmeleri: Kamera açılır açılmaz yapılan yakalamalarda konum yakalama iyileştirildi, aylık sıralama ve fotoğraf kaydetme kararlılığı artırıldı.

@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.good4.analytics.AnalyticsScreen
 import com.good4.analytics.AnalyticsTracker
 import com.good4.analytics.Interaction
@@ -579,7 +580,7 @@ internal fun CatAvatar(cat: CampusCat, size: Dp) {
             // Not met on this phone (or met elsewhere): the shared cover photo, with the drawing until it loads.
             cover != null -> Box(Modifier.fillMaxSize()) {
                 CatPortraitArt(cat.coat, Modifier.fillMaxSize())
-                coil3.compose.AsyncImage(cover, cat.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                AsyncImage(cover, cat.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             else -> CatPortraitArt(cat.coat, Modifier.fillMaxSize())
         }

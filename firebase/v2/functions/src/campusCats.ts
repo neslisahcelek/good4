@@ -423,7 +423,8 @@ export async function undoCampusCatMeetService(
     const update: Record<string, unknown> = { updatedAt: Timestamp.fromMillis(now) };
     // The sighting being taken back was of another cat, so the place it gave this one goes too.
     const placedAt = meet.get("placedAt");
-    if (placedAt instanceof Timestamp && placedAt.isEqual(lastAt)) {
+    const undoesPlace = placedAt instanceof Timestamp && placedAt.isEqual(lastAt);
+    if (undoesPlace) {
       update.latitude = null;
       update.longitude = null;
       if (meet.get("placedZone") === true) update.zone = "";
@@ -458,6 +459,7 @@ export async function undoCampusCatMeetService(
         lastAt: meet.get("prevLastAt") ?? meet.get("firstAt") ?? lastAt,
         prevLastAt: null,
         undoableAt: null,
+        ...(undoesPlace ? { placedAt: null, placedZone: null } : {}),
         ...(undoesPoint ? { month: meet.get("prevMonth") ?? null, prevMonth: null, monthAt: null } : {}),
       });
     }
